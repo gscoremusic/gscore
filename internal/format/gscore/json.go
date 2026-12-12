@@ -624,11 +624,20 @@ var accNames = map[model.Accidental]string{
 }
 var accValues = invert(accNames)
 
-var articNames = map[model.Articulation]string{
-	model.Staccato: "staccato", model.Accent: "accent", model.Tenuto: "tenuto",
-	model.Marcato: "marcato", model.Fermata: "fermata",
-	model.UpBow: "up-bow", model.DownBow: "down-bow",
-}
+// articNames is every articulation by the model's own name for it.
+//
+// It used to be a list of seven written out here, and the rest had no name
+// in a file: a staccatissimo, a downward marcato, a mordent, a turn and a
+// short trill were written as nothing and read back as nothing, so saving a
+// score took them off it. The seven keep the names they had, which are the
+// model's.
+var articNames = func() map[model.Articulation]string {
+	out := map[model.Articulation]string{}
+	for _, a := range model.Articulations() {
+		out[a] = a.String()
+	}
+	return out
+}()
 var articValues = invert(articNames)
 
 var stemNames = map[model.Stem]string{

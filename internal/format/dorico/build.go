@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -275,6 +276,8 @@ type event struct {
 	// arts are the articulations written on this note: the staccato dot,
 	// the accent, and the ornaments that are placed with them.
 	arts []model.Articulation
+	// tremolo is how many strokes are through its stem, or none.
+	tremolo int
 }
 
 // build turns a decoded project into one score per flow.
@@ -284,6 +287,7 @@ func build(t *tree, info projectInfo) ([]*model.Score, error) {
 		return nil, errors.New("dorico: this project has no score in it")
 	}
 
+	info = info.withProject(t, root)
 	skipped := map[string]int{}
 	players := playerNames(t, root, skipped)
 	sounds := instrumentSounds(t, root)
@@ -311,10 +315,19 @@ func build(t *tree, info projectInfo) ([]*model.Score, error) {
 		out[0].Identity.Title = info.Title
 		out[0].Identity.Subtitle = info.Subtitle
 	}
+	page := pageOf(t, root)
 	for _, s := range out {
 		if s.Identity.Composer == "" {
 			s.Identity.Composer = info.Composer
 		}
+		if s.Identity.Arranger == "" {
+			s.Identity.Arranger = info.Arranger
+		}
+		if s.Identity.Lyricist == "" {
+			s.Identity.Lyricist = info.Lyricist
+		}
+		s.Identity.Copyright = info.Copyright
+		s.Page = page
 	}
 	if len(skipped) > 0 {
 		// What was passed over, apart from what was only drawn another
@@ -349,11 +362,31 @@ func playerNames(t *tree, root int32, skipped map[string]int) map[string]string 
 		if name == "" {
 			name = t.str(p, "displayName")
 		}
+		// A name Dorico made itself says the instrument's key the way it is
+		// stored, "Clarinet (B Flat)", and is printed the way it is read,
+		// "Clarinet in B♭". A name somebody typed is theirs, and left be.
+		if t.str(p, "automaticBaseName") == "true" {
+			name = keyedName(name)
+		}
 		if id != "" {
 			out[id] = written(name, skipped)
 		}
 	}
 	return out
+}
+
+// instrumentKey is the key of an instrument as Dorico writes it into a name
+// it makes: "(B Flat)", "(E Flat)", "(A)", "(D)".
+var instrumentKey = regexp.MustCompile(`\(([A-G])( Flat| Sharp)?\)`)
+
+// keyedName is a name as Dorico prints it, the key said "in B♭" rather
+// than "(B Flat)".
+func keyedName(name string) string {
+	return instrumentKey.ReplaceAllStringFunc(name, func(m string) string {
+		g := instrumentKey.FindStringSubmatch(m)
+		sign := map[string]string{" Flat": "♭", " Sharp": "♯"}[g[2]]
+		return "in " + g[1] + sign
+	})
 }
 
 // nameSigns are the signs Dorico writes in a name as a tag, because a name
@@ -797,13 +830,35 @@ func flowStaves(t *tree, flow int32, players map[string]string,
 				called = apiece[nth]
 			}
 			here := map[string]*stave{}
-			// The staff each place in the instrument was given first. A
-			// second staff at a place already taken, and not an ossia, is
-			// where the section divides: Dorico adds it to the instrument
-			// when somebody writes a divisi, and draws it only while the
-			// division lasts.
-			firstAt := map[string]*stave{}
-			for _, ss := range t.list(fpi, "staveStreamInfos") {
+			// More than one staff at a place in the instrument, none an
+			// ossia, is a staff added to it: where the section divides, or
+			// a staff Dorico adds above or below and shows only while it is
+			// needed. That staff is drawn only where it plays.
+			//
+			// Which of the staves at one place is the instrument's own is
+			// told by id, not by where it is listed: the one Dorico made
+			// with the instrument has the lowest, and the staves added to
+			// it later — a divisi, a staff added above or below — have
+			// higher ones. The list is the order they stand in on the
+			// page, an added staff above the instrument's own listed
+			// before it: The Brink of the Valley's flutes have a staff
+			// added above them for the piccolo. Taken in list order, the
+			// piccolo's staff was the flutes' own and the flutes the
+			// extra, drawn only where they played.
+			infos := t.list(fpi, "staveStreamInfos")
+			own := map[string]int{} // place in the instrument → lowest id
+			for _, ss := range infos {
+				place := t.str(ss, "nthStaveInInstrument")
+				id, err := strconv.Atoi(t.str(ss, "staveID"))
+				if o := t.str(ss, "ossia"); place == "" || err != nil || (o != "" && o != "kNone") {
+					continue
+				}
+				if was, ok := own[place]; !ok || id < was {
+					own[place] = id
+				}
+			}
+			byPlace := map[string][]*stave{}
+			for _, ss := range infos {
 				st := &stave{
 					instrument: t.str(ss, "instrumentID"),
 					stave:      t.str(ss, "staveID"),
@@ -834,14 +889,22 @@ func flowStaves(t *tree, flow int32, players map[string]string,
 				}
 				place := t.str(ss, "nthStaveInInstrument")
 				if o := t.str(ss, "ossia"); place != "" && (o == "" || o == "kNone") {
-					if whole := firstAt[place]; whole != nil {
-						st.divisi, whole.divided = true, true
-					} else {
-						firstAt[place] = st
-					}
+					byPlace[place] = append(byPlace[place], st)
 				}
 				here[st.stave] = st
 				out = append(out, st)
+			}
+			for place, at := range byPlace {
+				if len(at) < 2 {
+					continue
+				}
+				for _, st := range at {
+					if id, _ := strconv.Atoi(st.stave); id != own[place] {
+						st.divisi = true
+					} else {
+						st.divided = true
+					}
+				}
 			}
 			for _, vs := range t.list(fpi, "voiceStreamInfos") {
 				id := t.str(vs, "voiceStreamID")
@@ -1019,7 +1082,7 @@ func readEvents(t *tree, block int32, offset rat, elements map[string]int32,
 				continue
 			}
 			out = append(out, event{at: at, dur: d, pitch: pitch,
-				arts: articulationsOf(t, e, skipped)})
+				arts: articulationsOf(t, e, skipped), tremolo: tremoloOf(t, e)})
 		case "RestEventDefinition":
 			if d.zero() {
 				continue
@@ -1073,6 +1136,17 @@ func readEvents(t *tree, block int32, offset rat, elements map[string]int32,
 			continue
 		case "TrillEventDefinition":
 			spans = append(spans, spanMark{at: at, dur: d, kind: "trill"})
+			continue
+		case "GlissandoLineEventDefinition":
+			// A slide from one note to the next, given as where it leaves
+			// and how long until it arrives. Leaving a grace note, which
+			// stands before its beat, it has nowhere in the bar to start
+			// from that gscore can name.
+			if sp := t.str(e, "secondaryPosition"); sp != "" && sp != "0" {
+				skipped["glissandos from a grace note"]++
+				continue
+			}
+			spans = append(spans, spanMark{at: at, dur: d, kind: "glissando"})
 			continue
 		case "OttavaLineEventDefinition":
 			n, ok := octaveAmount(t.str(e, "entityID"))
@@ -1248,7 +1322,12 @@ func articulationsOf(t *tree, e int32,
 	var out []model.Articulation
 	for _, en := range t.children(entries) {
 		switch t.str(en, "propertyType") {
-		case "kArticulationDuration", "kArticulationForce":
+		case "kArticulationDuration", "kArticulationForce", "kArticulationStress":
+		case "kNoteInwardJazzArticulationType":
+			// A scoop, a fall, a doit: the bend into or off a note a jazz
+			// player is asked for, which gscore has no mark for.
+			skipped["scoops, falls and doits"]++
+			continue
 		default:
 			// Everything else a note carries: how it is spelled, which
 			// side of it a mark sits on, how its length is written down.
@@ -1263,6 +1342,25 @@ func articulationsOf(t *tree, e int32,
 		out = append(out, a)
 	}
 	return out
+}
+
+// tremoloOf is how many strokes go through a note's stem: Dorico keeps it
+// in the note's property table, "list: {int: 3}, {bool: false}" for three.
+// The Brink of the Valley has forty-six of them, its strings' and
+// percussion's measured rolls, and none of them came through.
+func tremoloOf(t *tree, e int32) int {
+	for _, en := range t.children(t.path(e, "propertyTable", "entries")) {
+		if t.str(en, "propertyType") != "kNoteSingleStemTremolo" {
+			continue
+		}
+		if n := variantInts(quoted(t.str(en, "value"))); len(n) > 0 && n[0] > 0 {
+			if n[0] > 5 {
+				return 5
+			}
+			return n[0]
+		}
+	}
+	return 0
 }
 
 // quoted is the string out of one of Dorico's property values, which are
@@ -1289,6 +1387,10 @@ func articulationNamed(name string) (model.Articulation, bool) {
 		return model.Accent, true
 	case "kMarcato":
 		return model.Marcato, true
+	case "kStress":
+		return model.Stress, true
+	case "kUnstress":
+		return model.Unstress, true
 	}
 	return 0, false
 }
@@ -1343,7 +1445,9 @@ func note(skipped map[string]int, kind string) {
 		// readBracketing — which also notes the one that really is a
 		// change partway through.
 	case "BreakEventDefinition", "CondensationLabelEventDefinition",
-		"CondensingChangeEventDefinition", "NoteSpacingChangeEventDefinition":
+		"CondensingChangeEventDefinition", "NoteSpacingChangeEventDefinition",
+		// Where a layout splits a run of empty bars into rests of its own.
+		"MultiRestEventDefinition":
 		// How the page is laid out and how staves are condensed, which
 		// gscore works out for itself. Not something that was lost.
 	default:
@@ -1563,6 +1667,11 @@ func keySignature(t *tree, def int32) (model.KeySignature, bool) {
 func readClefs(t *tree, streams *streams, staves []*stave, bars []bar,
 	elements map[string]int32, skipped map[string]int) {
 
+	// The staves by their id, for the events that name another.
+	byStave := map[string]*stave{}
+	for _, st := range staves {
+		byStave[st.stave] = st
+	}
 	for _, st := range staves {
 		for _, p := range streams.of("kInstrumentStaveStream", st.stream) {
 			// The dynamics are on this stream too, and belong to the
@@ -1618,6 +1727,32 @@ func readClefs(t *tree, streams *streams, staves []*stave, bars []bar,
 					}
 					st.spans = append(st.spans, spanMark{
 						at: at.add(p.at), dur: d, kind: "pedal"})
+					continue
+				case "StaveCountChangeEventDefinition":
+					// A staff of the instrument put away or brought back
+					// from here: a harp written on one staff until its
+					// left hand comes in, a staff added below the flutes
+					// for a few bars. What Dorico hides it hides because
+					// nothing is on it, so a staff it hides anywhere is a
+					// staff drawn only where it plays — see
+					// model.Part.Divisi. The instrument's own staff, which
+					// carries the event, is not among them.
+					found := true
+					for _, id := range splitIDs(t.str(e, "stavesToHide")) {
+						if other := byStave[id]; other == nil {
+							found = false
+						} else if other != st {
+							other.divisi = true
+						}
+					}
+					for _, id := range splitIDs(t.str(e, "stavesToShow")) {
+						if byStave[id] == nil {
+							found = false
+						}
+					}
+					if !found {
+						skipped["staves shown and hidden partway through"]++
+					}
 					continue
 				case "DivisiEventDefinition":
 					// Where the section divides, and where it comes back
@@ -1881,6 +2016,8 @@ type group struct {
 
 	// arts are the articulations and ornaments written on it.
 	arts []model.Articulation
+	// tremolo is how many strokes are through its stem, or none.
+	tremolo int
 
 	// graces are the little notes crushed in before this one.
 	graces  []*model.Note
@@ -1978,6 +2115,9 @@ func lanes(evs []event, slurs []slur) [][]group {
 				if !hasArticulation(g.arts, a) {
 					g.arts = append(g.arts, a)
 				}
+			}
+			if evs[j].tremolo > g.tremolo {
+				g.tremolo = evs[j].tremolo
 			}
 			j++
 		}
@@ -2117,12 +2257,24 @@ func markSlurs(lanes [][]group, slurs []slur, skipped map[string]int) {
 			continue
 		}
 		if first == last {
-			// A phrase of one note is not a phrase. It happens where the
-			// other end of the slur is something not read — a grace note
-			// most often — and a slur drawn from a note to itself is a
-			// blot rather than a mark.
-			skipped["slurs with only one note under them"]++
-			continue
+			// A phrase of one note is not a phrase, and a slur drawn from
+			// a note to itself is a blot rather than a mark. It happens
+			// where the other end of the slur is something not read — a
+			// grace note most often.
+			//
+			// Except over a note held long enough to be written as tied
+			// noteheads: a singer's "Ah" held over the barline, which The
+			// Brink of the Valley slurs from the first notehead to the
+			// last, as a phrase over the whole held sound. That is two
+			// noteheads to hang it between, and it goes on them — where
+			// the note is sure to take more than one whatever the bars,
+			// and the slur reaches past the first of them.
+			g := lane[first]
+			pieces := spell(g.dur.dur())
+			if len(pieces) < 2 || stop.less(g.at.add(ratOf(pieces[0]))) {
+				skipped["slurs with only one note under them"]++
+				continue
+			}
 		}
 		lane[first].slurStart++
 		lane[last].slurStop++
@@ -2681,6 +2833,11 @@ func elements(g group, from, d rat, key model.KeySignature,
 			if g.arp != nil && i == 0 && !tiedBack {
 				mk.Arpeggio = g.arp
 			}
+			// The strokes go through every notehead it takes to write the
+			// note down: a held tremolo is tremolo all the way along.
+			if g.tremolo > 0 {
+				mk.Tremolo = &model.Tremolo{Strokes: g.tremolo}
+			}
 			if len(g.graces) > 0 && i == 0 && !tiedBack {
 				mk.Grace = &model.GraceGroup{
 					Notes: g.graces, Slashed: g.slashed,
@@ -2902,6 +3059,12 @@ type swell struct {
 	at   rat
 	dur  rat
 	kind model.HairpinKind
+	// words writes it as "cresc." or "dim." rather than a wedge, and
+	// alone without the broken line after the word.
+	words, alone bool
+	// niente is the quiet end of it marked as nothing at all: the start
+	// of a crescendo out of silence, the end of a diminuendo into it.
+	niente bool
 }
 
 // readDynamics gathers one staff's dynamics and hairpins.
@@ -2937,6 +3100,14 @@ func readDynamics(t *tree, p placed, elements map[string]int32,
 					skipped["dynamics"]++
 					continue
 				}
+				// Subito: at once, not by degrees — "p sub." The word goes
+				// after the mark, which is where it is printed.
+				if t.str(t.child(sub, "commonDef"), "subito") == "true" {
+					if word != "" {
+						word += " "
+					}
+					word += "sub."
+				}
 				marks = append(marks, dynamic{at: at, d: d, word: word})
 			case "ForceDynamicDefinition":
 				// The struck dynamics: sforzando and its relatives, which
@@ -2951,7 +3122,11 @@ func readDynamics(t *tree, p placed, elements map[string]int32,
 					skipped["combined dynamics other than fp"]++
 					continue
 				}
-				marks = append(marks, dynamic{at: at, d: model.FortePiano})
+				word := ""
+				if t.str(t.child(sub, "commonDef"), "subito") == "true" {
+					word = "sub."
+				}
+				marks = append(marks, dynamic{at: at, d: model.FortePiano, word: word})
 			case "GradualChangeDynamicDefinition":
 				dur, _ := parseRat(t.str(sub, "duration"))
 				if dur.zero() {
@@ -2962,7 +3137,35 @@ func readDynamics(t *tree, p placed, elements map[string]int32,
 				if t.str(sub, "direction") == "kGradualDynamicDown" {
 					kind = model.Diminuendo
 				}
-				swells = append(swells, swell{at: at, dur: dur, kind: kind})
+				sw := swell{at: at, dur: dur, kind: kind,
+					niente: t.str(sub, "hasNiente") == "true"}
+				// The word or the wedge, as the score was set: "cresc."
+				// alone, "cresc." and a broken line to where it ends, or
+				// the hairpin. The Brink of the Valley writes nine of its
+				// crescendos and diminuendos out as words.
+				switch dynamicProperty(t, sub, "kDynamicGradualChangeDynamicAppearance") {
+				case "kText":
+					sw.words, sw.alone = true, true
+				case "kTextWithLine":
+					sw.words = true
+				}
+				// A messa di voce swells and dies away in one mark, the two
+				// wedges point to point. Dorico says where it turns; where
+				// it does not, halfway.
+				if t.str(sub, "type") == "kMessaDiVoce" {
+					mid := rat{dur.n, dur.d * 2}
+					if v, ok := parseRat(dynamicProperty(t, sub,
+						"kDynamicMessaDiVoceInflectionOffset")); ok &&
+						!v.zero() && v.less(dur) {
+						mid = v
+					}
+					up, down := sw, sw
+					up.kind, up.dur = model.Crescendo, mid
+					down.kind, down.at, down.dur = model.Diminuendo, at.add(mid), dur.sub(mid)
+					swells = append(swells, up, down)
+					continue
+				}
+				swells = append(swells, sw)
 			default:
 				skipped["dynamics"]++
 			}
@@ -3136,13 +3339,47 @@ func attach(p *model.Part, bars []bar, marks []dynamic, swells []swell) {
 	}
 	for _, s := range swells {
 		from, to := at(s.at), at(s.at.add(s.dur))
+		dashes := 0
+		if s.alone {
+			dashes = -1
+		}
+		// The silent end, where nothing louder is written there already.
+		if s.niente {
+			quiet := from
+			if s.kind == model.Diminuendo {
+				quiet = to
+			}
+			if quiet.Dynamic == model.DynamicNone {
+				quiet.Dynamic = model.Niente
+			}
+		}
 		if from == to {
-			from.Hairpin = &model.Hairpin{Kind: s.kind, Alone: true}
+			from.Hairpin = &model.Hairpin{Kind: s.kind, Alone: true,
+				Words: s.words, Dashes: dashes}
 			continue
 		}
-		from.Hairpin = &model.Hairpin{Kind: s.kind, Start: true}
-		to.Hairpin = &model.Hairpin{Kind: s.kind, Stop: true}
+		// A note that ends one and starts the next — the turn of a messa
+		// di voce — keeps both ends.
+		if from.Hairpin != nil && from.Hairpin.Stop {
+			from.Hairpin.Kind, from.Hairpin.Start = s.kind, true
+			from.Hairpin.Words, from.Hairpin.Dashes = s.words, dashes
+		} else {
+			from.Hairpin = &model.Hairpin{Kind: s.kind, Start: true,
+				Words: s.words, Dashes: dashes}
+		}
+		to.Hairpin = &model.Hairpin{Kind: s.kind, Stop: true, Words: s.words, Dashes: dashes}
 	}
+}
+
+// dynamicProperty is one of the settings in a dynamic's property table, by
+// its type, as the bare value: "kText" out of `string: "kText"`.
+func dynamicProperty(t *tree, sub int32, kind string) string {
+	for _, en := range t.children(t.path(sub, "propertyTable", "entries")) {
+		if t.str(en, "propertyType") == kind {
+			return quoted(t.str(en, "value"))
+		}
+	}
+	return ""
 }
 
 // writeAnOctaveUp puts a staff written in the treble clef with an 8 under

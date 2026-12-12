@@ -2188,6 +2188,12 @@ func applyNotations(n *model.Marks, xn *xmlNote) {
 			if a.Staccatissimo != nil {
 				n.AddArticulation(model.Staccatissimo)
 			}
+			if a.Stress != nil {
+				n.AddArticulation(model.Stress)
+			}
+			if a.Unstress != nil {
+				n.AddArticulation(model.Unstress)
+			}
 			if a.Accent != nil {
 				n.AddArticulation(model.Accent)
 			}

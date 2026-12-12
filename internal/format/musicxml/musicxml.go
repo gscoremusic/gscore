@@ -799,6 +799,9 @@ type articulations struct {
 	Accent        *empty `xml:"accent,omitempty"`
 	Tenuto        *empty `xml:"tenuto,omitempty"`
 	Marcato       *empty `xml:"strong-accent,omitempty"`
+	// How much weight a note is given in its phrase.
+	Stress   *empty `xml:"stress,omitempty"`
+	Unstress *empty `xml:"unstress,omitempty"`
 	// The bowing marks live under <technical> in the specification and
 	// not here; they are kept for the files that put them here anyway.
 	UpBow   *empty `xml:"up-bow,omitempty"`

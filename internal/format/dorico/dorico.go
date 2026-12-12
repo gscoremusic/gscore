@@ -203,6 +203,46 @@ type projectInfo struct {
 	Arranger string `xml:"arranger"`
 	Lyricist string `xml:"lyricist"`
 	Other    string `xml:"otherInfo"`
+	// Copyright is read from the project, which keeps it; the summary
+	// file does not.
+	Copyright string `xml:"-"`
+
+	// The same, as Dorico 4 writes the summary: <kTitle>, <kComposer>.
+	KTitle    string `xml:"kTitle"`
+	KSubtitle string `xml:"kSubtitle"`
+	KComposer string `xml:"kComposer"`
+	KArranger string `xml:"kArranger"`
+	KLyricist string `xml:"kLyricist"`
+}
+
+// withProject fills in what the project itself says about the score, which
+// is the whole of it, over the summary file beside it, which is a copy of
+// some of it and in Dorico 4 is written under other names: The Brink of the
+// Valley came in with no composer and no copyright, the summary saying
+// <kComposer> and the reader asking for <composer>.
+func (info projectInfo) withProject(t *tree, root int32) projectInfo {
+	pick := func(fields ...string) string {
+		for _, f := range fields {
+			if f = strings.TrimSpace(f); f != "" {
+				return f
+			}
+		}
+		return ""
+	}
+	in := t.child(root, "info")
+	get := func(name string) string {
+		if in < 0 {
+			return ""
+		}
+		return t.str(in, name)
+	}
+	info.Title = pick(get("title"), info.Title, info.KTitle)
+	info.Subtitle = pick(get("subtitle"), info.Subtitle, info.KSubtitle)
+	info.Composer = pick(get("composer"), info.Composer, info.KComposer)
+	info.Arranger = pick(get("arranger"), info.Arranger, info.KArranger)
+	info.Lyricist = pick(get("lyricist"), info.Lyricist, info.KLyricist)
+	info.Copyright = pick(get("copyright"), info.Copyright)
+	return info
 }
 
 func readScoreInfo(zr *zip.Reader) projectInfo {

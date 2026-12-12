@@ -571,7 +571,9 @@ func renderFile(s *model.Score, syms *symbol.Registry, path string,
 	// name is set in the PDF branch below rather than here.
 	eopt.ShowPartNames = len(s.Parts) > 1
 
-	popt := gpdf.DefaultOptions()
+	// On the paper the score says, and at its size, where it says: a
+	// project laid out on A3 for twenty-five staves is printed on A3.
+	popt := app.PaperFor(s.Page)
 	popt.Symbols = syms
 	if wantPDF {
 		popt.Title = s.Identity.Title

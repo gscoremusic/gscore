@@ -190,6 +190,9 @@ type played struct {
 	// it keeps them in the note's property table rather than as events
 	// of their own.
 	arts []string
+	// tremolo is how many strokes are through its stem, kept in the
+	// property table too.
+	tremolo int
 }
 
 // tuplets holds the tuplets a test asked for, by the key tupletOver gave
@@ -216,6 +219,14 @@ type dynSub struct {
 	dur     string // a hairpin's length
 	down    bool   // and whether it falls
 	force   string // the name of a struck dynamic
+	// appearance is how a hairpin is set: "kText" for the word alone,
+	// "kTextWithLine" for the word and a broken line, nothing for the
+	// wedge. messa makes it a messa di voce, and niente marks its quiet
+	// end as nothing at all.
+	appearance    string
+	messa, niente bool
+	// subito is a dynamic struck at once: "p sub."
+	subito bool
 	// modifier is the qualifier printed in front of the letters, as the
 	// number the file holds it as and not as a word: 2 is "più". Nothing
 	// names them anywhere in the file, so the reader goes by the number
@@ -568,12 +579,20 @@ func built(t *testing.T, time [2]string, key string, notes []played,
 			e.leaf("position", n.at),
 			e.leaf("duration", n.dur),
 		}
-		if len(n.arts) > 0 {
+		if len(n.arts) > 0 || n.tremolo > 0 {
 			var entries []int32
+			if n.tremolo > 0 {
+				entries = append(entries, e.node("entry",
+					e.leaf("propertyType", "kNoteSingleStemTremolo"),
+					e.leaf("value", `string: "list: {int: `+itoa(n.tremolo)+`}, {bool: false}"`)))
+			}
 			for _, a := range n.arts {
 				kind := "kArticulationDuration"
 				if a == "kAccent" || a == "kMarcato" {
 					kind = "kArticulationForce"
+				}
+				if a == "kStress" || a == "kUnstress" {
+					kind = "kArticulationStress"
 				}
 				entries = append(entries, e.node("entry",
 					e.leaf("propertyType", kind),
@@ -938,11 +957,26 @@ func built(t *testing.T, time [2]string, key string, notes []played,
 				if sub.down {
 					dir = "kGradualDynamicDown"
 				}
-				subs = append(subs, e.node("GradualChangeDynamicDefinition",
+				kind := "kCrescOrDim"
+				if sub.messa {
+					kind = "kMessaDiVoce"
+				}
+				kids := []int32{
 					e.leaf("position", sub.at),
-					e.leaf("type", "kCrescOrDim"),
+					e.leaf("type", kind),
 					e.leaf("direction", dir),
-					e.leaf("duration", sub.dur)))
+					e.leaf("duration", sub.dur),
+				}
+				if sub.niente {
+					kids = append(kids, e.leaf("hasNiente", "true"))
+				}
+				if sub.appearance != "" {
+					kids = append(kids, e.node("propertyTable", e.node("entries",
+						e.node("entry",
+							e.leaf("propertyType", "kDynamicGradualChangeDynamicAppearance"),
+							e.leaf("value", `string: "`+sub.appearance+`"`)))))
+				}
+				subs = append(subs, e.node("GradualChangeDynamicDefinition", kids...))
 			case "force":
 				subs = append(subs, e.node("ForceDynamicDefinition",
 					e.leaf("position", sub.at),
@@ -960,7 +994,8 @@ func built(t *testing.T, time [2]string, key string, notes []played,
 						"steamVariantList:list: {int: "+itoa(sub.side)+
 							"}, {}, {bool: false}, {int: "+
 							itoa(sub.letters)+"}"),
-					e.leaf("intensityModifier", mod)))
+					e.leaf("intensityModifier", mod),
+					e.node("commonDef", e.leaf("subito", map[bool]string{true: "true", false: "false"}[sub.subito]))))
 			}
 		}
 		dynDefs = append(dynDefs, e.node("DynamicGroupElementDefinition",

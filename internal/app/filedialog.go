@@ -1413,6 +1413,12 @@ func statusFor(err error) int {
 // defaults untouched, so nothing moves on a file written before any of
 // this existed.
 func paperFor(page model.Page) gpdf.Options {
+	return PaperFor(page)
+}
+
+// PaperFor is paperFor for the command line, which prints a score to a PDF
+// on the paper the score says, as the window's export does.
+func PaperFor(page model.Page) gpdf.Options {
 	o := gpdf.DefaultOptions()
 	if page.IsZero() {
 		return o

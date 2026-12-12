@@ -289,3 +289,15 @@ func TestAnUnknownNameStillGetsRoom(t *testing.T) {
 		t.Errorf("an unknown glyph measures %.3f, want the one-space fallback", got)
 	}
 }
+
+func TestSfAndSfzAreTheirOwnGlyphs(t *testing.T) {
+	// SMuFL's "sforzando" glyph is the letters sf and its "sforzato" is
+	// sfz, crossed from the model's names: drawn by the names, every sfz
+	// in every score came out as sf.
+	if g := DynamicGlyph(model.SForzando); g != "dynamicSforzato" {
+		t.Errorf("sfz is drawn with %s", g)
+	}
+	if g := DynamicGlyph(model.SForzato); g != "dynamicSforzando1" {
+		t.Errorf("sf is drawn with %s", g)
+	}
+}

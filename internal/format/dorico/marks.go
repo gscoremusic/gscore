@@ -424,6 +424,22 @@ func putMarks(p *model.Part, bars []bar, points []pointMark,
 			}
 			from.Trill = &model.Trill{Start: true}
 			to.Trill = &model.Trill{Stop: true}
+		case "glissando":
+			// From the note it leaves to the note it arrives at. A note
+			// that both ends one slide and starts the next carries both.
+			if from == to {
+				skipped["glissandos with nowhere to go"]++
+				continue
+			}
+			if from.Glissando == nil {
+				from.Glissando = &model.Glissando{}
+			}
+			// With the word along it, as Dorico sets a glissando.
+			from.Glissando.Start, from.Glissando.Text = true, "gliss."
+			if to.Glissando == nil {
+				to.Glissando = &model.Glissando{}
+			}
+			to.Glissando.Stop = true
 		case "pedal":
 			// The pedal goes down under this note and comes up under
 			// that one. Both under one note where it is pressed and

@@ -735,6 +735,12 @@ func applyMarks(out *xmlNote, m *model.Marks) {
 		case model.Marcato, model.MarcatoDown:
 			arts.Marcato = &empty{}
 			anyArt = true
+		case model.Stress:
+			arts.Stress = &empty{}
+			anyArt = true
+		case model.Unstress:
+			arts.Unstress = &empty{}
+			anyArt = true
 		case model.UpBow:
 			arts.UpBow = &empty{}
 			anyArt = true

@@ -102,12 +102,29 @@ const (
 	ShortTrill
 	Turn
 	TurnInverted
+
+	// Stress and Unstress say how much weight a note is given in its
+	// phrase: the small wedge over a syllable that leans, and the little
+	// cup over one that does not. A setting of words marks them; so does a
+	// line whose metre the composer wants read against the barlines.
+	Stress
+	Unstress
 )
 
 var articulationNames = [...]string{
 	"staccato", "staccatissimo", "accent", "tenuto", "marcato",
 	"marcato down", "fermata", "up-bow", "down-bow",
 	"mordent", "short trill", "turn", "inverted turn",
+	"stress", "unstress",
+}
+
+// Articulations lists every articulation there is, in order.
+func Articulations() []Articulation {
+	out := make([]Articulation, len(articulationNames))
+	for i := range out {
+		out[i] = Articulation(i)
+	}
+	return out
 }
 
 // Ornament says this mark is one of the ornaments: a direction to play

@@ -501,10 +501,14 @@ func DynamicGlyph(d model.Dynamic) string {
 		return "dynamicFFF"
 	case model.FFFF:
 		return "dynamicFFFF"
+	// By what the marks are called and not by the look of the words:
+	// SMuFL's "sforzando" glyph is the two letters sf and its "sforzato"
+	// is sfz, the other way round from the model's names, and drawn the
+	// way the names read every sfz in every score came out as an sf.
 	case model.SForzando:
-		return "dynamicSforzando1"
+		return "dynamicSforzato" // sfz
 	case model.SForzato:
-		return "dynamicSforzato"
+		return "dynamicSforzando1" // sf
 	case model.FortePiano:
 		return "dynamicFortePiano"
 	case model.Rinforzando:
@@ -561,6 +565,10 @@ func ArticulationGlyph(a model.Articulation, above bool) string {
 		return "stringsUpBow"
 	case model.DownBow:
 		return "stringsDownBow"
+	case model.Stress:
+		return "articStress" + side
+	case model.Unstress:
+		return "articUnstress" + side
 
 	// The ornaments have one glyph each, the same whichever side of the
 	// note they are written: a mordent upside down is a different ornament,

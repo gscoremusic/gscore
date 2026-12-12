@@ -101,6 +101,10 @@ type Options struct {
 	// document.
 	Label string
 
+	// Copyright is the line the first page of the piece carries at its foot:
+	// "© Brinsley Morrison 2022". Set by Fit, from the score.
+	Copyright string
+
 	// PageNumbers writes "2/5" along the foot of each page.
 	//
 	// Counted within this piece and not across the document: a part is
@@ -323,6 +327,9 @@ func (r *renderer) run() {
 		r.draw(band.top, band.bottom)
 		r.page.Restore()
 		r.pageNumber(n+1, len(bands))
+		if n == 0 {
+			r.copyright()
+		}
 		// The foot of the document's last page, which is where a printer
 		// puts a block of their own.
 		if r.last && n == len(bands)-1 {
@@ -366,6 +373,20 @@ func (r *renderer) pageNumber(n, total int) {
 	baseline := r.opt.MarginBottom/2 - numberSize*0.36
 	r.page.Text(r.text, pdf.Point(numberSize),
 		pdf.Point((r.opt.PageWidth-w)/2), pdf.Point(baseline), s)
+}
+
+// copyright writes the score's copyright along the foot of its first page,
+// centred, over where the page number goes: the place a published score
+// prints it, and the one place it is looked for.
+func (r *renderer) copyright() {
+	c := strings.TrimSpace(r.opt.Copyright)
+	if c == "" {
+		return
+	}
+	w := float64(r.page.TextWidth(r.text, pdf.Point(numberSize), c))
+	baseline := r.opt.MarginBottom/2 - numberSize*0.36 + numberSize*1.5
+	r.page.Text(r.text, pdf.Point(numberSize),
+		pdf.Point((r.opt.PageWidth-w)/2), pdf.Point(baseline), c)
 }
 
 // labelSize is the type an instrument's name is set in, in points.
