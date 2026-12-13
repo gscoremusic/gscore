@@ -1643,6 +1643,19 @@
     <label class="tempo-bar" for="ending-times-numbers">Played the
       <input id="ending-times-numbers" type="text" placeholder="1, 3, 5"
              autocomplete="off" spellcheck="false"> time</label>
+    <!-- Where the music goes when the bracket is over: back to the start
+         for a "2. D.C.", which is a direction at the end of its last bar
+         and is played as one. -->
+    <label class="tempo-bar" for="ending-times-then">At its end
+      <select id="ending-times-then">
+        <option value="">carry on</option>
+        <option value="dc">D.C.</option>
+        <option value="dc-fine">D.C. al Fine</option>
+        <option value="dc-coda">D.C. al Coda</option>
+        <option value="ds">D.S.</option>
+        <option value="ds-fine">D.S. al Fine</option>
+        <option value="ds-coda">D.S. al Coda</option>
+      </select></label>
     <div class="ask-buttons">
       <button value="ok" type="submit" class="primary">Set</button>
       <button value="cancel" type="submit" formnovalidate>Cancel</button>

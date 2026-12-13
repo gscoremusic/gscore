@@ -84,3 +84,10 @@ test("the end goes to the server as the start and the note clicked", async () =>
   await end({ from: 7 }, { part: 0, measure: 28 }, { index: 0, voice: 0 });
   assert.equal(sent[0], "/api/octave?octave=end&sel=0:13:0,0:28:0");
 });
+
+test("Remove this bar with bars picked up removes them all", () => {
+  const body = grab("removeMeasure");
+  assert.match(body, /selectedBars\(sel\)/);
+  assert.match(body, /await removeMeasures\(picked\)/);
+  assert.match(grab("removeMeasures"), /\/api\/removemeasure\?measures=" \+ list\.join\(","\)/);
+});

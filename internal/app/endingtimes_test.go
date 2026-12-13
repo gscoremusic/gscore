@@ -60,3 +60,24 @@ func TestTakingAwayPartOfABracketTakesItAll(t *testing.T) {
 		t.Errorf("bar 5's bracket is %+v", e)
 	}
 }
+
+// |: 1 [1. 2 :][2. 3 D.C.] — the second time through takes the second
+// ending, and its D.C. goes back to the beginning.
+func TestAnEndingThatGoesBackToTheStart(t *testing.T) {
+	h := newHarness(t)
+	for i := 0; i < 16; i++ {
+		h.post("/api/insert?part=0&measure=0&at=-1&step=4&dur=quarter&kind=note")
+	}
+	h.post("/api/ending?measure=1&numbers=1")
+	h.post("/api/barline?part=0&measure=1&style=repeat-end")
+	h.post("/api/ending?measure=2&numbers=2")
+	h.post("/api/jump?measure=2&jump=dc")
+	h.app.mu.RLock()
+	got := h.app.score.PlayOrder()
+	h.app.mu.RUnlock()
+	// 1 2, 1 3 and back: 1, then on past the endings to 4.
+	want := []int{0, 1, 0, 2, 0, 2, 3}
+	if !slices.Equal(got, want) {
+		t.Errorf("played %v, want %v", got, want)
+	}
+}

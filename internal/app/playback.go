@@ -350,21 +350,35 @@ func buildPlayback(s *model.Score) Playback {
 			// staff sound together, so each begins where the bar begins —
 			// and a second voice that is drawn and not heard is half an
 			// editor. Most music has one, and then this runs once.
-			for vi := range m.Voices {
-				v := m.Voices[vi]
+			// A bar marked as a repeat sounds as the bar it stands for, every
+			// voice of it. The sign is an instruction to the player, so it
+			// has to be one to the playback too — a chart with eight repeat
+			// signs in it is otherwise eight bars of silence.
+			voices := m.Voices
+			if m.Repeat > 0 {
+				back := m.Repeat
+				// A two-bar sign written in one bar comes round twice in the
+				// play order: the bar two back, then the bar before. Which
+				// time this is, counted along the run of it, so that a sign
+				// inside a repeat of its own bar still alternates.
+				if back == 2 && s.LoneTwoBarSign(mi) {
+					run := 0
+					for k := step; k > 0 && order[k-1] == mi; k-- {
+						run++
+					}
+					if run%2 == 1 {
+						back = 1
+					}
+				}
+				if src := p.RepeatedMeasure(mi, back); src != nil && len(src.Voices) > 0 {
+					voices = src.Voices
+				}
+			}
+			for vi := range voices {
+				v := voices[vi]
 				// Each voice of the bar begins at the volume the bar
 				// began at, not at whatever the voice before it ended on.
 				loud := loud
-
-				// A bar marked as a repeat sounds as the bar it stands for. The
-				// sign is an instruction to the player, so it has to be one to
-				// the playback too — a chart with eight repeat signs in it is
-				// otherwise eight bars of silence.
-				if m.Repeat > 0 {
-					if src := p.RepeatSource(mi, m.Repeat); src != nil {
-						v = src
-					}
-				}
 				// Every part starts this bar where the bar starts, not where its
 				// own last bar happened to end.
 				vt := 0.0

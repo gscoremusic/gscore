@@ -546,6 +546,16 @@ function pickDuration(dur, dots) {
 async function removeMeasure() {
   const sel = state.selection;
   const bars = state.info?.measures ?? 0;
+  // Every bar picked up: a run of them, or a set picked one at a time,
+  // whichever staff each was picked on — a bar is a bar across the score.
+  // Only the one the cursor was in went, whatever else was picked up.
+  const picked = sel && sel.bar
+    ? [...new Set(selectedBars(sel).map((b) => b.measure))].sort((a, b) => a - b)
+    : [];
+  if (picked.length > 1) {
+    await removeMeasures(picked);
+    return;
+  }
   const at = sel && sel.measure !== undefined && sel.measure !== null
     ? sel.measure
     : bars - 1;
@@ -575,6 +585,32 @@ async function removeMeasure() {
   state.multi = [];
   await reload();
   status(`Bar ${at + 1} removed — ${d.measures} ` +
+    (d.measures === 1 ? "bar" : "bars") + " left");
+}
+
+// removeMeasures takes several bars out at once, as one step to undo.
+async function removeMeasures(list) {
+  const named = list.map((m) => barNumberOf(m)).join(", ");
+  if (list.some((m) => barHasMusic(m))) {
+    const sure = await confirmThat({
+      title: `Bars ${named} have music in them — remove them anyway?`,
+      note: "The bars go from every staff and the ones after them move up. " +
+            "Undo puts them back.",
+      ok: "Remove them",
+    });
+    if (!sure) return;
+  }
+  const res = await fetch("/api/removemeasure?measures=" + list.join(","),
+                          { method: "POST" });
+  if (!res.ok) {
+    status("Could not remove them: " + (await res.text()).trim());
+    return;
+  }
+  const d = await res.json();
+  state.selection = null;
+  state.multi = [];
+  await reload();
+  status(`${d.removed} bars removed — ${d.measures} ` +
     (d.measures === 1 ? "bar" : "bars") + " left");
 }
 

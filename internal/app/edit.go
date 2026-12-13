@@ -9113,6 +9113,41 @@ func (a *App) handleRemoveMeasure(w http.ResponseWriter, r *http.Request) {
 		count = n
 	}
 
+	// measures names bars that need not be next to each other — the bars
+	// somebody picked up — and takes them all out in one step, so one Undo
+	// puts them all back. Last first, so taking one out does not move the
+	// ones still to go.
+	if v := q.Get("measures"); v != "" {
+		var list []int
+		seen := map[int]bool{}
+		for _, f := range strings.Split(v, ",") {
+			n, err := strconv.Atoi(strings.TrimSpace(f))
+			if err != nil || n < 0 || n >= bars {
+				http.Error(w, "there is no bar "+strings.TrimSpace(f), http.StatusBadRequest)
+				return
+			}
+			if !seen[n] {
+				seen[n] = true
+				list = append(list, n)
+			}
+		}
+		sort.Sort(sort.Reverse(sort.IntSlice(list)))
+		gone := 0
+		for _, n := range list {
+			gone += a.score.RemoveMeasures(n, 1)
+		}
+		if gone == 0 {
+			http.Error(w, "there was nothing there to remove", http.StatusBadRequest)
+			return
+		}
+		restEmptyMeasures(a.score)
+		writeJSON(w, map[string]any{
+			"status": "ok", "removed": gone,
+			"measures": a.score.MeasureCount(), "at": list[len(list)-1],
+		})
+		return
+	}
+
 	gone := a.score.RemoveMeasures(at, count)
 	if gone == 0 {
 		http.Error(w, "there was nothing there to remove", http.StatusBadRequest)

@@ -3680,6 +3680,12 @@ paths:
           in: query
           description: How many, 1 to 100. One where it is left out.
           schema: { type: integer }
+        - name: measures
+          in: query
+          description: >-
+            Bars to take out together, counted from 0 and comma separated,
+            next to each other or not: the bars picked up. One step to undo.
+          schema: { type: string, example: "33,34,35,36" }
       responses:
         "200":
           description: How many went, and how long the score is now.

@@ -602,3 +602,35 @@ func TestAPieceOfABracketWithNoStartIsNotOne(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// 1 2 [%2] 4 — a two-bar sign written in one bar is played as the two bars
+// it stands for.
+func TestATwoBarSignInOneBarIsPlayedAsTwoBars(t *testing.T) {
+	s := bars(4)
+	s.bar(2).Repeat = 2
+	if got, want := order(s), "1 2 3 3 4"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// 1 2 [% 2 %] 5 — written over two bars, as it is printed, each bar is one
+// bar of the repeat and nothing is added.
+func TestATwoBarSignOverTwoBarsIsTwoBars(t *testing.T) {
+	s := bars(5)
+	s.bar(2).Repeat = 2
+	s.bar(3).Repeat = 2
+	if got, want := order(s), "1 2 3 4 5"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// Where another staff plays its own music in that bar, the bar cannot last
+// two bars on one staff and one on the other: it is one bar.
+func TestATwoBarSignAgainstMusicIsOneBar(t *testing.T) {
+	s := bars(4)
+	s.Parts = append(s.Parts, s.Parts[0].Clone())
+	s.bar(2).Repeat = 2
+	if got, want := order(s), "1 2 3 4"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

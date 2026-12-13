@@ -46,7 +46,17 @@ func (s *Score) PlayOrder() []int {
 		}
 		out = append(out, d.play(sec.First, sec.Last+1, maxPlayedBars-len(out))...)
 	}
-	return out
+	// A two-bar sign written in one bar is played as the two bars it
+	// stands for: the bar comes twice, the first time as the bar two back
+	// and the second as the bar before. See LoneTwoBarSign.
+	var twice []int
+	for _, i := range out {
+		twice = append(twice, i)
+		if s.LoneTwoBarSign(i) {
+			twice = append(twice, i)
+		}
+	}
+	return twice
 }
 
 // Section is one movement of a score: the bars it holds, and its name.

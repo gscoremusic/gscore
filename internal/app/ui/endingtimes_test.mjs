@@ -68,3 +68,24 @@ test("a double click on an ending opens it", () => {
   assert.ok(at > 0, "the double click does not look for an ending");
   assert.match(handler.slice(at, at + 300), /selectEnding\(volta\);\s*await endingDialog\(\)/);
 });
+
+// "2 D.C." typed in the box: the time, and where to go after.
+test("a direction typed beside the times is read as the direction", () => {
+  const consts = src.match(/^const ENDING_JUMPS = \[[\s\S]*?^\];/m)[0];
+  const fns = new Function(consts + "\n" + grab("endingJumpIn") + "\n" + grab("withoutJump") +
+    "\nreturn [endingJumpIn, withoutJump];")();
+  const [jumpIn, without] = fns;
+  assert.equal(jumpIn("2 D.C."), "dc");
+  assert.equal(jumpIn("2 dc"), "dc");
+  assert.equal(jumpIn("2. D.S. al Coda"), "ds-coda");
+  assert.equal(jumpIn("2 D.C. al Fine"), "dc-fine");
+  assert.equal(jumpIn("1, 3, 5"), "");
+  assert.deepEqual(numbers(without("2 D.C.")), [2]);
+  assert.deepEqual(numbers(without("2. 4. D.S. al Coda")), [2, 4]);
+});
+
+test("the direction chosen is written on the bracket's last bar", () => {
+  const body = grab("endingDialog");
+  assert.match(body, /const \{ last \} = endingSpan\(sel\)/);
+  assert.match(body, /measure: String\(last\), jump: want \|\| "none"/);
+});

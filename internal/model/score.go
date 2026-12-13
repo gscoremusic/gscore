@@ -2097,6 +2097,20 @@ func (s *Score) agreeOnRepeats(bars int) {
 // sign is followed through, but not forever: a file that points one at itself
 // comes back empty rather than hanging.
 func (p *Part) RepeatSource(at, bars int) *Voice {
+	m := p.RepeatedMeasure(at, bars)
+	if m == nil || len(m.Voices) == 0 {
+		return nil
+	}
+	return m.Voices[0]
+}
+
+// RepeatedMeasure is the bar a repeat sign stands for, every voice of it:
+// the bar n back from at, following a sign that points at another sign.
+//
+// The whole bar, because a bar is all its lines of music. Handed only the
+// first, a repeat of a bar whose melody is in one voice and its chords in
+// another played the melody and dropped the chords.
+func (p *Part) RepeatedMeasure(at, bars int) *Measure {
 	if bars < 1 {
 		bars = 1
 	}
@@ -2106,15 +2120,43 @@ func (p *Part) RepeatSource(at, bars int) *Voice {
 			return nil
 		}
 		m := p.Measures[at]
-		if len(m.Voices) == 0 {
-			return nil
-		}
 		if m.Repeat == 0 {
-			return m.Voices[0]
+			return m
 		}
 		bars = m.Repeat
 	}
 	return nil
+}
+
+// LoneTwoBarSign says bar i is a two-bar repeat sign written in one bar,
+// on every staff that has the bar.
+//
+// The sign is usually printed across two empty bars, and then each of them
+// sounds as the bar two back. Written in a single bar — which is what the
+// editor's "Repeat the two bars before" makes — it still stands for both
+// bars before it, and is played as both: two bars of music, one after the
+// other. Played as one bar, the second of the two was never heard.
+//
+// On every staff, because a bar lasts as long on one staff as on another:
+// where another staff plays a bar of its own music there, the sign cannot
+// be given two bars' time, and is the bar two back as before.
+func (s *Score) LoneTwoBarSign(i int) bool {
+	seen := false
+	for _, p := range s.Parts {
+		if i < 0 || i >= len(p.Measures) || p.MirrorOf != nil {
+			continue
+		}
+		if p.Measures[i].Repeat != 2 {
+			return false
+		}
+		// Half of a sign written over two bars is not a lone sign.
+		if i > 0 && p.Measures[i-1].Repeat == 2 ||
+			i+1 < len(p.Measures) && p.Measures[i+1].Repeat == 2 {
+			return false
+		}
+		seen = true
+	}
+	return seen
 }
 
 // MeasureContent is the music in one bar of one staff, following a repeat
@@ -2127,9 +2169,13 @@ func (p *Part) MeasureContent(i int) *Voice {
 	if len(m.Voices) == 0 {
 		return nil
 	}
+	// A repeat sign is the bar it stands for, and lasts as long as that bar
+	// does: its longest line, as any bar. Its first line alone was a quarter
+	// note in a bar whose chords were in the second, and the sign's bar was
+	// played as a quarter long.
 	if m.Repeat > 0 {
-		if src := p.RepeatSource(i, m.Repeat); src != nil {
-			return src
+		if src := p.RepeatedMeasure(i, m.Repeat); src != nil && len(src.Voices) > 0 {
+			m = src
 		}
 	}
 	// The line of music that fills the bar, not the first line.

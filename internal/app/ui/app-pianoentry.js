@@ -3123,7 +3123,17 @@ async function endingDialog() {
   }
   const dlg = $("#ending-times");
   const box = $("#ending-times-numbers");
+  const then = $("#ending-times-then");
   box.value = sel.ending ? endingNumbers(sel.ending.text).join(", ") : "";
+  // The direction already at the end of the bracket, if there is one.
+  const { last } = endingSpan(sel);
+  const was = endingJumpAt(last);
+  then.value = was;
+  // "2 D.C." typed in the box says both: the time, and where to go.
+  box.oninput = () => {
+    const said = endingJumpIn(box.value);
+    if (said) then.value = said;
+  };
   const answer = await new Promise((resolve) => {
     const done = () => {
       dlg.removeEventListener("close", done);
@@ -3138,12 +3148,68 @@ async function endingDialog() {
     status("Ready");
     return;
   }
-  const numbers = endingNumbers(box.value);
+  const typed = endingJumpIn(box.value);
+  const numbers = endingNumbers(withoutJump(box.value));
   if (!numbers.length) {
     status("Times through are numbers: 1, 3, 5");
     return;
   }
   await setEnding(numbers.join(","));
+  const want = typed || then.value;
+  if (want !== was) {
+    // Written on the bracket's last bar, where the player leaves it.
+    const p = new URLSearchParams({ measure: String(last), jump: want || "none" });
+    const res = await fetch("/api/jump?" + p.toString(), { method: "POST" });
+    if (!res.ok) {
+      status("Could not write the direction: " + (await res.text()).trim());
+      return;
+    }
+    await refreshScore();
+    if (want) status(`Ending ${numbers.map((n) => n + ".").join(" ")} then ` +
+      then.querySelector(`option[value="${want}"]`).textContent);
+  }
+}
+
+// The directions, as they are written and as /api/jump names them. Longest
+// first, so "D.C. al Fine" is not read as "D.C." and words after it.
+const ENDING_JUMPS = [
+  ["D.C. al Fine", "dc-fine"], ["D.C. al Coda", "dc-coda"],
+  ["D.S. al Fine", "ds-fine"], ["D.S. al Coda", "ds-coda"],
+  ["D.C.", "dc"], ["D.S.", "ds"],
+];
+
+// endingJumpIn is the direction somebody typed beside the times — "2 D.C."
+// — or nothing.
+function endingJumpIn(typed) {
+  const t = String(typed).toLowerCase().replace(/\s+/g, " ");
+  for (const [words, name] of ENDING_JUMPS) {
+    if (t.includes(words.toLowerCase())) return name;
+  }
+  // Without its full stops, as it is often typed.
+  for (const [words, name] of ENDING_JUMPS) {
+    const bare = words.toLowerCase().replace(/\./g, "");
+    if (new RegExp("(^|[^a-z])" + bare.replace(/ /g, "\\s+") + "($|[^a-z])").test(t.replace(/\./g, ""))) {
+      return name;
+    }
+  }
+  return "";
+}
+
+// withoutJump is what was typed with the direction taken out, the times
+// alone.
+function withoutJump(typed) {
+  return String(typed).replace(/d\.?\s*[cs]\.?(\s+al\s+(fine|coda))?/gi, " ");
+}
+
+// endingJumpAt is the direction written at the end of a bar, as /api/jump
+// names it, from what the page drew there.
+function endingJumpAt(measure) {
+  const s = (state.signs || []).find((x) => x.kind === "jump" && x.measure === measure);
+  if (!s) return "";
+  for (const [words, name] of ENDING_JUMPS) {
+    if ((s.text || "").startsWith(words)) return name;
+  }
+  return "";
 }
 
 // The marks gscore could read and not write: a trill, the pedal, the stroke

@@ -537,6 +537,8 @@ const MESSAGES = {
   "Write in voice 3, or move the notes picked up to it": "Écrire dans la voix 3, ou y déplacer les notes sélectionnées",
   "Write in voice 4, or move the notes picked up to it": "Écrire dans la voix 4, ou y déplacer les notes sélectionnées",
   "Ending for the times…": "Fin de reprise pour les fois…",
+  "At its end": "À la fin",
+  "carry on": "continuer",
   "Ending": "Fin de reprise",
   "The times through the repeat these bars are played. The repeat goes round as many times as its endings ask: 1, 3, 5 over one bracket and 2, 4 over the next is five times round.":
     "Les fois où ces mesures sont jouées dans la reprise. La reprise est faite autant de fois que ses fins le demandent : 1, 3, 5 sur un crochet et 2, 4 sur le suivant font cinq passages.",
