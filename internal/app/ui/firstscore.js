@@ -179,7 +179,7 @@ const FIRST_SCORE_STEPS = [
       "Every piece starts with an empty score: one staff, in 4/4, with nothing on it.",
     ],
     todos: [
-      { say: "Choose {m:new}.", ok: (c) => firstScoreIs.blank(c) },
+      { say: "Choose {m:new}, then <b>Blank</b>.", ok: (c) => firstScoreIs.blank(c) },
     ],
     note: (c) => (c.ui.elsewhere ? FIRST_SCORE_NOTES.elsewhere : ""),
     ring: () => ({ menu: "new" }),

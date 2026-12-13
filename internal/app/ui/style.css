@@ -3670,3 +3670,71 @@ dialog.wide { max-width: min(96vw, 1100px); }
   background: var(--accent); border-color: var(--accent); color: #fff;
 }
 .firstscore-buttons button[hidden] { display: none; }
+
+/* File ▸ New: a gallery of first pages, grouped, with a search over all of
+   them. As large as the window allows, because the pictures are the point. */
+dialog.templates {
+  max-width: min(1100px, 94vw);
+  width: 94vw;
+  height: 86vh;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+dialog.templates:not([open]) { display: none; }
+.templates-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.templates-head h2 { margin: 0; margin-right: auto; }
+.templates-head button { margin-top: 0; }
+#templates-search { width: 16em; }
+.templates-list { overflow-y: auto; padding: 4px 20px 16px; flex: 1; }
+.templates-section > h3 {
+  margin: 14px 0 8px;
+  padding: 3px 8px;
+  font-size: 0.9em;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--panel-dark);
+  border-radius: 4px;
+}
+.templates-section > h4 { margin: 10px 0 6px; font-size: 0.85em; color: var(--muted); }
+.templates-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 14px;
+}
+dialog .templates-card {
+  margin: 0;
+  padding: 6px;
+  border: 1px solid transparent;
+  background: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+/* What the search leaves out. The card's own display would otherwise win
+   over the hidden attribute, and every template stayed on screen. */
+dialog .templates-card[hidden] { display: none; }
+dialog .templates-card:hover, dialog .templates-card:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  outline: none;
+}
+.templates-page {
+  width: 100%;
+  aspect-ratio: 210 / 297;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 3px rgba(0,0,0,.25);
+  overflow: hidden;
+}
+.templates-page svg { width: 100%; height: auto; display: block; }
+.templates-name { font-size: 0.85em; line-height: 1.2; }
+.templates-folder { padding: 6px 20px 12px; margin: 0; color: var(--muted); }

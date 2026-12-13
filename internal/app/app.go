@@ -670,6 +670,10 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 	// Opening something else. The edits before it belong to a score that is
 	// no longer here, so the history goes with it.
 	mux.HandleFunc("/api/new", a.handleNew)
+	mux.HandleFunc("/api/templates", a.handleTemplates)
+	mux.HandleFunc("/api/templatepreview", a.handleTemplatePreview)
+	mux.HandleFunc("/api/newfrom", a.handleNewFrom)
+	mux.HandleFunc("/api/savetemplate", a.handleSaveTemplate)
 	mux.HandleFunc("/api/openscan", a.handleOpenScan)
 	mux.HandleFunc("/api/scanprogress", a.handleScanProgress)
 	mux.HandleFunc("/api/open", a.handleOpen)

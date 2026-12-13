@@ -1375,3 +1375,226 @@ function setupFileInput() {
     await openChosen(files);
   });
 }
+
+/* ---------- templates ---------- */
+
+// templateGallery is File ▸ New: a picture of the first page of every
+// template, grouped, and a search over all of them. What is chosen becomes
+// a new, untitled score. See templates.go.
+//
+// Blank is the first card and is where the cursor starts, so Enter and a
+// click straight away still give what New always gave.
+async function templateGallery() {
+  const res = await fetch("/api/templates").catch(() => null);
+  if (!res || !res.ok) {
+    await newFromTemplate("builtin:blank");
+    return;
+  }
+  const d = await res.json();
+  const dlg = $("#templates");
+  const list = $("#templates-list");
+  const search = $("#templates-search");
+  list.innerHTML = "";
+  search.value = "";
+
+  const cards = [];
+  let chosen = null;
+  const card = (id, name, words) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "templates-card";
+    b.dataset.id = id;
+    b.dataset.words = [name, ...words].join(" ").toLowerCase();
+    const page = document.createElement("div");
+    page.className = "templates-page";
+    const label = document.createElement("span");
+    label.className = "templates-name";
+    label.textContent = name;
+    b.append(page, label);
+    b.addEventListener("click", () => {
+      chosen = id;
+      dlg.close();
+    });
+    cards.push(b);
+    return b;
+  };
+  const section = (title, sub) => {
+    const s = document.createElement("section");
+    s.className = "templates-section";
+    if (title) {
+      const h = document.createElement(sub ? "h4" : "h3");
+      h.textContent = title;
+      s.append(h);
+    }
+    const grid = document.createElement("div");
+    grid.className = "templates-grid";
+    s.append(grid);
+    list.append(s);
+    return grid;
+  };
+
+  // Blank, and the built-in ones with no group.
+  const top = section("");
+  for (const it of d.builtin.filter((x) => !x.category)) {
+    top.append(card(it.id, t(it.name), []));
+  }
+  // Somebody's own, before what gscore ships: they made them to use. The
+  // ones at the top of the folder, then one heading for each section.
+  const mine = d.mine || [];
+  if (mine.length) {
+    let grid = null;
+    let at = null;
+    for (const m of mine) {
+      if (grid === null || m.section !== at) {
+        at = m.section;
+        grid = section(m.section ? `${t("My templates")} › ${m.section}` : t("My templates"));
+      }
+      grid.append(card(m.id, m.name, [t("My templates"), m.section || ""]));
+    }
+  }
+  for (const cat of d.categories) {
+    const grid = section(t(cat));
+    for (const it of d.builtin.filter((x) => x.category === cat)) {
+      grid.append(card(it.id, t(it.name), [t(cat), cat, ...(it.instruments || []).map(t)]));
+    }
+  }
+  $("#templates-folder").textContent = d.folder
+    ? `${t("Your templates are kept in")} ${d.folder}`
+    : "";
+
+  // The pictures, as they come into view: there are fifty of them and most
+  // are never scrolled to.
+  const load = async (b) => {
+    const page = b.querySelector(".templates-page");
+    if (page.dataset.loaded) return;
+    page.dataset.loaded = "1";
+    const r = await fetch("/api/templatepreview?id=" + encodeURIComponent(b.dataset.id)).catch(() => null);
+    if (r && r.ok) page.innerHTML = await r.text();
+  };
+  let seen = null;
+  if (typeof IntersectionObserver === "function") {
+    seen = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting) {
+          seen.unobserve(e.target);
+          void load(e.target);
+        }
+      }
+    }, { root: list, rootMargin: "200px" });
+    cards.forEach((b) => seen.observe(b));
+  } else {
+    cards.forEach((b) => void load(b));
+  }
+
+  // The search: every word somewhere in the card's name, its section or
+  // its instruments.
+  search.oninput = () => {
+    const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let any = false;
+    for (const b of cards) {
+      const show = words.every((w) => b.dataset.words.includes(w));
+      b.hidden = !show;
+      any = any || show;
+    }
+    for (const s of list.querySelectorAll(".templates-section")) {
+      s.hidden = ![...s.querySelectorAll(".templates-card")].some((b) => !b.hidden);
+    }
+    $("#templates-none").hidden = any;
+  };
+  // Enter in the search takes the first that is left.
+  search.onkeydown = (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const first = cards.find((b) => !b.hidden);
+    if (first) first.click();
+  };
+  $("#templates-close").onclick = () => dlg.close();
+  $("#templates-none").hidden = true;
+
+  await new Promise((resolve) => {
+    const done = () => {
+      dlg.removeEventListener("close", done);
+      resolve();
+    };
+    dlg.addEventListener("close", done);
+    dlg.showModal();
+    search.focus();
+  });
+  if (seen) seen.disconnect();
+  if (!chosen) {
+    status("Not started: the score is as it was");
+    return;
+  }
+  await newFromTemplate(chosen);
+}
+
+// newFromTemplate starts the new score.
+async function newFromTemplate(id) {
+  const res = await fetch("/api/newfrom?id=" + encodeURIComponent(id), { method: "POST" });
+  if (!res.ok) {
+    status("Could not start it: " + (await res.text()).trim());
+    return;
+  }
+  await reopen();
+  status(id === "builtin:blank" ? "New score" : "New score from the template");
+}
+
+// saveTemplateDialog keeps the score as a template, under a name and in a
+// section: a folder of Gscore/Templates, made if it is not there.
+async function saveTemplateDialog() {
+  const res = await fetch("/api/templates").catch(() => null);
+  const d = res && res.ok ? await res.json() : {};
+  if (!d.canSave) {
+    status("Templates are kept on the computer gscore runs on, and there is none here");
+    return;
+  }
+  const dlg = $("#savetemplate");
+  const name = $("#savetemplate-name");
+  const section = $("#savetemplate-section");
+  const exists = $("#savetemplate-exists");
+  name.value = state.info?.title || "";
+  section.value = "";
+  exists.hidden = true;
+  const options = $("#savetemplate-sections");
+  options.innerHTML = "";
+  for (const s of d.sections || []) {
+    const o = document.createElement("option");
+    o.value = s;
+    options.append(o);
+  }
+
+  let replace = false;
+  for (;;) {
+    const answer = await new Promise((resolve) => {
+      const done = () => {
+        dlg.removeEventListener("close", done);
+        resolve(dlg.returnValue);
+      };
+      dlg.addEventListener("close", done);
+      dlg.returnValue = "";
+      dlg.showModal();
+      name.focus();
+      name.select();
+    });
+    if (answer !== "ok") {
+      status("Ready");
+      return;
+    }
+    const p = new URLSearchParams({ name: name.value, section: section.value });
+    if (replace) p.set("replace", "1");
+    const r = await fetch("/api/savetemplate?" + p.toString(), { method: "POST" });
+    if (r.status === 409) {
+      // Said in the box, and the next Save replaces it.
+      exists.hidden = false;
+      replace = true;
+      continue;
+    }
+    if (!r.ok) {
+      status("Could not save it: " + (await r.text()).trim());
+      return;
+    }
+    const got = await r.json();
+    status(`${t("Saved as a template")}: ${got.section ? got.section + " › " : ""}${got.name}`);
+    return;
+  }
+}

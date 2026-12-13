@@ -147,6 +147,114 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Status" }
 
+  /api/templates:
+    get:
+      tags: [score]
+      summary: The templates a new score can start from
+      description: |
+        The built-in ones, each with its category and the instruments in it,
+        and the ones saved in Gscore/Templates on the machine gscore runs on.
+        A folder inside that is a section: `sections` lists them, and each
+        saved template says which it is in. Saved ones are listed only to a
+        gscore reached from the machine itself.
+      responses:
+        "200":
+          description: The templates.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  categories: { type: array, items: { type: string } }
+                  builtin:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, example: "builtin:string-quartet" }
+                        category: { type: string }
+                        name: { type: string }
+                        instruments: { type: array, items: { type: string } }
+                  mine:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, example: "mine:Jazz/Quintet.gscore" }
+                        name: { type: string }
+                        section: { type: string }
+                        modified: { type: integer }
+                  sections: { type: array, items: { type: string } }
+                  folder: { type: string }
+                  canSave: { type: boolean }
+
+  /api/templatepreview:
+    get:
+      tags: [score]
+      summary: A picture of a template's first page
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The page, as SVG, its styles scoped so it can go inside another page.
+          content:
+            image/svg+xml: {}
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/newfrom:
+    post:
+      tags: [score]
+      summary: Start a new, untitled score from a template
+      description: |
+        The score has no file of its own: saving it asks where, and never
+        writes over the template it came from.
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: As /api/templates gives it.
+          schema: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/Status" }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /api/savetemplate:
+    post:
+      tags: [score]
+      summary: Save the score as a template
+      description: |
+        Into Gscore/Templates, or a section of it: a folder, made if it is
+        not there, at most two deep. A template of the same name is replaced
+        only with replace=1; without it the answer is 409.
+      parameters:
+        - name: name
+          in: query
+          required: true
+          schema: { type: string }
+        - name: section
+          in: query
+          schema: { type: string, example: "Jazz / Small groups" }
+        - name: replace
+          in: query
+          schema: { type: string, enum: ["1"] }
+      responses:
+        "200":
+          description: Where it was saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  path: { type: string }
+                  name: { type: string }
+                  section: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+        "409":
+          description: A template of that name is there already.
+
   /api/open:
     post:
       tags: [score]

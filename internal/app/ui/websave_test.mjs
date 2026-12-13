@@ -176,7 +176,8 @@ test("an export says it is working too", async () => {
 // Every way of writing a file goes through the one helper, so none of
 // them can be the one that says nothing.
 test("every save goes through the helper that shows him", () => {
-  const raw = [...src.matchAll(/fetch\("\/api\/save/g)];
+  // Saving a template is not saving the score, and leaves it as it was.
+  const raw = [...src.matchAll(/fetch\("\/api\/save(?!template)/g)];
   assert.equal(raw.length, 1,
     `${raw.length} places call /api/save directly; they should call ` +
     "saveRequest, which is the one that puts Gilbert up");

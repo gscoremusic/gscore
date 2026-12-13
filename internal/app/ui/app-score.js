@@ -1146,7 +1146,11 @@ async function loadInfo() {
     $("#show-all").checked = state.showAll;
   }
 
-  $("#empty-hint").hidden = !i.parts.every((p) => p.notes === 0);
+  // The empty score gscore opens on, and nothing else. A score started from
+  // a template has no notes either, and was chosen: telling somebody who has
+  // just picked a lead sheet to go and open a file was answering a question
+  // they had not asked.
+  $("#empty-hint").hidden = !(i.pristine && i.parts.every((p) => p.notes === 0));
   markFingeringMenu();
   markViewTicks();
   await loadKit();

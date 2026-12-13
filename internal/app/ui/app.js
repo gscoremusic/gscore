@@ -1504,9 +1504,10 @@ async function action(name) {
         status("Not started: the score is as it was");
         break;
       }
-      await fetch("/api/new", { method: "POST" });
-      await reopen();
-      status("New score");
+      await templateGallery();
+      break;
+    case "save-template":
+      await saveTemplateDialog();
       break;
     case "open":
       await openScore();

@@ -724,6 +724,25 @@ These change what *you* see. None of them changes the music.
   panels are drawn, which is a fact about your screen; the second is how big
   the music is.
 
+## Templates
+
+<span class="menu-path">File → New score…</span> shows a page for every
+template, grouped: solo instruments, chamber groups, choirs, orchestras,
+bands, jazz (a lead sheet, a combo, a big band) and popular line-ups. Each
+is laid out the way it is printed — the staves in order, each family
+bracketed, a piano on its two staves at the foot of a duo or a choir. Type in
+the search box to narrow them by name, group or instrument; **Blank** is the
+first, and is one staff as New always gave.
+
+<span class="menu-path">File → Save as template…</span> keeps the score as it
+stands — staves, key, meter, page setup, anything written in it — in
+`Documents/Gscore/Templates`, and offers it at the top of the gallery from
+then on. Give it a section and it goes in a folder of that name, listed under
+it: a folder inside `Templates` is a section, two deep at most
+(`Jazz / Small groups`). Moving the files about in the Finder or Explorer
+sorts them the same way. A score started from a template is new and
+untitled; saving it asks where, and never writes over the template.
+
 ## Import and export
 
 Reads: ABC, Finale `.musx` and the older `.mus`, GUIDO, MuseScore

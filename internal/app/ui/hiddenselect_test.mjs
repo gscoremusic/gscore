@@ -20,3 +20,7 @@ const css = readFileSync(new URL("./style.css", import.meta.url), "utf8");
 test("the selection colour outranks the grey of something hidden", () => {
   assert.match(css, /#canvas \.selected\s*\{\s*fill:\s*var\(--accent\)\s*!important;\s*\}/);
 });
+
+test("a template the search leaves out is not on the screen", () => {
+  assert.match(css, /dialog \.templates-card\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+});

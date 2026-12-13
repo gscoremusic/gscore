@@ -55,6 +55,9 @@
            key printed beside it that does something else is worse than one
            with no key at all. -->
       <button data-action="save-as"><span>Save as…</span></button>
+      <!-- The score as it stands, kept to start new ones from. Saved on the
+           machine gscore runs on, in Gscore/Templates. -->
+      <button data-action="save-template" data-needs-files><span>Save as template…</span></button>
       <!-- Several scores open in tabs, saved as the movements of one work
            in one file. Only where there are tabs: see saveTogetherDialog. -->
       <button data-action="save-together" data-needs-tabs hidden><span>Save tabs together…</span></button>
@@ -908,8 +911,8 @@
     <div id="canvas"></div>
     <div id="empty-hint" hidden>
       <p>A new score.</p>
-      <p class="small">Open an ABC file from the File menu, press <kbd>O</kbd>,
-         or drop one here.</p>
+      <p class="small">Start one from File ▸ New score, open a score from the
+         File menu, press <kbd>O</kbd>, or drop one here.</p>
     </div>
   </main>
 
@@ -1586,6 +1589,44 @@
       </select></label>
     <div class="ask-buttons">
       <button value="ok" type="submit" class="primary">Set</button>
+      <button value="cancel" type="submit" formnovalidate>Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- File ▸ New: the ensembles a score is written for, already laid out,
+     and the templates somebody saved, each a picture of its first page.
+     The search narrows all of them at once: by name, by section, by an
+     instrument in it. -->
+<dialog id="templates" class="templates">
+  <div class="templates-head">
+    <h2>New score</h2>
+    <input id="templates-search" type="search" placeholder="Search templates"
+           autocomplete="off" spellcheck="false" aria-label="Search templates">
+    <button id="templates-close" type="button">Cancel</button>
+  </div>
+  <div id="templates-list" class="templates-list"></div>
+  <p id="templates-none" class="small" hidden>No template matches.</p>
+  <p id="templates-folder" class="small templates-folder"></p>
+</dialog>
+
+<!-- File ▸ Save as template: a name, and the section it is listed under,
+     which is a folder inside Gscore/Templates. -->
+<dialog id="savetemplate">
+  <h2>Save as template</h2>
+  <p class="small">The score as it stands is kept, and offered under File ▸
+     New from then on.</p>
+  <form method="dialog" id="savetemplate-form">
+    <label class="tempo-bar" for="savetemplate-name">Name
+      <input id="savetemplate-name" type="text" autocomplete="off" required></label>
+    <label class="tempo-bar" for="savetemplate-section">Section
+      <input id="savetemplate-section" type="text" list="savetemplate-sections"
+             autocomplete="off" placeholder="none"></label>
+    <datalist id="savetemplate-sections"></datalist>
+    <p id="savetemplate-exists" class="small" hidden>There is a template of that
+       name already. Saving replaces it.</p>
+    <div class="ask-buttons">
+      <button value="ok" type="submit" class="primary">Save</button>
       <button value="cancel" type="submit" formnovalidate>Cancel</button>
     </div>
   </form>

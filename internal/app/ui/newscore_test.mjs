@@ -32,7 +32,10 @@ test("New takes the modifier", () => {
 test("New asks before replacing an unsaved score", () => {
   const i = src.indexOf('    case "new":');
   const body = src.slice(i, src.indexOf('    case "open":', i));
-  assert.ok(body.indexOf("offerToSave") < body.indexOf('"/api/new"'),
+  // The gallery of templates is where the score is replaced, so it is
+  // the one asked about first.
+  assert.ok(body.indexOf("offerToSave") >= 0 &&
+            body.indexOf("offerToSave") < body.indexOf("templateGallery"),
     "the score is replaced before anybody is asked");
   const offer = fnBody("offerToSave");
   assert.match(offer, /if \(state\.readOnly \|\| !state\.info\?\.unsaved\) return true/);
@@ -57,4 +60,11 @@ test("opening another score asks the same, every way in", () => {
   }
   // Dropped on the window too.
   assert.match(src, /if \(!files\.length\) return;\s*if \(!\(await offerToSave\("Open another score"\)\)\)/);
+});
+
+// "I did a new score, I chose Jazz Lead Sheet but then I see 'Open an ABC
+// file'." The hint is for the score gscore opens on, not one just chosen.
+test("the empty-score hint is only on the score gscore opens on", () => {
+  assert.match(src, /\$\("#empty-hint"\)\.hidden = !\(i\.pristine && i\.parts\.every\(\(p\) => p\.notes === 0\)\)/);
+  assert.doesNotMatch(html, /Open an ABC file/);
 });

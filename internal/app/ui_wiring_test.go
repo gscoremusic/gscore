@@ -795,7 +795,7 @@ func TestNoFrenchIsLeftBehind(t *testing.T) {
 	// across several lines of markup and the dictionary keys it as one.
 	all := regexp.MustCompile(`\s+`).ReplaceAllString(
 		readUI(t, "index.html")+readUI(t, "palette.js")+readEditor(t)+
-			readUI(t, "firstscore.js")+knobWords(), " ")
+			readUI(t, "firstscore.js")+knobWords()+templateWords(), " ")
 	// What script puts on the screen itself, which is in neither table.
 	spoken := map[string]bool{
 		"Change": true, "Taken by": true, "reset": true,
@@ -821,6 +821,19 @@ func TestNoFrenchIsLeftBehind(t *testing.T) {
 			t.Errorf("   %q", o)
 		}
 	}
+}
+
+// templateWords is the names File ▸ New shows that come from the templates
+// gscore ships rather than from the markup: each template and each group.
+func templateWords() string {
+	var b strings.Builder
+	for _, c := range templateCategories {
+		b.WriteString(c + "\n")
+	}
+	for _, tp := range builtinTemplates {
+		b.WriteString(tp.Name + "\n")
+	}
+	return b.String()
 }
 
 // knobWords is every word the engraving window shows that comes from the

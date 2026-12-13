@@ -141,6 +141,9 @@ const MENU_DRAWINGS = {
   "save": '<path d="M5 4h11l3.5 3.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/>' +
     '<path d="M8 4v5h7V4"/><path d="M7.5 20v-6h9v6"/>',
   // The same disc with a nib on it: saved, but under a name you choose.
+  // A page with its staves ruled and nothing on them: what a template is.
+  "save-template": '<rect x="5" y="3" width="14" height="18" rx="1"/>' +
+    '<path d="M8 8h8M8 10h8M8 14h8M8 16h8"/>',
   "save-as": '<path d="M5 4h9l3 3v4"/><path d="M4 5v14a1 1 0 0 0 1 1h5"/>' +
     '<path d="M8 4v4h5V4"/><path d="M19.5 12.5 13 19l-3 1 1-3 6.5-6.5a1.8 1.8 0 0 1 2.5 2.5z"/>',
 
