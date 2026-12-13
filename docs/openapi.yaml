@@ -2467,7 +2467,10 @@ paths:
         - $ref: "#/components/parameters/sel"
         - name: octave
           in: query
-          schema: { type: string, enum: [none, 8va, 8vb, 15ma, 15mb, "1", "-1", "2", "-2", up, down] }
+          description: >-
+            end moves where a line stops: sel names the note it starts on
+            and the note it is to end on, in the same voice.
+          schema: { type: string, enum: [none, end, 8va, 8vb, 15ma, 15mb, "1", "-1", "2", "-2", up, down] }
         - name: whole
           in: query
           description: >-

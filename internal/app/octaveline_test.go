@@ -93,3 +93,64 @@ func TestAnOctaveLineCanBePickedUpAndTakenAway(t *testing.T) {
 		}
 	}
 }
+
+// octaveEnds is where the lines on the first staff start and stop, as
+// "bar.note" counted from one.
+func octaveEnds(h *harness) (starts, stops []string) {
+	h.app.mu.RLock()
+	defer h.app.mu.RUnlock()
+	for mi, m := range h.app.score.Parts[0].Measures {
+		for i, el := range m.Voices[0].Elements {
+			mk := marksOfElement(el)
+			if mk == nil || mk.Octave == nil {
+				continue
+			}
+			if mk.Octave.Start {
+				starts = append(starts, fmt.Sprintf("%d.%d", mi+1, i+1))
+			}
+			if mk.Octave.Stop {
+				stops = append(stops, fmt.Sprintf("%d.%d", mi+1, i+1))
+			}
+		}
+	}
+	return
+}
+
+// "I want to stop the 8va on the first whole chord here. It goes all the
+// way to the end of the measure."
+func TestAnOctaveLineCanBeMadeToEndEarlierOrLater(t *testing.T) {
+	h := newHarness(t)
+	eighthBars(h, 3)
+	var sel []string
+	for m := 0; m < 2; m++ {
+		for i := 0; i < 8; i++ {
+			sel = append(sel, fmt.Sprintf("0:%d:%d", m, i))
+		}
+	}
+	h.post("/api/octave?part=0&measure=0&at=0&octave=8va&sel=" + strings.Join(sel, ","))
+
+	h.post("/api/octave?octave=end&sel=0:0:0,0:1:0")
+	starts, stops := octaveEnds(h)
+	if strings.Join(starts, " ") != "1.1" || strings.Join(stops, " ") != "2.1" {
+		t.Errorf("shortened, it starts at %v and stops at %v, want 1.1 and 2.1", starts, stops)
+	}
+	h.app.mu.RLock()
+	after := marksOfElement(h.app.score.Parts[0].Measures[1].Voices[0].Elements[3]).Octave
+	h.app.mu.RUnlock()
+	if after != nil {
+		t.Errorf("a note past the new end still has %+v", *after)
+	}
+
+	h.post("/api/octave?octave=end&sel=0:0:0,0:2:4")
+	starts, stops = octaveEnds(h)
+	if strings.Join(starts, " ") != "1.1" || strings.Join(stops, " ") != "3.5" {
+		t.Errorf("lengthened, it starts at %v and stops at %v, want 1.1 and 3.5", starts, stops)
+	}
+
+	if msg := h.postFails("/api/octave?octave=end&sel=0:1:0,0:0:3"); msg == "" {
+		t.Errorf("an end asked for on a note with no line starting there was taken")
+	}
+	if msg := h.postFails("/api/octave?octave=end&sel=0:0:0,0:1:1/0"); !strings.Contains(msg, "line of music") {
+		t.Errorf("an end in another voice: %q", msg)
+	}
+}

@@ -370,6 +370,34 @@ function octaveLineAt(x, y) {
   return null;
 }
 
+// askOctaveEnd waits for the note an octave line is to end on. The next
+// click on a note is it; a click anywhere else, or Esc, leaves the line as
+// it was.
+function askOctaveEnd(o) {
+  selectOctaveLine(o);
+  state.octaveEnding = o;
+  status("Click the note the octave line should end on \u2014 Esc to leave it");
+}
+
+// endOctaveLineOn ends the line on the note clicked, before where it ended
+// or after.
+async function endOctaveLineOn(o, hit, el) {
+  const from = refTarget(o.from);
+  if (!from) {
+    status("Could not find that octave line any more");
+    return;
+  }
+  const to = selOf(hit.part, hit.measure, el.index, el.voice || 0);
+  const res = await fetch(
+    "/api/octave?octave=end&sel=" + encodeURIComponent(from + "," + to), { method: "POST" });
+  if (!res.ok) {
+    status("Could not end it there: " + (await res.text()).trim());
+    return;
+  }
+  await refreshScore();
+  status(`The octave line now ends in bar ${barNumberOf(hit.measure)}`);
+}
+
 // selectOctaveLine picks up an octave line. What is picked up is the line,
 // not the notes under it: Backspace takes the line away and leaves the notes
 // where they are written.
@@ -383,7 +411,8 @@ function selectOctaveLine(o) {
     part: o.part, measure: o.measure, ref: o.from, at, step: 0, octaveLine: o,
   };
   markSelection();
-  status("Octave line \u2014 press Backspace to take it away");
+  status("Octave line \u2014 double-click to choose where it ends, " +
+         "Backspace to take it away");
 }
 
 // selectPedal picks up a pedal mark. What is picked up is the pedal, not the
@@ -929,6 +958,14 @@ function setupCanvasClicks() {
       await signSideDialog(sign);
       return;
     }
+    // An octave line asks for the note it should end on.
+    const ottavaLine = octaveLineAt(x, y);
+    if (ottavaLine) {
+      e.preventDefault();
+      window.getSelection()?.removeAllRanges();
+      askOctaveEnd(ottavaLine);
+      return;
+    }
     // A change of clef, key or meter opens its window, for its bar.
     const change = headerAt(x, y);
     if (change && change.change) {
@@ -1015,6 +1052,20 @@ function setupCanvasClicks() {
     const r = svg.getBoundingClientRect();
     const x = (e.clientX - r.left) / state.zoom;
     const y = (e.clientY - r.top) / state.zoom;
+
+    // Waiting for the note an octave line is to end on: this click is it.
+    if (state.octaveEnding) {
+      const line = state.octaveEnding;
+      state.octaveEnding = null;
+      const at = hitAt(x, y);
+      const el = at && elementAt(at, x, y);
+      if (!el) {
+        status("The octave line is as it was");
+        return;
+      }
+      await endOctaveLineOn(line, at, el);
+      return;
+    }
 
     // The band over a bar picks up the whole bar, and with shift every bar
     // between it and the one already picked up. One bar at a time was the

@@ -3168,6 +3168,17 @@ func (a *App) handleOctave(w http.ResponseWriter, r *http.Request) {
 	// whole=1 with octave=none takes away the whole line that opens on the
 	// note picked up: the line clicked on the page, whose end may be bars
 	// and systems away.
+	// octave=end moves where a line stops: sel names the note it opens on
+	// and the note it is to end on.
+	if q.Get("octave") == "end" {
+		n, err := a.endOctaveLine(q.Get("sel"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, map[string]int{"changed": n})
+		return
+	}
 	if q.Get("whole") == "1" && q.Get("octave") == "none" {
 		n, err := a.clearOctaveLines(q.Get("sel"))
 		if err != nil {
@@ -3214,6 +3225,79 @@ func (a *App) handleOctave(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]int{"changed": len(marks)})
 }
 
+// endOctaveLine moves the end of the octave line that opens on the first
+// note named to the second, which may be before where it ended or after.
+//
+// The end of a line was wherever the passage picked up when it was written
+// ended, and the only way to move it was to take the line away and pick
+// the passage up again. In the same line of music, because that is where an
+// octave line is drawn from and to: an end in another voice is an end the
+// line never reaches.
+func (a *App) endOctaveLine(sel string) (int, error) {
+	targets, err := parseTargets(sel)
+	if err != nil {
+		return 0, err
+	}
+	if len(targets) != 2 {
+		return 0, editError("say where the line starts and the note it ends on")
+	}
+	from, to := targets[0], targets[1]
+	if from.part != to.part || from.voice != to.voice {
+		return 0, editError("an octave line ends in the line of music it starts in")
+	}
+	if to.measure < from.measure || (to.measure == from.measure && to.index < from.index) {
+		return 0, editError("an octave line cannot end before it starts")
+	}
+	a.lock()
+	defer a.mu.Unlock()
+	if from.part < 0 || from.part >= len(a.score.Parts) {
+		return 0, editError("there is no such staff")
+	}
+	p := a.score.Parts[from.part]
+	at := func(t target) *model.Marks {
+		if t.measure < 0 || t.measure >= len(p.Measures) {
+			return nil
+		}
+		els := lineOf(p.Measures[t.measure], t.voice).Elements
+		if t.index < 0 || t.index >= len(els) {
+			return nil
+		}
+		return marksOfElement(els[t.index])
+	}
+	start := at(from)
+	if start == nil || start.Octave == nil || !start.Octave.Start {
+		return 0, editError("there is no octave line starting there")
+	}
+	if at(to) == nil {
+		return 0, editError("there is no note there to end on")
+	}
+	shift := *start.Octave
+	// Off the old stretch, all of it, and then over the new one.
+	a.clearOctaveFrom(from)
+	changed := 0
+	index := from.index
+	for mi := from.measure; mi <= to.measure; mi++ {
+		els := lineOf(p.Measures[mi], from.voice).Elements
+		last := len(els) - 1
+		if mi == to.measure {
+			last = to.index
+		}
+		for i := index; i <= last && i < len(els); i++ {
+			mk := marksOfElement(els[i])
+			if mk == nil {
+				continue
+			}
+			mk.Octave = &model.OctaveShift{
+				Amount: shift.Amount, SoundsAsWritten: shift.SoundsAsWritten,
+				Start: changed == 0, Stop: mi == to.measure && i == to.index,
+			}
+			changed++
+		}
+		index = 0
+	}
+	return changed, nil
+}
+
 // clearOctaveLines takes away each octave line that opens on one of the
 // notes named, from that note on along its line of music to where the line
 // stops, and says how many notes it took the line off.
@@ -3226,33 +3310,40 @@ func (a *App) clearOctaveLines(sel string) (int, error) {
 	defer a.mu.Unlock()
 	changed := 0
 	for _, t := range targets {
-		if t.part < 0 || t.part >= len(a.score.Parts) {
-			continue
-		}
-		p := a.score.Parts[t.part]
-		index := t.index
-	walk:
-		for mi := t.measure; mi < len(p.Measures); mi++ {
-			els := lineOf(p.Measures[mi], t.voice).Elements
-			for i := index; i >= 0 && i < len(els); i++ {
-				mk := marksOfElement(els[i])
-				if mk == nil || mk.Octave == nil {
-					continue
-				}
-				stop := mk.Octave.Stop
-				mk.Octave = nil
-				changed++
-				if stop {
-					break walk
-				}
-			}
-			index = 0
-		}
+		changed += a.clearOctaveFrom(t)
 	}
 	if changed == 0 {
 		return 0, editError("there is no octave line there")
 	}
 	return changed, nil
+}
+
+// clearOctaveFrom takes the octave line off from the note named on, along
+// its line of music, to where it stops. The caller holds the lock.
+func (a *App) clearOctaveFrom(t target) int {
+	if t.part < 0 || t.part >= len(a.score.Parts) {
+		return 0
+	}
+	p := a.score.Parts[t.part]
+	changed := 0
+	index := t.index
+	for mi := t.measure; mi < len(p.Measures); mi++ {
+		els := lineOf(p.Measures[mi], t.voice).Elements
+		for i := index; i >= 0 && i < len(els); i++ {
+			mk := marksOfElement(els[i])
+			if mk == nil || mk.Octave == nil {
+				continue
+			}
+			stop := mk.Octave.Stop
+			mk.Octave = nil
+			changed++
+			if stop {
+				return changed
+			}
+		}
+		index = 0
+	}
+	return changed
 }
 
 // handleEnding puts a volta bracket over a measure, on every staff.

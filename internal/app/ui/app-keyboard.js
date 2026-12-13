@@ -1275,7 +1275,14 @@ const KEY_BINDINGS = [
     label: "Pick up the whole staff", run: () => selectAll() },
   { id: "clear-selection", keys: "Escape", group: "Selecting and moving",
     label: "Stop playing, or let go of the selection",
-    run: () => { if (state.playing || state.pausedAt !== null) stop(); else clearSelection(); } },
+    run: () => {
+      if (state.octaveEnding) {
+        state.octaveEnding = null;
+        status("The octave line is as it was");
+        return;
+      }
+      if (state.playing || state.pausedAt !== null) stop(); else clearSelection();
+    } },
   { id: "jump", menu: "jump", keys: "j", group: "Selecting and moving",
     label: "Go to a bar", run: () => action("jump") },
   { id: "jump-mod", keys: "Mod+g", group: "Selecting and moving",

@@ -67,3 +67,20 @@ test("a note picked up still goes through as before", async () => {
   assert.equal(sent.length, 1);
   assert.equal(sent[0].get("sel"), null);
 });
+
+test("a double click on an octave line asks where it ends, and the next click says", () => {
+  const start = src.indexOf('$("#canvas").addEventListener("dblclick"');
+  const handler = src.slice(start, src.indexOf("\n  });", start));
+  assert.match(handler, /const ottavaLine = octaveLineAt\(x, y\);[\s\S]{0,200}askOctaveEnd\(ottavaLine\)/);
+  assert.match(src, /if \(state\.octaveEnding\) \{[\s\S]{0,400}await endOctaveLineOn\(line, at, el\)/);
+});
+
+test("the end goes to the server as the start and the note clicked", async () => {
+  const sent = [];
+  const body = [grab("selOf"), grab("endOctaveLineOn")].join("\n") + "\nreturn endOctaveLineOn;";
+  const end = new Function("refTarget", "fetch", "refreshScore", "status", "barNumberOf", body)(
+    () => "0:13:0", async (url) => { sent.push(decodeURIComponent(url)); return { ok: true }; },
+    async () => {}, () => {}, (m) => m + 1);
+  await end({ from: 7 }, { part: 0, measure: 28 }, { index: 0, voice: 0 });
+  assert.equal(sent[0], "/api/octave?octave=end&sel=0:13:0,0:28:0");
+});
