@@ -31,7 +31,11 @@ package engrave
 // system is placed relative to its own staff — so the two passes draw the
 // same systems, the second one closer together.
 
-import "math"
+import (
+	"math"
+
+	"github.com/stricaud/gscore/internal/smufl"
+)
 
 // quadExtent is how far a quadratic curve really reaches, in y.
 //
@@ -110,7 +114,7 @@ const minRoomAbove = 1.2
 //
 // Keyed by the first bar of the system, which is what the next pass has in
 // hand when it comes to lay that system out again.
-func roomAbove(lay *Layout) map[int]need {
+func roomAboveIn(f *smufl.Font, lay *Layout) map[int]need {
 	if lay == nil || len(lay.Systems) == 0 {
 		return nil
 	}
@@ -146,7 +150,7 @@ func roomAbove(lay *Layout) map[int]need {
 			}
 		}
 		for _, g := range lay.Glyphs {
-			up, down := glyphHeight(g)
+			up, down := glyphHeightIn(f, g)
 			if g.Size > 0 {
 				up, down = up*g.Size/4, down*g.Size/4
 			}
@@ -180,4 +184,13 @@ func roomAbove(lay *Layout) map[int]need {
 		out[sys.First] = n
 	}
 	return out
+}
+
+// roomAbove is roomAboveIn in the font the layout was measured in.
+func roomAbove(lay *Layout) map[int]need {
+	f := smufl.Default()
+	if lay != nil && lay.Font != nil {
+		f = lay.Font
+	}
+	return roomAboveIn(f, lay)
 }

@@ -155,9 +155,15 @@ func tabClefSize(p *model.Part) float64 {
 }
 
 // tabClefRoom is how wide it is at that size.
-func tabClefRoom(p *model.Part) float64 {
-	return smufl.Advance(tabClefName(p)) * tabClefSize(p) / 4
+func tabClefRoomIn(f *smufl.Font, p *model.Part) float64 {
+	return f.Advance(tabClefName(p)) * tabClefSize(p) / 4
 }
+
+// tabClefRoom is tabClefRoomIn in Bravura, the font a score is in unless it names another.
+func tabClefRoom(p *model.Part) float64 { return tabClefRoomIn(smufl.Default(), p) }
+
+// tabClefRoom is tabClefRoomIn in the font this score is drawn in.
+func (e *engraver) tabClefRoom(p *model.Part) float64 { return tabClefRoomIn(e.font, p) }
 
 // tabClef is the "TAB" that stands at the head of the staff in place of a
 // clef.
@@ -168,12 +174,20 @@ func (e *engraver) tabClef(p *model.Part, x float64) float64 {
 	e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
 		Name: name, X: x, Y: e.y + partH(p)/2, Size: tabClefSize(p),
 	})
-	return x + tabClefRoom(p) + e.opt.Spacings.ClefAfter
+	return x + e.tabClefRoom(p) + e.opt.Spacings.ClefAfter
 }
 
 // tabClefWidth is what that takes, for the layout to reserve.
-func tabClefWidth(p *model.Part, sp Spacings) float64 {
-	return sp.ClefBefore + tabClefRoom(p) + sp.ClefAfter
+func tabClefWidthIn(f *smufl.Font, p *model.Part, sp Spacings) float64 {
+	return sp.ClefBefore + tabClefRoomIn(f, p) + sp.ClefAfter
+}
+
+// tabClefWidth is tabClefWidthIn in Bravura, the font a score is in unless it names another.
+func tabClefWidth(p *model.Part, sp Spacings) float64 { return tabClefWidthIn(smufl.Default(), p, sp) }
+
+// tabClefWidth is tabClefWidthIn in the font this score is drawn in.
+func (e *engraver) tabClefWidth(p *model.Part, sp Spacings) float64 {
+	return tabClefWidthIn(e.font, p, sp)
 }
 
 // slashed says a note is written as a slash: rhythm with no pitch to it, on

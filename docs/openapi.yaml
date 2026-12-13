@@ -147,6 +147,33 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Status" }
 
+  /api/fonts:
+    post:
+      tags: [score]
+      summary: The font the music is drawn in and the face chord symbols are set in
+      description: |
+        Saved with the score. The music is spaced by the font it is drawn
+        in, so a change lays the score out again. A parameter left out is
+        left as it was; empty is the default.
+      parameters:
+        - name: music
+          in: query
+          schema: { type: string, enum: ["", Bravura, Petaluma] }
+        - name: chords
+          in: query
+          schema: { type: string, enum: ["", "Petaluma Script"] }
+      responses:
+        "200":
+          description: What the score is now set in.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  music: { type: string }
+                  chords: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+
   /api/templates:
     get:
       tags: [score]
@@ -4906,6 +4933,28 @@ paths:
     get:
       tags: [render]
       summary: The music font the drawing uses
+      responses:
+        "200":
+          description: The font.
+          content:
+            font/otf:
+              schema: { type: string, format: binary }
+
+  /petaluma.otf:
+    get:
+      tags: [render]
+      summary: Petaluma, the handwritten music font, for a score drawn in it
+      responses:
+        "200":
+          description: The font.
+          content:
+            font/otf:
+              schema: { type: string, format: binary }
+
+  /petaluma-script.otf:
+    get:
+      tags: [render]
+      summary: Petaluma Script, the handwritten text face, for chord symbols set in it
       responses:
         "200":
           description: The font.

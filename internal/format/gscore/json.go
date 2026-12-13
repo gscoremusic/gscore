@@ -86,6 +86,12 @@ type scoreDoc struct {
 	// name its owner gave it. See model.Score.EngravingProfile.
 	EngravingProfile string `json:"engravingProfile,omitempty"`
 
+	// MusicFont and ChordFont are the font the music is drawn in and the
+	// face its chord symbols are set in, by name. Omitted for the defaults,
+	// which every file before there was a choice is in.
+	MusicFont string `json:"musicFont,omitempty"`
+	ChordFont string `json:"chordFont,omitempty"`
+
 	// Page is the paper the score is printed on. Omitted where nothing
 	// was chosen, which is every score written before there was a page
 	// setup and every new one since: those print on whatever the program
@@ -789,6 +795,7 @@ func encodeScore(s *model.Score) *scoreDoc {
 		doc.Sheets = append(doc.Sheets, d)
 	}
 	doc.EngravingProfile = s.EngravingProfile
+	doc.MusicFont, doc.ChordFont = s.MusicFont, s.ChordFont
 	if len(s.Engraving) > 0 {
 		doc.Engraving = make(map[string]float64, len(s.Engraving))
 		for k, v := range s.Engraving {
@@ -1249,6 +1256,7 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 		}
 	}
 	s.EngravingProfile = doc.EngravingProfile
+	s.MusicFont, s.ChordFont = doc.MusicFont, doc.ChordFont
 	if len(doc.Engraving) > 0 {
 		s.Engraving = make(map[string]float64, len(doc.Engraving))
 		for k, v := range doc.Engraving {

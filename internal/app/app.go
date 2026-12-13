@@ -48,6 +48,7 @@ import (
 	"github.com/stricaud/gscore/internal/model"
 	gpdf "github.com/stricaud/gscore/internal/render/pdf"
 	"github.com/stricaud/gscore/internal/render/svg"
+	"github.com/stricaud/gscore/internal/smufl"
 	"github.com/stricaud/gscore/internal/symbol"
 	"github.com/stricaud/gscore/internal/version"
 )
@@ -593,6 +594,8 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/openapi.yaml", a.handleOpenAPI)
 	mux.HandleFunc("/score.svg", a.handleSVG)
 	mux.HandleFunc("/font.otf", a.handleFont)
+	mux.HandleFunc("/petaluma.otf", a.handleFont)
+	mux.HandleFunc("/petaluma-script.otf", a.handleFont)
 	mux.HandleFunc("/symbol.png", a.handleSymbolPNG)
 	mux.HandleFunc("/keysig.svg", a.handleKeySigSVG)
 	mux.HandleFunc("/timesig.svg", a.handleTimeSigSVG)
@@ -698,6 +701,7 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 		"/api/delete":           a.handleDelete,
 		"/api/deleteselection":  a.handleDeleteSelection,
 		"/api/paste":            a.handlePaste,
+		"/api/fonts":            a.handleFonts,
 		"/api/tovoice":          a.handleToVoice,
 		"/api/abc":              a.handleABC,
 		"/api/nudge":            a.handleNudge,
@@ -999,7 +1003,15 @@ func (a *App) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleFont(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "font/otf")
 	w.Header().Set("Cache-Control", "max-age=86400")
-	w.Write(fontData())
+	// The handwritten pair, for a score set in them; Bravura otherwise.
+	switch {
+	case strings.HasSuffix(r.URL.Path, "/petaluma.otf"):
+		w.Write(smufl.FontNamed("Petaluma").Data())
+	case strings.HasSuffix(r.URL.Path, "/petaluma-script.otf"):
+		w.Write(smufl.TextFaceNamed("Petaluma Script").Data())
+	default:
+		w.Write(fontData())
+	}
 }
 
 // tuneInfo names one score in a file that holds several.
@@ -1077,6 +1089,10 @@ type info struct {
 	// started, no edit. A new score or a file opened goes into a document
 	// like this rather than into a tab beside it.
 	Pristine bool `json:"pristine"`
+	// MusicFont and ChordFont are what the score is set in, by name; empty
+	// for the defaults. The Fonts window opens on them.
+	MusicFont string `json:"musicFont,omitempty"`
+	ChordFont string `json:"chordFont,omitempty"`
 	// Protected says the score is locked under a password, which saving
 	// uses; AskPassword names a file waiting to be opened once the
 	// interface has asked for its password.
@@ -1276,6 +1292,8 @@ func (a *App) handleInfo(w http.ResponseWriter, r *http.Request) {
 		Splittable:     a.splittableLocked(),
 		Unsaved:        a.unsaved,
 		Pristine:       a.pristineLocked(),
+		MusicFont:      a.score.MusicFont,
+		ChordFont:      a.score.ChordFont,
 		Protected:      a.password != "",
 		AskPassword:    a.askPassword,
 		CanUndo:        len(a.undoStack) > 0,

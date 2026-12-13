@@ -129,7 +129,7 @@ func (e *engraver) spanAt(m *model.Marks, p *placed, measure int) {
 	open := e.staffSpans(e.partIndex, p.voice)
 	// The middle of the notehead, so a hairpin between two notes reaches from
 	// under one to under the other rather than from their left edges.
-	x := p.x + noteheadWidth(p.value)/2
+	x := p.x + e.noteheadWidth(p.value)/2
 
 	if h := m.Hairpin; h != nil {
 		// What is open closes before anything new opens, so that a note
@@ -223,7 +223,7 @@ func (e *engraver) spanAt(m *model.Marks, p *placed, measure int) {
 			open.trill = &openSpan{x: x - 0.5, accidental: tr.Accidental}
 		}
 		if tr.Stop && open.trill != nil && !(tr.Start && wasOpen) {
-			e.drawTrill(open.trill, x+noteheadWidth(p.value)/2, true)
+			e.drawTrill(open.trill, x+e.noteheadWidth(p.value)/2, true)
 			open.trill = nil
 		}
 	}
@@ -288,7 +288,7 @@ func (e *engraver) spanAt(m *model.Marks, p *placed, measure int) {
 				ref: p.index, part: e.partIndex, measure: measure}
 		}
 		if o.Stop && open.octave != nil {
-			e.drawOctave(open.octave, x+noteheadWidth(p.value)/2, true)
+			e.drawOctave(open.octave, x+e.noteheadWidth(p.value)/2, true)
 			open.octave = nil
 		}
 	}
@@ -949,7 +949,7 @@ func (e *engraver) slurAt(part *model.Part, m *model.Marks, p *placed, measure i
 		return
 	}
 	open := e.staffSpans(e.partIndex, p.voice)
-	x := p.x + noteheadWidth(p.value)/2
+	x := p.x + e.noteheadWidth(p.value)/2
 
 	// Which way this note's stem points, counted into whatever slur is open
 	// so that the side can be settled from the phrase rather than from the
@@ -1135,7 +1135,7 @@ func (e *engraver) slurAt(part *model.Part, m *model.Marks, p *placed, measure i
 
 	// The two ends of a tie are beside the noteheads and not under them: it
 	// leaves the first note and arrives at the second. See tieGap.
-	leaves, arrives := p.x+noteheadWidth(p.value)+tieGap, p.x-tieGap
+	leaves, arrives := p.x+e.noteheadWidth(p.value)+tieGap, p.x-tieGap
 	// And beside the dots, not through them. A dotted note's dot is part
 	// of the note, and a tie that set out from the notehead ran straight
 	// through it: four tied dotted half notes read as four dots strung on
@@ -1232,7 +1232,7 @@ func (e *engraver) clearOfSigns(p *placed, to, y float64) float64 {
 				continue
 			}
 			gy := e.y + stepY(float64(e.noteStep(q.clef, n)))
-			up, down := glyphReach(g)
+			up, down := e.glyphReach(g)
 			if y < gy-up-tieGap || y > gy+down+tieGap {
 				continue
 			}
@@ -1510,7 +1510,7 @@ func (e *engraver) slurEndClear(x, y float64, above bool) float64 {
 		if _, ok := e.outsideSlur[from+i]; ok {
 			continue
 		}
-		up, down := glyphHeight(g)
+		up, down := e.glyphHeight(g)
 		if above {
 			if top := g.Y - up; top < y {
 				y = top
@@ -1626,12 +1626,12 @@ func (e *engraver) liftOutside(c Curve, above bool) {
 			continue
 		}
 		g := e.lay.Glyphs[gi]
-		mid := g.X + smufl.Advance(g.Name)/2
+		mid := g.X + e.font.Advance(g.Name)/2
 		if mid < c.X1-near || mid > c.X2+near {
 			continue
 		}
 		y := curveAt(mid)
-		up, down := glyphHeight(g)
+		up, down := e.glyphHeight(g)
 		s := shift[g.Ref]
 		if above {
 			if bottom := g.Y + down; bottom > y-air {
@@ -1656,8 +1656,8 @@ func (e *engraver) liftOutside(c Curve, above bool) {
 			// after is placed clear of both.
 			if e.staffSky != nil && gi < e.staffSkyAt.glyphs {
 				g := e.lay.Glyphs[gi]
-				up, down := glyphHeight(g)
-				w := glyphWidth(g)
+				up, down := e.glyphHeight(g)
+				w := e.glyphWidth(g)
 				e.staffSky.add(g.X, g.X+w, g.Y-up, g.Y+down)
 				e.staffInk.add(g.X, g.X+w, g.Y-up, g.Y+down)
 			}
@@ -1983,16 +1983,16 @@ func (e *engraver) drawTrill(t *openSpan, to float64, complete bool) {
 						Name: g, X: x, Y: y - trillAccidentalRaise,
 						Size: trillAccidentalSize,
 					})
-					x += smufl.Advance(g)*trillAccidentalScale + 0.1
+					x += e.font.Advance(g)*trillAccidentalScale + 0.1
 				}
 				e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
 					Name: "ornamentTrill", X: x, Y: y,
 				})
-				x += smufl.Advance("ornamentTrill") + 0.2
+				x += e.font.Advance("ornamentTrill") + 0.2
 			}
 			// The wave is only drawn where there is room for it: a trill on
 			// a single note is the ornament and nothing else.
-			w := smufl.Advance("wiggleTrill")
+			w := e.font.Advance("wiggleTrill")
 			if w <= 0 {
 				return
 			}

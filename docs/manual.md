@@ -743,6 +743,17 @@ it: a folder inside `Templates` is a section, two deep at most
 sorts them the same way. A score started from a template is new and
 untitled; saving it asks where, and never writes over the template.
 
+## Fonts
+
+<span class="menu-path">Score → Fonts…</span> chooses what the score is drawn
+in. **Music**: Bravura, the engraved look, or Petaluma, the handwritten look
+of a jazz chart. **Chord symbols**: the score's own type, or Petaluma Script,
+the hand that goes with Petaluma. The music is spaced by the font it is drawn
+in — Petaluma's sharps and noteheads are wider than Bravura's — so a change
+lays the score out again, and the PDF carries the fonts it was set in. The
+choice is saved with the score. The **Lead Sheet** template starts in
+Petaluma with its chords in Petaluma Script.
+
 ## Import and export
 
 Reads: ABC, Finale `.musx` and the older `.mus`, GUIDO, MuseScore

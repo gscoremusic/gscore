@@ -131,7 +131,7 @@ func (e *engraver) stemReach(p *placed, headTop, headBot float64) (float64, floa
 	if e.staffStrokes > len(e.lay.Lines) || e.staffQuads > len(e.lay.Quads) {
 		return 0, 0, false
 	}
-	x0, x1 := p.x-0.2, p.x+noteheadWidth(p.value)+0.2
+	x0, x1 := p.x-0.2, p.x+e.noteheadWidth(p.value)+0.2
 	for _, l := range e.lay.Lines[e.staffStrokes:] {
 		if math.Abs(l.X1-l.X2) > 0.01 || l.X1 < x0 || l.X1 > x1 ||
 			l.Thickness > e.opt.Defaults.StemThickness+1e-9 {

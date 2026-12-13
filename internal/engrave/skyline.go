@@ -327,8 +327,8 @@ func (e *engraver) addSinceExcept(s *skyline, from mark, skip, skipText, skipLin
 				continue
 			}
 		}
-		up, down := glyphHeight(g)
-		w := glyphWidth(g)
+		up, down := e.glyphHeight(g)
+		w := e.glyphWidth(g)
 		s.add(g.X, g.X+w, g.Y-up, g.Y+down)
 	}
 	for i, l := range e.lay.Lines[from.lines:] {
@@ -374,8 +374,8 @@ func (e *engraver) addSinceExcept(s *skyline, from mark, skip, skipText, skipLin
 }
 
 // glyphWidth is how wide a glyph is where the layout does not say.
-func glyphWidth(g Glyph) float64 {
-	w := smufl.Advance(g.Name)
+func glyphWidthIn(f *smufl.Font, g Glyph) float64 {
+	w := f.Advance(g.Name)
 	if g.Size > 0 {
 		// A glyph drawn at another size scales with it; four staff spaces is
 		// the size the advances are quoted at.
@@ -383,6 +383,12 @@ func glyphWidth(g Glyph) float64 {
 	}
 	return w
 }
+
+// glyphWidth is glyphWidthIn in Bravura, the font a score is in unless it names another.
+func glyphWidth(g Glyph) float64 { return glyphWidthIn(smufl.Default(), g) }
+
+// glyphWidth is glyphWidthIn in the font this score is drawn in.
+func (e *engraver) glyphWidth(g Glyph) float64 { return glyphWidthIn(e.font, g) }
 
 // glyphHeight is how far a glyph reaches above and below the point it is
 // drawn at, in staff spaces, at the size it is drawn.
@@ -392,7 +398,7 @@ func glyphWidth(g Glyph) float64 {
 // a full-size reach booked for a two-thirds-size note is a third of a space
 // of nothing above every one of them — the same mistake glyphWidth beside
 // this was already careful not to make.
-func glyphHeight(g Glyph) (up, down float64) {
+func glyphHeightIn(f *smufl.Font, g Glyph) (up, down float64) {
 	if isGroupFurniture(g.Name) {
 		// A brace or a bracket is not in the way of anything.
 		//
@@ -405,7 +411,7 @@ func glyphHeight(g Glyph) (up, down float64) {
 		// ever placed against.
 		return 0, 0
 	}
-	up, down = glyphReach(g.Name)
+	up, down = glyphReachIn(f, g.Name)
 	if g.Size > 0 {
 		// Four staff spaces is the size the font quotes its boxes at.
 		up *= g.Size / 4
@@ -413,6 +419,12 @@ func glyphHeight(g Glyph) (up, down float64) {
 	}
 	return up, down
 }
+
+// glyphHeight is glyphHeightIn in Bravura, the font a score is in unless it names another.
+func glyphHeight(g Glyph) (up, down float64) { return glyphHeightIn(smufl.Default(), g) }
+
+// glyphHeight is glyphHeightIn in the font this score is drawn in.
+func (e *engraver) glyphHeight(g Glyph) (up, down float64) { return glyphHeightIn(e.font, g) }
 
 // glyphReach is how far a glyph reaches above and below the point it is
 // drawn at, in staff spaces, at full size.
@@ -446,11 +458,11 @@ func glyphHeight(g Glyph) (up, down float64) {
 // design that somewhere is its clearances and gap classes; gscore has no
 // such thing yet, so until it does, the rules a reader tuned by looking at
 // pages beat the font's own account of its outlines.
-func glyphReach(name string) (up, down float64) {
+func glyphReachIn(f *smufl.Font, name string) (up, down float64) {
 	if up, down, ok := tunedReach(name); ok {
 		return up, down
 	}
-	if b, ok := smufl.BBox(name); ok {
+	if b, ok := f.BBox(name); ok {
 		// The font measures up as positive and the page measures down as
 		// positive, which is why the bottom of the box is the reach below.
 		return b.Top, -b.Bottom
@@ -460,6 +472,12 @@ func glyphReach(name string) (up, down float64) {
 	// notehead is wrong.
 	return 1.0, 1.0
 }
+
+// glyphReach is glyphReachIn in Bravura, the font a score is in unless it names another.
+func glyphReach(name string) (up, down float64) { return glyphReachIn(smufl.Default(), name) }
+
+// glyphReach is glyphReachIn in the font this score is drawn in.
+func (e *engraver) glyphReach(name string) (up, down float64) { return glyphReachIn(e.font, name) }
 
 // tunedReach is the reach for the glyphs gscore has looked at, settled by
 // looking at pages rather than at outlines. ok is false where there is no

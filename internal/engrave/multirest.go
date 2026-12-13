@@ -272,12 +272,12 @@ func (e *engraver) drawMultiRest(part *model.Part, b measureBox, left, right flo
 	// sign. It is the whole point of the thing: the stroke says "rest" and
 	// the number says how long for.
 	names := smufl.DigitGlyphs(run.count)
-	gx := (x0+x1)/2 - glyphRunWidth(names)/2
+	gx := (x0+x1)/2 - e.glyphRunWidth(names)/2
 	for _, n := range names {
 		e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
 			Name: n, X: gx, Y: e.y - multiRestNumberLift,
 		})
-		gx += smufl.Advance(n)
+		gx += e.font.Advance(n)
 	}
 
 	e.drawBarline(run.close, bx)

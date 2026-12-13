@@ -253,7 +253,7 @@ func (e *engraver) placeChords(sky *skyline, x0, x1 float64) {
 	}
 	for _, p := range row {
 		e.drawChordSymbol(p.c, p.x, y)
-		w := chordWidth(p.c)
+		w := e.chordWidth(p.c)
 		top := y - chordSize
 		if p.c.Frame != nil {
 			top -= frameRise + frameHeight
@@ -275,30 +275,44 @@ func (e *engraver) placeChords(sky *skyline, x0, x1 float64) {
 // The counterpart of lyricRoom, and wanted for the same reason: a column has
 // to be wide enough for what is written about it, not only for the notes in
 // it.
-func chordRoom(col slot) float64 {
+func chordRoomIn(f *smufl.Font, face *smufl.TextFace, col slot) float64 {
 	out := 0.0
 	for _, v := range col.elems {
 		mk := marksOfElement(v.el)
 		if mk == nil || mk.Chord == nil {
 			continue
 		}
-		if w := chordWidth(mk.Chord); w > out {
+		if w := chordWidthIn(f, face, mk.Chord); w > out {
 			out = w
 		}
 	}
 	return out
 }
 
+// chordRoom is chordRoomIn in Bravura, the font a score is in unless it names another.
+func chordRoom(col slot) float64 { return chordRoomIn(smufl.Default(), nil, col) }
+
+// chordRoom is chordRoomIn in the font this score is drawn in.
+func (e *engraver) chordRoom(col slot) float64 { return chordRoomIn(e.font, e.chordFace, col) }
+
 // chordWidth is how wide a written chord symbol is, for the outline.
-func chordWidth(c *model.ChordSymbol) float64 {
+func chordWidthIn(f *smufl.Font, face *smufl.TextFace, c *model.ChordSymbol) float64 {
 	if c == nil {
 		return 0
 	}
-	_, w := chordPieces(c)
+	_, w := chordPiecesIn(f, face, c)
 	if c.Frame != nil && frameWidth > 0 {
 		return math.Max(frameWidth, w)
 	}
 	return w
+}
+
+// chordWidth is chordWidthIn in Bravura, the font a score is in unless it names another.
+func chordWidth(c *model.ChordSymbol) float64 { return chordWidthIn(smufl.Default(), nil, c) }
+
+// chordWidth is chordWidthIn in the font this score is drawn in.
+func (e *engraver) chordWidth(c *model.ChordSymbol) float64 {
+	return chordWidthIn(e.font, e.chordFace, c)
 }
 
 /*
@@ -333,6 +347,15 @@ var chordCharWidth = map[rune]float64{
 }
 
 // chordTextWidth is how far a stretch of a chord symbol moves the pen.
+// chordTextWidthIn is how wide words are set in a face: measured by it,
+// where a chord is set in one of its own, and by the Times table otherwise.
+func chordTextWidthIn(face *smufl.TextFace, s string, size float64) float64 {
+	if face != nil {
+		return face.Width(s) * size
+	}
+	return chordTextWidth(s, size)
+}
+
 func chordTextWidth(s string, size float64) float64 {
 	w := 0.0
 	for _, r := range s {
@@ -416,13 +439,29 @@ func accidentalRiseAt(glyph string, typeSize, baseline float64) float64 {
 // scales from there — the same arithmetic a clef change uses. Guessed at
 // instead, as seven tenths of the type size, the sign stood too far from the
 // letter it belongs to and the quality after it further still.
-func accidentalAdvance(glyph string) float64 {
-	return glyphAdvance(glyph, accidentalSize(glyph))
+func accidentalAdvanceIn(f *smufl.Font, glyph string) float64 {
+	return glyphAdvanceIn(f, glyph, accidentalSize(glyph))
 }
 
+// accidentalAdvance is accidentalAdvanceIn in Bravura, the font a score is in unless it names another.
+func accidentalAdvance(glyph string) float64 { return accidentalAdvanceIn(smufl.Default(), glyph) }
+
+// accidentalAdvance is accidentalAdvanceIn in the font this score is drawn in.
+func (e *engraver) accidentalAdvance(glyph string) float64 { return accidentalAdvanceIn(e.font, glyph) }
+
 // glyphAdvance is how far a glyph set at a size moves the pen along.
+func glyphAdvanceIn(f *smufl.Font, glyph string, size float64) float64 {
+	return f.Advance(glyph) * size / 4
+}
+
+// glyphAdvance is glyphAdvanceIn in Bravura, the font a score is in unless it names another.
 func glyphAdvance(glyph string, size float64) float64 {
-	return smufl.Advance(glyph) * size / 4
+	return glyphAdvanceIn(smufl.Default(), glyph, size)
+}
+
+// glyphAdvance is glyphAdvanceIn in the font this score is drawn in.
+func (e *engraver) glyphAdvance(glyph string, size float64) float64 {
+	return glyphAdvanceIn(e.font, glyph, size)
 }
 
 // chordPieceGap is the air between one piece of a symbol and the next, as a
@@ -518,12 +557,12 @@ func splitChordName(s string) (root, quality, bass string) {
 }
 
 // chordPieces lays a symbol out left to right, and says how wide it came to.
-func chordPieces(c *model.ChordSymbol) ([]chordPiece, float64) {
+func chordPiecesIn(f *smufl.Font, face *smufl.TextFace, c *model.ChordSymbol) ([]chordPiece, float64) {
 	if c == nil {
 		return nil, 0
 	}
 	if c.Text != "" {
-		w := chordTextWidth(c.Text, chordSize)
+		w := chordTextWidthIn(face, c.Text, chordSize)
 		return []chordPiece{{text: c.Text, size: chordSize}}, w
 	}
 	// Several chords in one symbol: each is set as the chord it is, one
@@ -535,7 +574,7 @@ func chordPieces(c *model.ChordSymbol) ([]chordPiece, float64) {
 			if i > 0 {
 				x += chordRunGap
 			}
-			pieces, w := chordPieces(one)
+			pieces, w := chordPiecesIn(f, face, one)
 			for _, p := range pieces {
 				p.x += x
 				out = append(out, p)
@@ -550,7 +589,7 @@ func chordPieces(c *model.ChordSymbol) ([]chordPiece, float64) {
 	root, acc := splitRoot(c.Root)
 	if root != "" {
 		out = append(out, chordPiece{text: root, x: x, size: chordSize})
-		x += chordTextWidth(root, chordSize)
+		x += chordTextWidthIn(face, root, chordSize)
 	}
 	if acc != "" {
 		// A flat or a sharp in a chord name is the musical sign — not the
@@ -564,7 +603,7 @@ func chordPieces(c *model.ChordSymbol) ([]chordPiece, float64) {
 			glyph: glyph, x: x,
 			dy: accidentalRise(glyph), size: accidentalSize(glyph),
 		})
-		x += accidentalAdvance(glyph)
+		x += accidentalAdvanceIn(f, glyph)
 	}
 	if c.Quality != "" {
 		if len(out) > 0 {
@@ -585,7 +624,7 @@ func chordPieces(c *model.ChordSymbol) ([]chordPiece, float64) {
 				out = append(out, chordPiece{
 					text: part.text, x: x, dy: baseline, size: chordQualitySize,
 				})
-				x += chordTextWidth(part.text, chordQualitySize)
+				x += chordTextWidthIn(face, part.text, chordQualitySize)
 				continue
 			}
 			if i > 0 {
@@ -597,7 +636,7 @@ func chordPieces(c *model.ChordSymbol) ([]chordPiece, float64) {
 				dy:   accidentalRiseAt(part.glyph, chordQualitySize, baseline),
 				size: size,
 			})
-			x += glyphAdvance(part.glyph, size)
+			x += glyphAdvanceIn(f, part.glyph, size)
 			x += chordPieceGap * chordSize
 		}
 	}
@@ -605,7 +644,7 @@ func chordPieces(c *model.ChordSymbol) ([]chordPiece, float64) {
 		bass, bacc := splitRoot(c.Bass)
 		x += chordPieceGap * chordSize
 		out = append(out, chordPiece{text: "/" + bass, x: x, size: chordSize})
-		x += chordTextWidth("/"+bass, chordSize)
+		x += chordTextWidthIn(face, "/"+bass, chordSize)
 		if bacc != "" {
 			x += chordPieceGap * chordSize
 			glyph := accidentalGlyphFor(bacc)
@@ -613,10 +652,20 @@ func chordPieces(c *model.ChordSymbol) ([]chordPiece, float64) {
 				glyph: glyph, x: x,
 				dy: accidentalRise(glyph), size: accidentalSize(glyph),
 			})
-			x += accidentalAdvance(glyph)
+			x += accidentalAdvanceIn(f, glyph)
 		}
 	}
 	return out, x
+}
+
+// chordPieces is chordPiecesIn in Bravura, the font a score is in unless it names another.
+func chordPieces(c *model.ChordSymbol) ([]chordPiece, float64) {
+	return chordPiecesIn(smufl.Default(), nil, c)
+}
+
+// chordPieces is chordPiecesIn in the font this score is drawn in.
+func (e *engraver) chordPieces(c *model.ChordSymbol) ([]chordPiece, float64) {
+	return chordPiecesIn(e.font, e.chordFace, c)
 }
 
 // drawChordSymbol writes the chord over a note, at the height it was given.
@@ -624,7 +673,7 @@ func (e *engraver) drawChordSymbol(c *model.ChordSymbol, x, y float64) {
 	if c == nil {
 		return
 	}
-	pieces, _ := chordPieces(c)
+	pieces, _ := e.chordPieces(c)
 	for _, p := range pieces {
 		switch {
 		case p.glyph != "":
@@ -632,10 +681,15 @@ func (e *engraver) drawChordSymbol(c *model.ChordSymbol, x, y float64) {
 				Name: p.glyph, X: x + p.x, Y: y - p.dy, Size: p.size,
 			})
 		default:
-			e.lay.Texts = append(e.lay.Texts, Text{
+			t := Text{
 				S: p.text, X: x + p.x, Y: y - p.dy, Size: p.size,
 				Anchor: "start", Bold: true,
-			})
+			}
+			// In its own face, which is a hand and not bold.
+			if e.chordFace != nil {
+				t.Face, t.Bold = e.chordFace.Family, false
+			}
+			e.lay.Texts = append(e.lay.Texts, t)
 		}
 	}
 	if c.Frame != nil {

@@ -62,9 +62,15 @@ const beatMarkHeight = beatMarkSize * 0.8
 // A glyph is advanced from its left edge and the font measures that advance
 // at SMuFL's standard four spaces to the em, so it has to be scaled to the
 // size the arrow is actually drawn at before half of it means anything.
-func beatMarkHalf() float64 {
-	return smufl.Advance(beatMarkGlyph) * (beatMarkSize / 4) / 2
+func beatMarkHalfIn(f *smufl.Font) float64 {
+	return f.Advance(beatMarkGlyph) * (beatMarkSize / 4) / 2
 }
+
+// beatMarkHalf is beatMarkHalfIn in Bravura, the font a score is in unless it names another.
+func beatMarkHalf() float64 { return beatMarkHalfIn(smufl.Default()) }
+
+// beatMarkHalf is beatMarkHalfIn in the font this score is drawn in.
+func (e *engraver) beatMarkHalf() float64 { return beatMarkHalfIn(e.font) }
 
 // beatAnchor is a moment in a bar and the x the drawing put it at.
 type beatAnchor struct {
@@ -194,7 +200,7 @@ func (e *engraver) drawBeatMarks(x0, x1 float64) {
 			// Centred on the beat. The arrow is advanced from its left edge
 			// like every other glyph, and a row of them hung from their left
 			// edges points half an arrow to the right of everything it means.
-			half := beatMarkHalf()
+			half := e.beatMarkHalf()
 			for _, x := range marks {
 				e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
 					Name:   beatMarkGlyph,

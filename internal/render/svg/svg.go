@@ -161,7 +161,7 @@ func writeOpen(b *strings.Builder, lay *engrave.Layout, opt Options) {
 	fmt.Fprintf(b, `<svg xmlns="http://www.w3.org/2000/svg" width="%.1f" height="%.1f" `+
 		`viewBox="%.1f %.1f %.1f %.1f" class="%s">`+"\n",
 		width, height, x0, y0, width, height, class)
-	writeStyle(b, opt, s)
+	writeStyle(b, lay, opt, s)
 }
 
 // Shell writes the drawing with no music in it: the <svg> of the score's full
@@ -324,6 +324,11 @@ func Render(w io.Writer, lay *engrave.Layout, opt Options) error {
 		if t.Colour != "" {
 			style += "fill:" + html.EscapeString(t.Colour) + ";"
 		}
+		// Words set in a face of their own: a chord symbol in Petaluma
+		// Script. It was measured in that face.
+		if t.Face != "" {
+			style += `font-family:"` + html.EscapeString(t.Face) + `",serif;`
+		}
 		// A line set in more than one style is one text of several
 		// pieces, so that the browser lays them out and anchors the line
 		// by what it really drew. Spelling it as several texts, each
@@ -383,13 +388,24 @@ func ifElse(cond bool, yes, no string) string {
 // over and there would be as many of them in the page at once.
 func scopeClass(scope string) string { return "gscore-" + scope }
 
-func writeStyle(b *strings.Builder, opt Options, s float64) {
+func writeStyle(b *strings.Builder, lay *engrave.Layout, opt Options, s float64) {
 	b.WriteString("<style>\n")
+	// The music font the layout was measured in, which is the one it has
+	// to be drawn in: drawn in another, every glyph is a different width
+	// from the room it was given.
+	font := smufl.Default()
+	if lay != nil && lay.Font != nil {
+		font = lay.Font
+	}
 	if opt.EmbedFont {
 		// The font travels with the file so the score renders the same
 		// wherever it is opened, with nothing to install.
 		fmt.Fprintf(b, `@font-face{font-family:"%s";src:url("data:font/otf;base64,%s") format("opentype");}`+"\n",
-			smufl.FontFamily, base64.StdEncoding.EncodeToString(smufl.FontData()))
+			font.Family, base64.StdEncoding.EncodeToString(font.Data()))
+		if lay != nil && lay.ChordFace != nil {
+			fmt.Fprintf(b, `@font-face{font-family:"%s";src:url("data:font/otf;base64,%s") format("opentype");}`+"\n",
+				lay.ChordFace.Family, base64.StdEncoding.EncodeToString(lay.ChordFace.Data()))
+		}
 	}
 	// What the rules hang from. Unscoped they are the whole page's, which
 	// is what a drawing that is a file on its own wants and is exactly
@@ -401,7 +417,7 @@ func writeStyle(b *strings.Builder, opt Options, s float64) {
 	}
 	fmt.Fprintf(b, `%s{background:#fff;}`+"\n", self)
 	fmt.Fprintf(b, `%s.g{font-family:"%s";font-size:%.3fpx;fill:#000;}`+"\n",
-		under, smufl.FontFamily, 4*s)
+		under, font.Family, 4*s)
 	// white-space, because a line of a credit set in two faces is drawn as
 	// two pieces and the space between them is at the end of the first.
 	// Left to itself SVG throws that space away — xml:space says to keep

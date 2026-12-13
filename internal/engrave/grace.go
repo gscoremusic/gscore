@@ -80,18 +80,18 @@ type gracePlacement struct {
 }
 
 // graceLayout measures a group.
-func graceLayout(g *model.GraceGroup) gracePlacement {
+func graceLayoutIn(f *smufl.Font, g *model.GraceGroup) gracePlacement {
 	out := gracePlacement{}
 	if g == nil || len(g.Notes) == 0 {
 		return out
 	}
-	head := smufl.Advance("noteheadBlack") * graceScale
+	head := f.Advance("noteheadBlack") * graceScale
 	x := 0.0
 	for _, n := range g.Notes {
 		acc := -1.0
 		if a := smufl.AccidentalGlyph(n.Accidental); a != "" {
 			acc = x
-			x += smufl.Advance(a)*graceScale + graceAccGap
+			x += f.Advance(a)*graceScale + graceAccGap
 		}
 		out.accs = append(out.accs, acc)
 		out.heads = append(out.heads, x)
@@ -104,24 +104,42 @@ func graceLayout(g *model.GraceGroup) gracePlacement {
 	// group belongs to. A group of two or more is beamed instead, and a beam
 	// stops at the last stem.
 	if len(g.Notes) == 1 {
-		x += smufl.Advance("flag8thUp") * graceScale
+		x += f.Advance("flag8thUp") * graceScale
 	}
 	out.width = x + graceToNote
 	return out
 }
 
+// graceLayout is graceLayoutIn in Bravura, the font a score is in unless it names another.
+func graceLayout(g *model.GraceGroup) gracePlacement { return graceLayoutIn(smufl.Default(), g) }
+
+// graceLayout is graceLayoutIn in the font this score is drawn in.
+func (e *engraver) graceLayout(g *model.GraceGroup) gracePlacement { return graceLayoutIn(e.font, g) }
+
 // graceWidth is the room a grace group needs in front of its note.
-func graceWidth(g *model.GraceGroup) float64 {
-	return graceLayout(g).width
+func graceWidthIn(f *smufl.Font, g *model.GraceGroup) float64 {
+	return graceLayoutIn(f, g).width
 }
 
+// graceWidth is graceWidthIn in Bravura, the font a score is in unless it names another.
+func graceWidth(g *model.GraceGroup) float64 { return graceWidthIn(smufl.Default(), g) }
+
+// graceWidth is graceWidthIn in the font this score is drawn in.
+func (e *engraver) graceWidth(g *model.GraceGroup) float64 { return graceWidthIn(e.font, g) }
+
 // graceLead is the room an element's grace notes need before its notehead.
-func graceLead(el model.Element) float64 {
+func graceLeadIn(f *smufl.Font, el model.Element) float64 {
 	if m := marksOf(el); m != nil {
-		return graceWidth(m.Grace)
+		return graceWidthIn(f, m.Grace)
 	}
 	return 0
 }
+
+// graceLead is graceLeadIn in Bravura, the font a score is in unless it names another.
+func graceLead(el model.Element) float64 { return graceLeadIn(smufl.Default(), el) }
+
+// graceLead is graceLeadIn in the font this score is drawn in.
+func (e *engraver) graceLead(el model.Element) float64 { return graceLeadIn(e.font, el) }
 
 // drawGrace draws the small notes before a note.
 //
@@ -135,7 +153,7 @@ func (e *engraver) drawGrace(part *model.Part, p *placed, index int) {
 		return
 	}
 	g := m.Grace
-	lay := graceLayout(g)
+	lay := e.graceLayout(g)
 
 	var el model.Element
 	switch {
@@ -146,7 +164,7 @@ func (e *engraver) drawGrace(part *model.Part, p *placed, index int) {
 	}
 	left := p.x - e.accidentalLead(e.clef, el) - lay.width
 
-	head := smufl.Advance("noteheadBlack") * graceScale
+	head := e.font.Advance("noteheadBlack") * graceScale
 	t := e.opt.Defaults.StemThickness * graceScale
 
 	// The heads first, and the stem positions they imply. The stem always
@@ -339,8 +357,8 @@ func (e *engraver) graceSlurAnchor(part *model.Part, p *placed) (x float64, step
 	case p.chord != nil:
 		el = p.chord
 	}
-	lay := graceLayout(m.Grace)
-	head := smufl.Advance("noteheadBlack") * graceScale
+	lay := e.graceLayout(m.Grace)
+	head := e.font.Advance("noteheadBlack") * graceScale
 	left := p.x - e.accidentalLead(e.clef, el) - lay.width
 
 	// The stems, as drawGrace lays them out: one note carries a flag on a

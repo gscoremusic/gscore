@@ -304,6 +304,13 @@ func withScoreSettings(s *model.Score, opt Options) Options {
 	if s == nil {
 		return opt
 	}
+	// The fonts the score is set in, unless the caller named others.
+	if opt.MusicFont == "" {
+		opt.MusicFont = s.MusicFont
+	}
+	if opt.ChordFont == "" {
+		opt.ChordFont = s.ChordFont
+	}
 	// The profile the score follows first, and then what the score says
 	// for itself over it.
 	if Profile != nil {

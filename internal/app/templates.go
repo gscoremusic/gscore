@@ -201,6 +201,9 @@ func templateScore(t builtinTemplate) (*model.Score, error) {
 	if len(t.Instruments) == 0 {
 		if t.ID == "lead-sheet" {
 			s.Parts[0].Name = ""
+			// Set by hand, as a lead sheet is: the music in Petaluma and
+			// the chords in its script.
+			s.MusicFont, s.ChordFont = "Petaluma", "Petaluma Script"
 			// A lead sheet is a melody with its chords over it, four bars
 			// to a line, which is how a fake book sets one.
 			for len(s.Parts[0].Measures) < 4 {

@@ -191,11 +191,9 @@ func Render(w io.Writer, lay *engrave.Layout, opt Options) error {
 	r := &renderer{doc: doc, lay: lay, opt: opt, s: pdf.Point(opt.StaffSpace),
 		first: true, last: true}
 
-	music, err := doc.Embed("Bravura", smufl.FontData())
-	if err != nil {
+	if err := r.fonts(); err != nil {
 		return err
 	}
-	r.music = music
 	r.text = doc.Standard(pdf.Times)
 	r.textBold = doc.Standard(pdf.TimesBold)
 	r.textItalic = doc.Standard(pdf.TimesItalic)
@@ -247,10 +245,6 @@ func RenderSections(w io.Writer, secs []Section) error {
 	doc.Subject = secs[0].Opt.Subject
 	doc.Creator = brand.Name
 
-	music, err := doc.Embed("Bravura", smufl.FontData())
-	if err != nil {
-		return err
-	}
 	// One cover for the document, taken from the first section: a score and
 	// its parts are one PDF, and a cover before each part is a cover in the
 	// middle of the music.
@@ -259,7 +253,9 @@ func RenderSections(w io.Writer, secs []Section) error {
 		r := &renderer{doc: doc, lay: sec.Layout, opt: sec.Opt,
 			s:     pdf.Point(sec.Opt.StaffSpace),
 			first: i == 0, last: i == len(secs)-1}
-		r.music = music
+		if err := r.fonts(); err != nil {
+			return err
+		}
 		r.text = doc.Standard(pdf.Times)
 		r.textBold = doc.Standard(pdf.TimesBold)
 		r.textItalic = doc.Standard(pdf.TimesItalic)
@@ -275,7 +271,10 @@ type renderer struct {
 	opt Options
 	s   pdf.Point // points per staff space
 
-	music          *pdf.Font
+	music *pdf.Font
+	// chord is the face chord symbols are set in, where it is one of
+	// their own: Petaluma Script. Nil for Times.
+	chord          *pdf.Font
 	text           *pdf.Font
 	textBold       *pdf.Font
 	textItalic     *pdf.Font
@@ -963,6 +962,29 @@ func (r *renderer) drawVectorSymbol(g engrave.Glyph, sym *symbol.Symbol) {
 	}
 }
 
+// fonts embeds the music font the layout was measured in, and the chord
+// symbols' face where they have one. The document holds each once, however
+// many sections use it.
+func (r *renderer) fonts() error {
+	font := smufl.Default()
+	if r.lay != nil && r.lay.Font != nil {
+		font = r.lay.Font
+	}
+	music, err := r.doc.Embed(font.Family, font.Data())
+	if err != nil {
+		return err
+	}
+	r.music = music
+	if r.lay != nil && r.lay.ChordFace != nil {
+		chord, err := r.doc.Embed(r.lay.ChordFace.Family, r.lay.ChordFace.Data())
+		if err != nil {
+			return err
+		}
+		r.chord = chord
+	}
+	return nil
+}
+
 // face is the one of the four text faces a piece of writing is set in.
 func (r *renderer) face(bold, italic bool) *pdf.Font {
 	switch {
@@ -982,6 +1004,10 @@ func (r *renderer) drawTexts(top, bottom float64) {
 			continue
 		}
 		f := r.face(t.Bold, t.Italic)
+		// Words measured in a face of their own are printed in it.
+		if t.Face != "" && r.chord != nil {
+			f = r.chord
+		}
 		size := pdf.Point(t.Size) * r.s
 		// A line set in more than one style is laid out here rather than
 		// by the engraver, because this is where the real widths are: the

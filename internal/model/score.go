@@ -1377,6 +1377,19 @@ type Score struct {
 	// above, which does travel in the file.
 	EngravingProfile string
 
+	// MusicFont is the font the music is drawn in, by name: "Petaluma"
+	// for the handwritten look of a jazz chart. Empty is Bravura, the
+	// engraved look every score had before there was a choice.
+	//
+	// The score's, like the page: it is what the piece looks like, and a
+	// lead sheet set by hand stays set by hand wherever it is opened.
+	MusicFont string `json:",omitempty"`
+
+	// ChordFont is the face the chord symbols are set in: "Petaluma
+	// Script", the hand that goes with Petaluma. Empty is the score's own
+	// text face.
+	ChordFont string `json:",omitempty"`
+
 	// Page is the paper this score is printed on: its size, which way up,
 	// and its margins. See Page, which has the reasoning.
 	//

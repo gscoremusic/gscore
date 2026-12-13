@@ -12,7 +12,6 @@ package engrave
 
 import (
 	"github.com/stricaud/gscore/internal/model"
-	"github.com/stricaud/gscore/internal/smufl"
 )
 
 /*
@@ -77,12 +76,12 @@ func (e *engraver) sc() float64 {
 
 // adv is how wide a glyph is at the size being drawn.
 func (e *engraver) adv(name string) float64 {
-	return smufl.Advance(name) * e.sc()
+	return e.font.Advance(name) * e.sc()
 }
 
 // headW is how wide a notehead of this value is at the size being drawn.
 func (e *engraver) headW(v model.NoteValue) float64 {
-	return noteheadWidth(v) * e.sc()
+	return e.noteheadWidth(v) * e.sc()
 }
 
 // glyphSize is what to put in a glyph's Size, or zero where it is full size

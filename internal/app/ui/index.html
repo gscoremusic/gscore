@@ -595,6 +595,9 @@
       <button data-action="set-systems"><span>Lines of music…</span></button>
       <hr>
       <button data-action="score-options"><span>Engraving…</span></button>
+      <!-- What the music is drawn in and the chord symbols are set in: the
+           engraved look, or the handwritten one of a jazz chart. -->
+      <button data-action="score-fonts"><span>Fonts…</span></button>
       <button data-action="parameters" disabled><span>Parameters…</span></button>
     </div>
   </div>
@@ -1608,6 +1611,30 @@
   <div id="templates-list" class="templates-list"></div>
   <p id="templates-none" class="small" hidden>No template matches.</p>
   <p id="templates-folder" class="small templates-folder"></p>
+</dialog>
+
+<!-- Score ▸ Fonts: the music font and the chord symbols' face, saved with
+     the score. -->
+<dialog id="fonts">
+  <h2>Fonts</h2>
+  <p class="small">What this score is drawn in. The music is spaced by the
+     font it is drawn in, so changing it lays the score out again.</p>
+  <form method="dialog" id="fonts-form">
+    <label class="tempo-bar" for="fonts-music">Music
+      <select id="fonts-music">
+        <option value="">Bravura — engraved, the classical look</option>
+        <option value="Petaluma">Petaluma — handwritten, the jazz look</option>
+      </select></label>
+    <label class="tempo-bar" for="fonts-chords">Chord symbols
+      <select id="fonts-chords">
+        <option value="">The score's own type</option>
+        <option value="Petaluma Script">Petaluma Script — handwritten</option>
+      </select></label>
+    <div class="ask-buttons">
+      <button value="ok" type="submit" class="primary">Set</button>
+      <button value="cancel" type="submit" formnovalidate>Cancel</button>
+    </div>
+  </form>
 </dialog>
 
 <!-- File ▸ Save as template: a name, and the section it is listed under,

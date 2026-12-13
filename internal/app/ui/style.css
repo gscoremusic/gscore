@@ -16,6 +16,19 @@
   src: url("font.otf") format("opentype");
   font-display: block;
 }
+/* The handwritten pair, for a score set like a jazz chart: Petaluma for the
+   music and Petaluma Script for its chord symbols. Loaded only when a score
+   asks for them, which is how a browser treats a font nothing uses. */
+@font-face {
+  font-family: "Petaluma";
+  src: url("petaluma.otf") format("opentype");
+  font-display: block;
+}
+@font-face {
+  font-family: "Petaluma Script";
+  src: url("petaluma-script.otf") format("opentype");
+  font-display: block;
+}
 
 :root {
   --bg: #d9d6d0;

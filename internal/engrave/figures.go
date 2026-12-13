@@ -83,7 +83,7 @@ type figHold struct {
 // wide they are together. before is how much of that width is in front of
 // the number — a sign and its gap — which is what is hung outside when the
 // number is centred.
-func figureGlyphs(f model.Figure) (names []string, widths []float64, before, total float64) {
+func figureGlyphsIn(mf *smufl.Font, f model.Figure) (names []string, widths []float64, before, total float64) {
 	sign := ""
 	switch f.Accidental {
 	case model.Sharp:
@@ -108,8 +108,8 @@ func figureGlyphs(f model.Figure) (names []string, widths []float64, before, tot
 	}
 	add := func(name string, gap float64) {
 		names = append(names, name)
-		widths = append(widths, smufl.Advance(name)+gap)
-		total += smufl.Advance(name) + gap
+		widths = append(widths, mf.Advance(name)+gap)
+		total += mf.Advance(name) + gap
 	}
 	if f.Parens {
 		add("figbassParensLeft", 0)
@@ -137,6 +137,16 @@ func figureGlyphs(f model.Figure) (names []string, widths []float64, before, tot
 		add("figbassParensRight", 0)
 	}
 	return names, widths, before, total
+}
+
+// figureGlyphs is figureGlyphsIn in Bravura, the font a score is in unless it names another.
+func figureGlyphs(f model.Figure) (names []string, widths []float64, before, total float64) {
+	return figureGlyphsIn(smufl.Default(), f)
+}
+
+// figureGlyphs is figureGlyphsIn in the font this score is drawn in.
+func (e *engraver) figureGlyphs(f model.Figure) (names []string, widths []float64, before, total float64) {
+	return figureGlyphsIn(e.font, f)
 }
 
 // strokedFigures are the numbers the font cuts with their stroke: raised,
@@ -177,7 +187,7 @@ func numberGlyphs(n, stroke int) []string {
 // A figure is not always under a note. The harmony changes on the second
 // beat of a held bass note, and a hold line stops where the harmony does
 // and not where a notehead happens to be.
-func figureTime(items []*placed, at, bar model.Duration, end float64) float64 {
+func figureTimeIn(f *smufl.Font, items []*placed, at, bar model.Duration, end float64) float64 {
 	t := at.Float()
 	t0, x0, have := 0.0, 0.0, false
 	t1, x1 := bar.Float(), end
@@ -186,7 +196,7 @@ func figureTime(items []*placed, at, bar model.Duration, end float64) float64 {
 			continue
 		}
 		s := p.start.Float()
-		x := p.x + noteheadWidth(p.value)/2
+		x := p.x + noteheadWidthIn(f, p.value)/2
 		if s <= t+1e-9 {
 			if !have || s >= t0 {
 				t0, x0, have = s, x, true
@@ -207,6 +217,16 @@ func figureTime(items []*placed, at, bar model.Duration, end float64) float64 {
 	return x0 + (x1-x0)*(t-t0)/(t1-t0)
 }
 
+// figureTime is figureTimeIn in Bravura, the font a score is in unless it names another.
+func figureTime(items []*placed, at, bar model.Duration, end float64) float64 {
+	return figureTimeIn(smufl.Default(), items, at, bar, end)
+}
+
+// figureTime is figureTimeIn in the font this score is drawn in.
+func (e *engraver) figureTime(items []*placed, at, bar model.Duration, end float64) float64 {
+	return figureTimeIn(e.font, items, at, bar, end)
+}
+
 // figuresCarry draws through this bar the lines of figures held from before
 // it: across the whole of it, or as far as they are held.
 func (e *engraver) figuresCarry(b measureBox, items []*placed, left, end float64) {
@@ -224,7 +244,7 @@ func (e *engraver) figuresCarry(b measureBox, items []*placed, left, end float64
 			}
 			continue
 		}
-		stop := figureTime(items, h.left, bar, end) - figureHoldGap
+		stop := e.figureTime(items, h.left, bar, end) - figureHoldGap
 		if h.left.Cmp(bar) == 0 {
 			stop = end - figureBarGap
 		}
@@ -261,9 +281,9 @@ func (e *engraver) figuresAt(m *model.Marks, p *placed, items []*placed, b measu
 	bar := e.score.MeasureDuration(b.index)
 	for _, fb := range m.Figures {
 		at := later(p.start, fb.After)
-		x := p.x + noteheadWidth(p.value)/2
+		x := p.x + e.noteheadWidth(p.value)/2
 		if !fb.After.IsZero() {
-			x = figureTime(items, at, bar, end)
+			x = e.figureTime(items, at, bar, end)
 		}
 		st := figStack{x: x, rows: fb.Figures, ends: make([]float64, len(fb.Figures))}
 		for i, f := range fb.Figures {
@@ -286,7 +306,7 @@ func (e *engraver) figuresAt(m *model.Marks, p *placed, items []*placed, b measu
 			case stop.Cmp(bar) == 0:
 				st.ends[i] = end - figureBarGap
 			default:
-				st.ends[i] = figureTime(items, stop, bar, end) - figureHoldGap
+				st.ends[i] = e.figureTime(items, stop, bar, end) - figureHoldGap
 			}
 		}
 		e.figStacks = append(e.figStacks, st)
@@ -315,7 +335,7 @@ func (e *engraver) drawFigures() {
 	set := make([][]row, len(stacks))
 	for i, st := range stacks {
 		for _, f := range st.rows {
-			names, widths, before, total := figureGlyphs(f)
+			names, widths, before, total := e.figureGlyphs(f)
 			set[i] = append(set[i], row{names, widths, before, total})
 		}
 		// How wide the stack is, as far as clearing what is over it goes:

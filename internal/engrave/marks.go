@@ -65,13 +65,19 @@ const (
 // Booked with the accidentals and the grace notes, before anything is drawn.
 // Without it the line is drawn into whatever stands to the left — on a pair
 // of rolled chords a space apart, into the first chord's own noteheads.
-func arpeggioLead(el model.Element) float64 {
+func arpeggioLeadIn(f *smufl.Font, el model.Element) float64 {
 	m := marksOf(el)
 	if m == nil || m.Arpeggio == nil {
 		return 0
 	}
-	return arpeggioGap + smufl.Advance("arpeggiato") + arpeggioAfter
+	return arpeggioGap + f.Advance("arpeggiato") + arpeggioAfter
 }
+
+// arpeggioLead is arpeggioLeadIn in Bravura, the font a score is in unless it names another.
+func arpeggioLead(el model.Element) float64 { return arpeggioLeadIn(smufl.Default(), el) }
+
+// arpeggioLead is arpeggioLeadIn in the font this score is drawn in.
+func (e *engraver) arpeggioLead(el model.Element) float64 { return arpeggioLeadIn(e.font, el) }
 
 // drawArpeggio draws the wavy line that says to roll a chord.
 //

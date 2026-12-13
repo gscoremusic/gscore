@@ -14,7 +14,6 @@ import (
 	"math"
 
 	"github.com/stricaud/gscore/internal/model"
-	"github.com/stricaud/gscore/internal/smufl"
 )
 
 // Drawing how a note is played on a fretted instrument.
@@ -150,7 +149,7 @@ func (e *engraver) drawTechniques(m *model.Marks, p *placed) {
 	if m == nil || len(m.Techniques) == 0 {
 		return
 	}
-	x := p.x + noteheadWidth(p.value)/2
+	x := p.x + e.noteheadWidth(p.value)/2
 	for _, t := range m.Techniques {
 		switch {
 		case t.Links():
@@ -250,7 +249,7 @@ func (e *engraver) waitVibrato(t model.Technique, x float64) {
 	if t == model.WideVibrato {
 		name = "guitarWideVibratoStroke"
 	}
-	w := smufl.Advance(name)
+	w := e.font.Advance(name)
 	if w <= 0 {
 		return
 	}

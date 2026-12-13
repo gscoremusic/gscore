@@ -315,7 +315,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 			}
 			e.clef = *m.Clef
 			name, _ := smufl.ClefGlyph(e.clef)
-			w := smufl.Advance(name) * clefChangeScale
+			w := e.font.Advance(name) * clefChangeScale
 			// In front of the accidental as well as the note. A sharp
 			// stands to the left of the notehead it belongs to, in the
 			// same place the clef was being drawn, and the two were
@@ -362,7 +362,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 					Name: "accidentalNatural", X: at,
 					Y: e.y + stepY(float64(step)),
 				})
-				at += smufl.Advance("accidentalNatural") + sp.BetweenKeyAccidentals
+				at += e.font.Advance("accidentalNatural") + sp.BetweenKeyAccidentals
 			}
 			if len(naturals) > 0 && len(accidentals) > 0 {
 				at += sp.AfterKeyCancel
@@ -375,7 +375,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 				e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
 					Name: glyph, X: at, Y: e.y + stepY(float64(step)),
 				})
-				at += smufl.Advance(glyph) + sp.BetweenKeyAccidentals
+				at += e.font.Advance(glyph) + sp.BetweenKeyAccidentals
 			}
 			break
 		}
@@ -423,7 +423,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 		p.fullBar = true
 		_, right := e.barlineRoom(b.m.RightBarline)
 		mid := (p.x + e.barlineAt(end, right)) / 2
-		if w := smufl.Advance(smufl.RestGlyph(model.Whole)); mid-w/2 > p.x {
+		if w := e.font.Advance(smufl.RestGlyph(model.Whole)); mid-w/2 > p.x {
 			p.x = mid - w/2
 		}
 	}
@@ -499,7 +499,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 			// staff two voices share, where each voice keeps to its own
 			// side — the upper voice's accent over it, not down among the
 			// lower voice's notes and through their stems.
-			e.drawArticulations(m, p.x+noteheadWidth(p.value)/2, p.lo, p.hi, !e.curveAbove(p), p.index)
+			e.drawArticulations(m, p.x+e.noteheadWidth(p.value)/2, p.lo, p.hi, !e.curveAbove(p), p.index)
 			e.drawDynamic(m, p, b.index)
 			e.spanAt(m, p, b.index)
 			e.slurAt(part, m, p, b.index)
@@ -608,7 +608,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 			y2 += p.crossDY
 		}
 		if m := p.marks(); m != nil && m.StaffLine != nil && !p.hidden() {
-			w := noteheadWidth(p.value)
+			w := e.noteheadWidth(p.value)
 			if p.rest != nil {
 				w = 1
 			}
@@ -654,7 +654,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 		hit.Elements = append(hit.Elements, ElementPos{
 			Ref: p.index, Voice: p.voice, Index: p.order,
 			X: p.x, Y: y, Y2: y2, At: at,
-			Width: noteheadWidth(p.value), Kind: kind,
+			Width: e.noteheadWidth(p.value), Kind: kind,
 			Steps: steps, Alters: alters,
 			Chord: chord, ChordFrets: frets,
 		})
@@ -764,7 +764,7 @@ func (e *engraver) drawSignatureChange(part *model.Part, b measureBox, x float64
 			Y:    e.y + stepY(clefRefStep[*b.change.clef]),
 			Size: clefChangeSize,
 		})
-		w := smufl.Advance(name) * clefChangeScale
+		w := e.font.Advance(name) * clefChangeScale
 		e.lay.Headers = append(e.lay.Headers, HeaderPos{
 			Part: e.partIndex, Measure: b.index, Kind: "clef", Change: true,
 			X0: x, X1: x + w, Top: e.y - 1, Bottom: e.y + e.staffH() + 1,
@@ -779,7 +779,7 @@ func (e *engraver) drawSignatureChange(part *model.Part, b measureBox, x float64
 			e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
 				Name: "accidentalNatural", X: x, Y: e.y + stepY(float64(step)),
 			})
-			x += smufl.Advance("accidentalNatural") + sp.BetweenKeyAccidentals
+			x += e.font.Advance("accidentalNatural") + sp.BetweenKeyAccidentals
 		}
 		if len(naturals) > 0 && len(accidentals) > 0 {
 			x += sp.AfterKeyCancel
@@ -792,7 +792,7 @@ func (e *engraver) drawSignatureChange(part *model.Part, b measureBox, x float64
 			e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
 				Name: glyph, X: x, Y: e.y + stepY(float64(step)),
 			})
-			x += smufl.Advance(glyph) + sp.BetweenKeyAccidentals
+			x += e.font.Advance(glyph) + sp.BetweenKeyAccidentals
 		}
 		if len(naturals)+len(accidentals) > 0 {
 			// Where it is, so a click on it can pick it up.
@@ -870,7 +870,7 @@ func (e *engraver) drawMeasureRepeat(b measureBox, left, right float64) {
 	}
 	// Centred on the bar and on the middle line, which is where it is read
 	// from and why it is as legible at a glance as it is.
-	w := smufl.Advance(name)
+	w := e.font.Advance(name)
 	e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
 		Name: name, X: (left+right)/2 - w/2, Y: e.y + stepY(4),
 	})
@@ -994,7 +994,7 @@ func (e *engraver) drawTuplet(group []*placed, tp *model.Tuplet, beam map[*place
 	}
 
 	x0 := first.x
-	x1 := last.x + noteheadWidth(last.value)
+	x1 := last.x + e.noteheadWidth(last.value)
 	cx := (x0 + x1) / 2
 
 	// Clear of the beam, where the group has one.
@@ -1133,9 +1133,15 @@ func (e *engraver) chordRange(c model.Clef, ch *model.Chord) (lo, hi int) {
 	return lo, hi
 }
 
-func noteheadWidth(v model.NoteValue) float64 {
-	return smufl.Advance(smufl.NoteheadGlyph(v))
+func noteheadWidthIn(f *smufl.Font, v model.NoteValue) float64 {
+	return f.Advance(smufl.NoteheadGlyph(v))
 }
+
+// noteheadWidth is noteheadWidthIn in Bravura, the font a score is in unless it names another.
+func noteheadWidth(v model.NoteValue) float64 { return noteheadWidthIn(smufl.Default(), v) }
+
+// noteheadWidth is noteheadWidthIn in the font this score is drawn in.
+func (e *engraver) noteheadWidth(v model.NoteValue) float64 { return noteheadWidthIn(e.font, v) }
 
 // stemUp decides which way a stem points.
 //
@@ -1370,7 +1376,7 @@ const (
 // That is the order Gould gives and the order the eye reads a chord in, and
 // it keeps the topmost sign — the one over the note a reader is following —
 // closest to the music.
-func accidentalFiles(notes []*model.Note, steps []int) []int {
+func accidentalFilesIn(f *smufl.Font, notes []*model.Note, steps []int) []int {
 	out := make([]int, len(notes))
 	for i := range out {
 		out[i] = -1
@@ -1404,7 +1410,7 @@ func accidentalFiles(notes []*model.Note, steps []int) []int {
 	type span struct{ top, bottom float64 }
 	var files [][]span
 	for _, i := range order {
-		up, down := glyphReach(smufl.AccidentalGlyph(notes[i].Accidental))
+		up, down := glyphReachIn(f, smufl.AccidentalGlyph(notes[i].Accidental))
 		y := stepY(float64(steps[i]))
 		mine := span{top: y - up - accidentalAir, bottom: y + down + accidentalAir}
 		k := 0
@@ -1427,6 +1433,16 @@ func accidentalFiles(notes []*model.Note, steps []int) []int {
 		out[i] = k
 	}
 	return out
+}
+
+// accidentalFiles is accidentalFilesIn in Bravura, the font a score is in unless it names another.
+func accidentalFiles(notes []*model.Note, steps []int) []int {
+	return accidentalFilesIn(smufl.Default(), notes, steps)
+}
+
+// accidentalFiles is accidentalFilesIn in the font this score is drawn in.
+func (e *engraver) accidentalFiles(notes []*model.Note, steps []int) []int {
+	return accidentalFilesIn(e.font, notes, steps)
 }
 
 // accidentalShifts is how far left each file of accidentals is drawn from
@@ -1531,7 +1547,7 @@ func (e *engraver) planAccidentals(items []*placed) {
 	}
 
 	for _, g := range groups {
-		files := accidentalFiles(g.notes, g.steps)
+		files := e.accidentalFiles(g.notes, g.steps)
 		shifts := accidentalShifts(files, func(i int) float64 {
 			return e.accidentalWidth(g.notes[i])
 		})
@@ -1639,7 +1655,7 @@ func (e *engraver) drawAccidental(n *model.Note, at, y float64) {
 	}
 	// Outside the bracket round the notehead, not inside it.
 	if n.Bracketed {
-		at -= bracketRoom()
+		at -= e.bracketRoom()
 	}
 	size := e.glyphSize()
 	x := at - e.opt.Spacings.AccidentalToNote - e.adv(g)
@@ -1686,9 +1702,9 @@ func (e *engraver) drawBrackets(n *model.Note, x, width, y float64, ref int) flo
 	}
 	size := e.glyphSize()
 	e.lay.Glyphs = append(e.lay.Glyphs,
-		Glyph{Name: "noteheadParenthesisLeft", X: x - bracketRoom(), Y: y, Ref: ref, Size: size},
+		Glyph{Name: "noteheadParenthesisLeft", X: x - e.bracketRoom(), Y: y, Ref: ref, Size: size},
 		Glyph{Name: "noteheadParenthesisRight", X: x + width + bracketGap, Y: y, Ref: ref, Size: size})
-	return bracketRoom()
+	return e.bracketRoom()
 }
 
 func (e *engraver) drawChordHeads(p *placed) {
@@ -2720,7 +2736,7 @@ func (e *engraver) drawWholeNoteTremolos(items []*placed) {
 		// pair of dotted whole notes ran into the dots: a 12/8 bar shaken
 		// between a chord and a note is exactly that, and its strokes
 		// covered the dot of the bass note under them.
-		x0 := a.x + noteheadWidth(a.value)
+		x0 := a.x + e.noteheadWidth(a.value)
 		if a.dots > 0 {
 			x0 += e.dotGap(false) + float64(a.dots)*e.drawnDotStep()
 		}
@@ -2916,7 +2932,7 @@ func (e *engraver) drawTremolo(p *placed, sx, headY, endY float64) {
 	if p.value <= model.Whole {
 		// No stem: over the notehead, clear of it.
 		e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
-			Name: name, X: p.x + noteheadWidth(p.value)/2,
+			Name: name, X: p.x + e.noteheadWidth(p.value)/2,
 			Y: e.y + stepY(float64(p.hi)) - 2.2,
 		})
 		return
@@ -3555,9 +3571,15 @@ func (e *engraver) dotsAt(x, ds float64, dots int) float64 {
 // The bare one is what the room for a bar is booked from, before anything is
 // drawn and before the size it will be drawn at is known; drawnDotStep is
 // what the drawing walks by, which is smaller in a cue.
-func dotStep(sp Spacings) float64 {
-	return smufl.Advance("augmentationDot") + sp.BetweenDots
+func dotStepIn(f *smufl.Font, sp Spacings) float64 {
+	return f.Advance("augmentationDot") + sp.BetweenDots
 }
+
+// dotStep is dotStepIn in Bravura, the font a score is in unless it names another.
+func dotStep(sp Spacings) float64 { return dotStepIn(smufl.Default(), sp) }
+
+// dotStep is dotStepIn in the font this score is drawn in.
+func (e *engraver) dotStep(sp Spacings) float64 { return dotStepIn(e.font, sp) }
 
 func (e *engraver) drawnDotStep() float64 {
 	return e.adv("augmentationDot") + e.opt.Spacings.BetweenDots
@@ -3590,14 +3612,14 @@ func (e *engraver) drawDynamic(m *model.Marks, p *placed, measure int) {
 	var pieces []dynamicPiece
 	shown, plays := m.Dynamic.String(), ""
 	if m.DynamicText != "" {
-		pieces = dynamicPieces(m.DynamicText)
+		pieces = e.dynamicPieces(m.DynamicText)
 		shown, plays = m.DynamicText, m.Dynamic.String()
 	} else {
 		name := smufl.DynamicGlyph(m.Dynamic)
 		if name == "" {
 			return
 		}
-		pieces = []dynamicPiece{{glyph: name, width: smufl.Advance(name)}}
+		pieces = []dynamicPiece{{glyph: name, width: e.font.Advance(name)}}
 	}
 	w := 0.0
 	for _, pc := range pieces {
@@ -3606,7 +3628,7 @@ func (e *engraver) drawDynamic(m *model.Marks, p *placed, measure int) {
 	// Below the staff, clear of whatever is under this stretch of it: the
 	// stems that point down, the ledger lines, the words. Where that is
 	// cannot be known yet, so the dynamic waits for the staff to finish.
-	x := p.x + noteheadWidth(p.value)/2 - w/2
+	x := p.x + e.noteheadWidth(p.value)/2 - w/2
 	e.wait(waitingMark{
 		x0: x, x1: x + w, height: 1.4, gap: 1.2, below: true, rank: rankDynamic,
 		draw: func(y float64) {
@@ -3665,7 +3687,7 @@ var dynamicLetters = map[rune]string{
 // SMuFL means them to be combined; any other word, "più" or "subito", is a
 // word and is set in type. A hyphen is the font's own separator and a
 // space is a gap.
-func dynamicPieces(s string) []dynamicPiece {
+func dynamicPiecesIn(f *smufl.Font, s string) []dynamicPiece {
 	var out []dynamicPiece
 	word := func(w string) {
 		if w == "" {
@@ -3684,7 +3706,7 @@ func dynamicPieces(s string) []dynamicPiece {
 		}
 		for _, r := range w {
 			name := dynamicLetters[r]
-			out = append(out, dynamicPiece{glyph: name, width: smufl.Advance(name)})
+			out = append(out, dynamicPiece{glyph: name, width: f.Advance(name)})
 		}
 	}
 	start := 0
@@ -3695,7 +3717,7 @@ func dynamicPieces(s string) []dynamicPiece {
 		word(s[start:i])
 		if r == '-' {
 			name := "dynamicCombinedSeparatorHyphen"
-			out = append(out, dynamicPiece{glyph: name, width: smufl.Advance(name)})
+			out = append(out, dynamicPiece{glyph: name, width: f.Advance(name)})
 		} else {
 			out = append(out, dynamicPiece{width: 0.5})
 		}
@@ -3704,6 +3726,12 @@ func dynamicPieces(s string) []dynamicPiece {
 	word(s[start:])
 	return out
 }
+
+// dynamicPieces is dynamicPiecesIn in Bravura, the font a score is in unless it names another.
+func dynamicPieces(s string) []dynamicPiece { return dynamicPiecesIn(smufl.Default(), s) }
+
+// dynamicPieces is dynamicPiecesIn in the font this score is drawn in.
+func (e *engraver) dynamicPieces(s string) []dynamicPiece { return dynamicPiecesIn(e.font, s) }
 
 // textWasDrawn says where a block of words ended up, so that the editor can
 // let them be clicked.
@@ -3954,7 +3982,7 @@ func (e *engraver) drawLyrics(m *model.Marks, p *placed, after []*placed) {
 	if len(m.Lyrics) == 0 {
 		return
 	}
-	x := p.x + noteheadWidth(p.value)/2
+	x := p.x + e.noteheadWidth(p.value)/2
 	for _, ly := range m.Lyrics {
 		verse := ly.Verse
 		if verse < 1 {
@@ -3971,7 +3999,7 @@ func (e *engraver) drawLyrics(m *model.Marks, p *placed, after []*placed) {
 		if ly.NeedsHyphen() {
 			e.noteWordText(len(e.lay.Texts))
 			e.lay.Texts = append(e.lay.Texts, Text{
-				S: "-", X: hyphenAt(x, ly.Text, p, after, verse), Y: y,
+				S: "-", X: e.hyphenAt(x, ly.Text, p, after, verse), Y: y,
 				Size: lyricSize, Anchor: "middle",
 			})
 		}
@@ -4083,7 +4111,7 @@ func (e *engraver) extendAt(part *model.Part, m *model.Marks, p *placed, measure
 	// and was drawn to the margin of every system after it — which is what
 	// "why the pdf export makes the lyrics underlined" looks like.
 	open := e.staffSpans(e.partIndex, allVoices)
-	x := p.x + noteheadWidth(p.value)/2
+	x := p.x + e.noteheadWidth(p.value)/2
 	// The far edge of this column, which is where the sound in it ends.
 	right := p.x + p.width
 
@@ -4245,10 +4273,10 @@ func (e *engraver) drawExtender(ex *openSpan, to float64) {
 // word is broken over a barline there is nothing to find, and the old guess
 // is as good as anything: nothing is drawn between here and the barline, so
 // there is room for it.
-func hyphenAt(x float64, text string, p *placed, after []*placed, verse int) float64 {
+func hyphenAtIn(f *smufl.Font, x float64, text string, p *placed, after []*placed, verse int) float64 {
 	right := x + textWidth(text, lyricSize)/2
 	at := x + p.width*0.55
-	if left, ok := nextSyllableLeft(after, verse); ok && left > right {
+	if left, ok := nextSyllableLeftIn(f, after, verse); ok && left > right {
 		at = (right + left) / 2
 	}
 	// Never over the syllable it belongs to, whatever the gap works out at:
@@ -4260,9 +4288,19 @@ func hyphenAt(x float64, text string, p *placed, after []*placed, verse int) flo
 	return at
 }
 
+// hyphenAt is hyphenAtIn in Bravura, the font a score is in unless it names another.
+func hyphenAt(x float64, text string, p *placed, after []*placed, verse int) float64 {
+	return hyphenAtIn(smufl.Default(), x, text, p, after, verse)
+}
+
+// hyphenAt is hyphenAtIn in the font this score is drawn in.
+func (e *engraver) hyphenAt(x float64, text string, p *placed, after []*placed, verse int) float64 {
+	return hyphenAtIn(e.font, x, text, p, after, verse)
+}
+
 // nextSyllableLeft is the left-hand edge of the next word of a verse, and
 // whether there is one in what it was given.
-func nextSyllableLeft(after []*placed, verse int) (float64, bool) {
+func nextSyllableLeftIn(f *smufl.Font, after []*placed, verse int) (float64, bool) {
 	for _, q := range after {
 		m := q.marks()
 		if m == nil {
@@ -4276,11 +4314,21 @@ func nextSyllableLeft(after []*placed, verse int) (float64, bool) {
 			if at != verse || ly.Text == "" {
 				continue
 			}
-			mid := q.x + noteheadWidth(q.value)/2
+			mid := q.x + noteheadWidthIn(f, q.value)/2
 			return mid - textWidth(ly.Text, lyricSize)/2, true
 		}
 	}
 	return 0, false
+}
+
+// nextSyllableLeft is nextSyllableLeftIn in Bravura, the font a score is in unless it names another.
+func nextSyllableLeft(after []*placed, verse int) (float64, bool) {
+	return nextSyllableLeftIn(smufl.Default(), after, verse)
+}
+
+// nextSyllableLeft is nextSyllableLeftIn in the font this score is drawn in.
+func (e *engraver) nextSyllableLeft(after []*placed, verse int) (float64, bool) {
+	return nextSyllableLeftIn(e.font, after, verse)
 }
 
 func (e *engraver) drawArticulations(m *model.Marks, x float64, lo, hi int, stemUp bool, ref int) {
@@ -4353,7 +4401,7 @@ func (e *engraver) drawArticulations(m *model.Marks, x float64, lo, hi int, stem
 		}
 		// A name the font does not know is one of the user's own symbols; the
 		// renderer resolves it from the symbol registry.
-		origin, _, _ := centred(name, x)
+		origin, _, _ := e.centred(name, x)
 		at := y
 		if over != above {
 			at = otherY
@@ -4419,7 +4467,7 @@ func (e *engraver) drawArticulations(m *model.Marks, x float64, lo, hi int, stem
 		}
 		if a == model.UpBow || a == model.DownBow {
 			if name := smufl.ArticulationGlyph(a, true); name != "" {
-				origin, _, _ := centred(name, x)
+				origin, _, _ := e.centred(name, x)
 				e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
 					Name: name, X: origin, Y: overY, Ref: ref,
 				})
@@ -4509,7 +4557,7 @@ func (e *engraver) clearOfNoteheads(x, y float64, above bool) float64 {
 		if g.Y < top || g.Y > bot || !strings.HasPrefix(g.Name, "notehead") {
 			continue
 		}
-		if g.X > x+reach || g.X+smufl.Advance(g.Name) < x-reach {
+		if g.X > x+reach || g.X+e.font.Advance(g.Name) < x-reach {
 			continue
 		}
 		if above {
@@ -4610,13 +4658,23 @@ func (e *engraver) clearOfStems(x, y, headTop, headBot float64, above bool) floa
 // Centred on the *ink* rather than on the advance width, because the ink is
 // what a reader sees and the two are not the same for every glyph. Where the
 // font declares no box the advance is the best there is.
-func centred(name string, x float64) (origin, left, right float64) {
-	if b, ok := smufl.BBox(name); ok {
+func centredIn(f *smufl.Font, name string, x float64) (origin, left, right float64) {
+	if b, ok := f.BBox(name); ok {
 		origin = x - (b.Left+b.Right)/2
 		return origin, origin + b.Left, origin + b.Right
 	}
-	w := smufl.Advance(name)
+	w := f.Advance(name)
 	return x - w/2, x - w/2, x + w/2
+}
+
+// centred is centredIn in Bravura, the font a score is in unless it names another.
+func centred(name string, x float64) (origin, left, right float64) {
+	return centredIn(smufl.Default(), name, x)
+}
+
+// centred is centredIn in the font this score is drawn in.
+func (e *engraver) centred(name string, x float64) (origin, left, right float64) {
+	return centredIn(e.font, name, x)
 }
 
 func (e *engraver) ornament(a model.Articulation, x float64) {
@@ -4626,7 +4684,7 @@ func (e *engraver) ornament(a model.Articulation, x float64) {
 	}
 	// Centred on the note rather than starting at it: an ornament is a wide
 	// sign and sits over the middle of what it ornaments.
-	origin, x0, x1 := centred(name, x)
+	origin, x0, x1 := e.centred(name, x)
 	e.wait(waitingMark{
 		x0: x0, x1: x1,
 		height: ornamentHeight, gap: 0.5, rank: rankOrnament,
@@ -4809,7 +4867,7 @@ func (e *engraver) separateColumn(col []*placed) {
 			continue
 		}
 		for _, p := range below.ps {
-			p.x -= noteheadWidth(p.value)
+			p.x -= e.noteheadWidth(p.value)
 		}
 	}
 }

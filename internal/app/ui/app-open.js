@@ -1598,3 +1598,38 @@ async function saveTemplateDialog() {
     return;
   }
 }
+
+/* ---------- fonts ---------- */
+
+// fontsDialog is Score ▸ Fonts: the font the music is drawn in and the face
+// the chord symbols are set in. See fonts.go.
+async function fontsDialog() {
+  const dlg = $("#fonts");
+  const music = $("#fonts-music");
+  const chords = $("#fonts-chords");
+  music.value = state.info?.musicFont || "";
+  chords.value = state.info?.chordFont || "";
+  const answer = await new Promise((resolve) => {
+    const done = () => {
+      dlg.removeEventListener("close", done);
+      resolve(dlg.returnValue);
+    };
+    dlg.addEventListener("close", done);
+    dlg.returnValue = "";
+    dlg.showModal();
+    music.focus();
+  });
+  if (answer !== "ok") {
+    status("Ready");
+    return;
+  }
+  const p = new URLSearchParams({ music: music.value, chords: chords.value });
+  const res = await fetch("/api/fonts?" + p.toString(), { method: "POST" });
+  if (!res.ok) {
+    status("Could not set them: " + (await res.text()).trim());
+    return;
+  }
+  await reload();
+  status(`${t("Music in")} ${music.value || "Bravura"}, ${t("chord symbols in")} ` +
+    (chords.value || t("the score's own type")));
+}

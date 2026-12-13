@@ -62,6 +62,10 @@ done
 cp "$root/web/boot.js" "$site/share.js" "$site/embed.js" "$out/app/"
 cp "$root/internal/brand/gilbert.png" "$root/internal/brand/gilbert.svg" "$out/app/"
 cp "$root/internal/smufl/data/Bravura.otf" "$out/app/font.otf"
+# The handwritten music font and its text hand, for a score set like a jazz
+# chart. The page asks for them by these names; see style.css.
+cp "$root/internal/smufl/data/Petaluma.otf" "$out/app/petaluma.otf"
+cp "$root/internal/smufl/data/PetalumaScript.otf" "$out/app/petaluma-script.otf"
 
 # The page differs from the application's only in loading the runtime and the
 # core before the interface. share.js comes first because boot.js reads a

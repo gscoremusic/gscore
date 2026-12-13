@@ -724,7 +724,7 @@ func (e *engraver) drawMarkRow(m *model.Measure, tempo *model.Tempo,
 func (e *engraver) signWidth(m *model.Measure) float64 {
 	w := 0.0
 	if g := m.Sign.Glyph(); g != "" {
-		w += smufl.Advance(g) * signSize / 4
+		w += e.font.Advance(g) * signSize / 4
 	}
 	if label := m.Sign.Label(); label != "" {
 		if w > 0 {
@@ -750,7 +750,7 @@ func (e *engraver) drawSignAt(m *model.Measure, mi int, x, row float64, atEnd bo
 		e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
 			Name: g, X: x, Y: row - 1.6, Size: signSize,
 		})
-		w := smufl.Advance(g) * signSize / 4
+		w := e.font.Advance(g) * signSize / 4
 		// The sign stands on its baseline and reaches most of its size
 		// above it.
 		e.lay.Signs = append(e.lay.Signs, SignPos{

@@ -1545,6 +1545,9 @@ async function action(name) {
     case "save-template":
       await saveTemplateDialog();
       break;
+    case "score-fonts":
+      await fontsDialog();
+      break;
     case "open":
       await openScore();
       break;
