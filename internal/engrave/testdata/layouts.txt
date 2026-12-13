@@ -94,8 +94,8 @@ suite/32e-Fermatas.musicxml aecee8f2f4c822bd 38
 suite/33a-Spanners.musicxml f50f6739f8607016 232
 suite/33b-Spanners-Tie.musicxml 270545dee1a45ff3 15
 suite/33c-Spanners-Slurs.musicxml 16aaf87c48d888e6 45
-suite/33d-Spanners-OctaveShifts.musicxml fae00ad9be30b68c 53
-suite/33e-Spanners-OctaveShifts-InvalidSize.musicxml 13386c36279433e7 32
+suite/33d-Spanners-OctaveShifts.musicxml a08a6166aa8cd9c4 59
+suite/33e-Spanners-OctaveShifts-InvalidSize.musicxml 3a217a19ec4f4ca8 32
 suite/33f-Trill-EndingOnGraceNote.musicxml 81ecb82e1809c477 50
 suite/33g-Slur-ChordedNotes.musicxml 972b9d45617a18b1 25
 suite/33h-Spanners-Glissando.musicxml 57ccd8c8d442afb5 135
@@ -103,7 +103,7 @@ suite/33i-Ties-NotEnded.musicxml 348b7790bd3dc6a1 27
 suite/33j-Beams-Tremolos.musicxml 8b05666073754eac 69
 suite/33k-Tie-Types.musicxml 96a65bdd6b5946dc 63
 suite/34a-Print-Object-Spanners.musicxml edc15b65f973be8a 164
-suite/34b-Colors.musicxml bc2e98d015cd3f51 280
+suite/34b-Colors.musicxml c26bca1410be71e0 280
 suite/34c-Font-Size.musicxml 49d7957b24c4a64e 164
 suite/34d-Note-Attributes.musicxml bfd944a4f0e17b9c 91
 suite/41a-MultiParts-Partorder.musicxml 0a41d2450719365f 59
@@ -135,11 +135,11 @@ suite/45a-SimpleRepeat.musicxml d6492c2bf3032aaa 17
 suite/45b-RepeatWithAlternatives.musicxml 2840f0545bd01d4c 28
 suite/45c-RepeatMultipleTimes.musicxml 2a10ee23ef9c9a75 35
 suite/45c-SimpleRepeat-Nested.musicxml 2a10ee23ef9c9a75 35
-suite/45d-Repeats-MultipleEndings.musicxml d78472bf08797932 63
+suite/45d-Repeats-MultipleEndings.musicxml 8bad9585f0f3b32f 63
 suite/45d-Repeats-Nested-Alternatives.musicxml 19c02c6b34914aeb 63
 suite/45e-Repeats-Combination.musicxml 509d7efece3ef167 63
 suite/45e-Repeats-Nested-Alternatives.musicxml e7587a21ec72fb19 65
-suite/45f-Repeats-InvalidEndings.musicxml 023c669a0c508624 65
+suite/45f-Repeats-InvalidEndings.musicxml 5e9a06c8ab2c94a2 65
 suite/45g-Repeats-NotEnded.musicxml 65c002f07890691d 17
 suite/45h-Repeats-Partial.musicxml d2b9bd1980ca92cf 29
 suite/45i-Repeats-Nested.musicxml cd54cf84a0e062f9 46

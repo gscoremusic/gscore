@@ -469,7 +469,9 @@ type HairpinPos struct {
 // SpanPos is one line drawn between two notes, in staff spaces: where it
 // is, and which elements it runs between.
 type SpanPos struct {
-	// Kind is what it is: "pedal" or "glissando".
+	// Kind is what it is: "pedal", "glissando" or "octave". An octave line
+	// gives only where it starts, From: it runs on from there to its end,
+	// which may be systems away.
 	Kind    string  `json:"kind"`
 	Part    int     `json:"part"`
 	Measure int     `json:"measure"`
@@ -827,6 +829,13 @@ type HeaderPos struct {
 	X1      float64 `json:"x1"`
 	Top     float64 `json:"top"`
 	Bottom  float64 `json:"bottom"`
+	// Change says this is a change written in the music, not the clef, key
+	// or meter a system opens with: at the head of bar Measure, or, for a
+	// clef, where At is set, in front of the note at that place in line
+	// Voice of the bar. Clicking one picks it up, to change or take away.
+	Change bool `json:"change,omitempty"`
+	At     *int `json:"at,omitempty"`
+	Voice  int  `json:"voice,omitempty"`
 }
 
 // BarlinePos is one drawn barline: which measure it closes, and where.

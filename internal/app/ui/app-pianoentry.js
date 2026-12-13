@@ -1750,6 +1750,68 @@ async function deleteSelected() {
     status(`${hair.kind} removed`);
     return;
   }
+  // A change of key or meter was picked up by clicking it: the key or the
+  // meter before it carries on.
+  const signChange = state.selection?.signChange;
+  if (signChange && !state.multi.length) {
+    const key = signChange.kind === "key";
+    const p = new URLSearchParams({ part: String(signChange.part), at: String(signChange.measure) });
+    p.set(key ? "remove" : "time", key ? "1" : "none");
+    const res = await fetch((key ? "/api/setkey?" : "/api/staff?") + p.toString(),
+                            { method: "POST" });
+    if (!res.ok) {
+      status("Could not remove it: " + (await res.text()).trim());
+      return;
+    }
+    state.selection.signChange = null;
+    await refreshScore();
+    status(`The ${key ? "key" : "meter"} change at bar ${barNumberOf(signChange.measure)} is gone`);
+    return;
+  }
+  // A change of clef was picked up by clicking it. The music after it goes
+  // back to being read in the clef before it.
+  const clefChange = state.selection?.clefChange;
+  if (clefChange && !state.multi.length) {
+    const p = new URLSearchParams({
+      clef: "none", part: String(clefChange.part), measure: String(clefChange.measure),
+    });
+    if (clefChange.at !== undefined && clefChange.at !== null) {
+      p.set("sel", selOf(clefChange.part, clefChange.measure, clefChange.at, clefChange.voice || 0));
+    } else {
+      p.set("head", "1");
+    }
+    withVoice(p, clefChange.voice || 0);
+    const res = await fetch("/api/clef?" + p.toString(), { method: "POST" });
+    if (!res.ok) {
+      status("Could not remove it: " + (await res.text()).trim());
+      return;
+    }
+    state.selection.clefChange = null;
+    await refreshScore();
+    status("Clef change removed");
+    return;
+  }
+  // An octave line was picked up by clicking it. The whole of it goes,
+  // from the note it opens on to where it stops, however far that is.
+  const ottava = state.selection?.octaveLine;
+  if (ottava && !state.multi.length) {
+    const from = refTarget(ottava.from);
+    if (!from) {
+      status("Could not find that octave line any more");
+      return;
+    }
+    const res = await fetch(
+      "/api/octave?octave=none&whole=1&sel=" + encodeURIComponent(from),
+      { method: "POST" });
+    if (!res.ok) {
+      status("Could not remove it: " + (await res.text()).trim());
+      return;
+    }
+    state.selection.octaveLine = null;
+    await refreshScore();
+    status("Octave line removed");
+    return;
+  }
   // A pedal was picked up by clicking it. Both of its ends go: a pedal
   // left with its start and no end is held to the end of the piece.
   const ped = state.selection?.pedal;
@@ -2241,12 +2303,30 @@ function markSelection() {
     svg.insertBefore(selectionArc(sel.arc, z), svg.firstChild);
     return;
   }
+  if (sel.clefChange || sel.signChange) {
+    const was = sel.clefChange || sel.signChange;
+    const c = (state.headers || []).find((h) => h.change && h.kind === was.kind &&
+      h.part === sel.part && h.measure === sel.measure &&
+      (h.at ?? null) === (was.at ?? null)) || was;
+    svg.insertBefore(selectionRect(c.x0 - 0.3, c.top, c.x1 - c.x0 + 0.6,
+      c.bottom - c.top, z), svg.firstChild);
+    return;
+  }
   if (sel.pedal) {
     const p = (state.spans || []).find((x) => x.kind === "pedal" &&
       x.from === sel.pedal.from) || sel.pedal;
     const right = Math.max(p.x2, p.x1 + 3.5);
     svg.insertBefore(selectionRect(p.x1 - 0.4, p.y1 - 1.1, right - p.x1 + 0.8,
       p.y2 - p.y1 + 1.6, z), svg.firstChild);
+    return;
+  }
+  if (sel.octaveLine) {
+    const o = (state.spans || []).filter((x) => x.kind === "octave" &&
+      x.from === sel.octaveLine.from);
+    for (const p of (o.length ? o : [sel.octaveLine])) {
+      svg.insertBefore(selectionRect(p.x1 - 0.3, p.y1 - 0.2, p.x2 - p.x1 + 0.6,
+        p.y2 - p.y1 + 0.4, z), svg.firstChild);
+    }
     return;
   }
   if (sel.arpeggio) {
@@ -2509,10 +2589,14 @@ function drawInsertCursor(svg, hit, sel, z) {
   let x;
   const next = els.find(
     (e) => e.index === sel.at && (e.voice || 0) === (sel.voice || 0));
+  // At the end of its own line, past the last thing in that line; a bar of
+  // two lines lists both, and the last listed may be the other line's.
+  const mine = els.filter((e) => (e.voice || 0) === (sel.voice || 0));
+  const line = mine.length ? mine : els;
   if (next) {
     x = next.x - 0.9;
-  } else if (els.length) {
-    const last = els[els.length - 1];
+  } else if (line.length) {
+    const last = line.reduce((a, b) => (b.x + b.width > a.x + a.width ? b : a));
     x = last.x + last.width + 1.1;
   } else {
     x = hit.x0 + 1;
@@ -2610,12 +2694,71 @@ function orderedSelection() {
     (a, b) => a.part - b.part || a.measure - b.measure || a.index - b.index);
 }
 
+// The commands that draw a line over a passage: from the first note picked
+// up to the last.
+const SPANNERS = new Set(["octave", "hairpin", "slur", "trill", "pedal"]);
+
+// barSpans is a bar selection as the notes a line over it goes from and to,
+// one list for each staff: the first line of music in those bars, bar after
+// bar. A line over a piano's bars is a line on each staff, not one from the
+// top of the right hand to the end of the left.
+function barSpans(sel) {
+  const byPart = new Map();
+  for (const b of selectedBars(sel)) {
+    const hit = state.hits.find((h) => h.part === b.part && h.measure === b.measure);
+    if (!byPart.has(b.part)) byPart.set(b.part, []);
+    for (const el of hit?.elements || []) {
+      byPart.get(b.part).push({ measure: b.measure, index: el.index, voice: el.voice || 0 });
+    }
+  }
+  const out = [];
+  for (const [part, els] of byPart) {
+    if (!els.length) continue;
+    const voice = Math.min(...els.map((e) => e.voice));
+    const line = els.filter((e) => e.voice === voice)
+      .sort((a, b) => a.measure - b.measure || a.index - b.index);
+    out.push({ part, measure: line[0].measure,
+               sel: line.map((e) => selOf(part, e.measure, e.index, e.voice)).join(",") });
+  }
+  return out;
+}
+
+// markBars draws a line over the bars picked up, a staff at a time.
+//
+// mark sent the cursor's place and nothing else for a bar selection, which
+// with no note at it was nowhere: 8va over four bars picked up by their
+// bands did nothing at all, and the crescendo and the slur the same.
+async function markBars(endpoint, params, said) {
+  const spans = barSpans(state.selection);
+  if (!spans.length) {
+    status("There are no notes in those bars");
+    return null;
+  }
+  let d = null;
+  for (const s of spans) {
+    const p = new URLSearchParams({
+      part: String(s.part), measure: String(s.measure), at: "0", ...params, sel: s.sel,
+    });
+    const res = await fetch(`/api/${endpoint}?` + p.toString(), { method: "POST" });
+    if (!res.ok) {
+      status("Could not apply: " + (await res.text()).trim());
+      await refreshScore();
+      return null;
+    }
+    d = await res.json().catch(() => ({}));
+  }
+  await refreshScore();
+  status(said);
+  return d;
+}
+
 async function mark(endpoint, params, said) {
   const sel = state.selection;
   if (!sel) {
     status("Click a note first");
     return;
   }
+  if (sel.bar && SPANNERS.has(endpoint)) return markBars(endpoint, params, said);
   const p = new URLSearchParams({
     part: String(sel.part), measure: String(sel.measure), at: String(sel.at),
     ...params,
@@ -2705,7 +2848,7 @@ function pickedNotes() {
   const sel = state.selection;
   if (!sel || sel.ref === null || sel.ref === undefined) return false;
   if (sel.bar) return false;
-  return !(sel.arc || sel.staffLine || sel.arpeggio || sel.pedal || sel.hairpin || sel.tremolo || sel.tuplet || sel.dynamic ||
+  return !(sel.arc || sel.staffLine || sel.arpeggio || sel.pedal || sel.octaveLine || sel.hairpin || sel.tremolo || sel.tuplet || sel.dynamic ||
     sel.chordSymbol || sel.textMark || sel.marker || sel.articulation ||
     sel.sign || sel.ending ||
     (sel.tempo !== undefined && sel.tempo !== null));
@@ -2918,12 +3061,7 @@ async function setEnding(numbers) {
     status("Click a bar first");
     return;
   }
-  // A range selection may cover several bars; the bracket spans all of them.
-  let first = sel.measure, last = sel.measure;
-  for (const m of state.multi) {
-    first = Math.min(first, m.measure);
-    last = Math.max(last, m.measure);
-  }
+  const { first, last } = endingSpan(sel);
   const p = new URLSearchParams({ measure: String(first), to: String(last) });
   if (numbers === "") p.set("ending", "none");
   else p.set("numbers", numbers);
@@ -2935,9 +3073,77 @@ async function setEnding(numbers) {
   }
   await refreshScore();
   status(numbers === "" ? "Ending removed"
-                        : `Ending ${numbers.replace(",", " and ")} over ` +
+                        : `Ending ${numbers.split(",").map((n) => n + ".").join(" ")} over ` +
                           (first === last ? `bar ${first + 1}`
                                           : `bars ${first + 1}–${last + 1}`));
+}
+
+// endingSpan is the bars an ending goes over: the bracket picked up, the
+// bars picked up, or the bars a run of notes lies in.
+//
+// Bars picked up by their bands were not read at all, only the first of
+// them, so a bracket over three bars had to be asked for by picking up the
+// notes in them.
+function endingSpan(sel) {
+  if (sel.ending) return { first: sel.ending.measure, last: sel.ending.to };
+  let first = sel.measure, last = sel.measure;
+  const bars = sel.bar ? selectedBars(sel) : state.multi;
+  for (const m of bars) {
+    first = Math.min(first, m.measure);
+    last = Math.max(last, m.measure);
+  }
+  return { first, last };
+}
+
+// endingNumbers reads the times an ending is played, as somebody types
+// them — "1, 3, 5", "1. 3. 5.", "2 4" — into the list the server takes,
+// in order and each once. Nothing that is not a time through comes back
+// as an empty list.
+function endingNumbers(typed) {
+  const out = [];
+  for (const f of String(typed).split(/[\s,.;]+/)) {
+    if (!f) continue;
+    if (!/^\d+$/.test(f)) return [];
+    const n = Number(f);
+    if (n < 1 || n > 99) return [];
+    if (!out.includes(n)) out.push(n);
+  }
+  return out.sort((a, b) => a - b);
+}
+
+// endingDialog asks which times through an ending is played, for the ones
+// the menu does not offer: 1. 3. 5. over the bars that are played the odd
+// times round and 2. 4. over the others. With a bracket picked up it opens
+// on that bracket's numbers, so changing them is changing them.
+async function endingDialog() {
+  const sel = state.selection;
+  if (!sel) {
+    status("Click a bar first");
+    return;
+  }
+  const dlg = $("#ending-times");
+  const box = $("#ending-times-numbers");
+  box.value = sel.ending ? endingNumbers(sel.ending.text).join(", ") : "";
+  const answer = await new Promise((resolve) => {
+    const done = () => {
+      dlg.removeEventListener("close", done);
+      resolve(dlg.returnValue);
+    };
+    dlg.addEventListener("close", done);
+    dlg.showModal();
+    box.focus();
+    box.select();
+  });
+  if (answer !== "ok") {
+    status("Ready");
+    return;
+  }
+  const numbers = endingNumbers(box.value);
+  if (!numbers.length) {
+    status("Times through are numbers: 1, 3, 5");
+    return;
+  }
+  await setEnding(numbers.join(","));
 }
 
 // The marks gscore could read and not write: a trill, the pedal, the stroke

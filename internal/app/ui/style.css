@@ -1104,7 +1104,11 @@ body.native #menubar { padding-left: 12px; }
   image-rendering: pixelated;
 }
 
-#canvas .selected { fill: var(--accent); }
+/* Whatever colour it is drawn in. Something hidden is drawn grey, and
+   the grey is written on the glyph itself, which outranks a rule here: a
+   hidden rest picked up stayed grey, and looked as though the click had
+   missed it. */
+#canvas .selected { fill: var(--accent) !important; }
 .tool img { width: 18px; height: 18px; image-rendering: pixelated; }
 
 /* What the pointer says a click will do.

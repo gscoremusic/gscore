@@ -310,6 +310,82 @@ function pedalAt(x, y) {
   return null;
 }
 
+// pickChange picks up a change of clef, key or meter written in the music.
+function pickChange(c) {
+  if (c.kind === "clef") selectClefChange(c);
+  else selectSignatureChange(c);
+}
+
+// selectSignatureChange picks up a change of key or meter at the head of a
+// bar. Only the ones a line opens with answered a click; the naturals and
+// sharps of a change in the middle of a line were paper.
+function selectSignatureChange(c) {
+  state.multi = [];
+  state.anchor = state.focus = null;
+  state.selection = {
+    part: c.part, measure: c.measure, at: 0, step: 0, ref: null, signChange: c,
+  };
+  markSelection();
+  const what = c.kind === "key" ? "Key change" : "Meter change";
+  status(`${what} in bar ${barNumberOf(c.measure)} \u2014 ` +
+         "Enter to change it, Backspace to take it away");
+}
+
+// openChange opens the window for the change picked up, at its bar.
+async function openChange() {
+  const sel = state.selection;
+  if (sel?.clefChange) return setClefDialog(sel.part, sel.measure);
+  const c = sel?.signChange;
+  if (!c) return;
+  if (c.kind === "key") return openKeyPicker(c.part, c.measure);
+  return setTimeDialog(c.measure);
+}
+
+// selectClefChange picks up a change of clef written in the music.
+//
+// It could not be clicked at all: only the clef a line opens with answered,
+// and a click on one in the middle of the line fell through to the bar.
+function selectClefChange(c) {
+  state.multi = [];
+  state.anchor = state.focus = null;
+  state.selection = {
+    part: c.part, measure: c.measure, voice: c.voice || 0,
+    // Where the dialog reads the place from: in front of the note it is
+    // written on, or the head of the bar.
+    at: c.at !== undefined && c.at !== null ? c.at + 1 : 0,
+    step: 0, ref: null, clefChange: c,
+  };
+  markSelection();
+  status(`Clef change in bar ${barNumberOf(c.measure)} \u2014 ` +
+         "Enter to change it, Backspace to take it away");
+}
+
+// octaveLineAt finds the 8va, 8vb, 15ma or 15mb line a click landed on: the
+// sign at its head or the broken line after it.
+function octaveLineAt(x, y) {
+  for (const o of state.spans || []) {
+    if (o.kind !== "octave") continue;
+    if (x >= o.x1 - 0.4 && x <= o.x2 + 0.4 && y >= o.y1 - 0.3 && y <= o.y2 + 0.3) return o;
+  }
+  return null;
+}
+
+// selectOctaveLine picks up an octave line. What is picked up is the line,
+// not the notes under it: Backspace takes the line away and leaves the notes
+// where they are written.
+function selectOctaveLine(o) {
+  state.multi = [];
+  state.anchor = state.focus = null;
+  let at = 1;
+  const target = refTarget(o.from);
+  if (target) at = readSel(target).index + 1;
+  state.selection = {
+    part: o.part, measure: o.measure, ref: o.from, at, step: 0, octaveLine: o,
+  };
+  markSelection();
+  status("Octave line \u2014 press Backspace to take it away");
+}
+
 // selectPedal picks up a pedal mark. What is picked up is the pedal, not the
 // notes under it: Backspace lifts the pedal and leaves the notes.
 function selectPedal(p) {
@@ -612,8 +688,14 @@ function stepAt(hit, y) {
 }
 
 // insertIndex decides where in the measure a click falls.
-function insertIndex(hit, x) {
-  const els = hit.elements || [];
+//
+// Counted in the line of music the caret is going into, because that is
+// what the caret's place is counted in. Counted across every line, a click
+// after the first of three eighth rests in the second voice of a bar whose
+// first voice held six things was the tenth place of a line of six — past
+// its end, and the caret stood at the end of the bar.
+function insertIndex(hit, x, voice = 0) {
+  const els = (hit.elements || []).filter((el) => (el.voice || 0) === voice);
   for (let i = 0; i < els.length; i++) {
     if (x < els[i].x) return i;
   }
@@ -847,6 +929,25 @@ function setupCanvasClicks() {
       await signSideDialog(sign);
       return;
     }
+    // A change of clef, key or meter opens its window, for its bar.
+    const change = headerAt(x, y);
+    if (change && change.change) {
+      e.preventDefault();
+      window.getSelection()?.removeAllRanges();
+      pickChange(change);
+      await openChange();
+      return;
+    }
+    // An ending opens the window that says which times through it is
+    // played, on its own numbers, as Enter does once it is picked up.
+    const volta = endingAt(x, y);
+    if (volta) {
+      e.preventDefault();
+      window.getSelection()?.removeAllRanges();
+      selectEnding(volta);
+      await endingDialog();
+      return;
+    }
     // A hairpin written as words opens the dialog for the line after the
     // word: to the end, none, or so many dashes. A wedge has no such
     // choice to make.
@@ -936,6 +1037,13 @@ function setupCanvasClicks() {
     // "from here" to a key or a meter — and taking the click for the dialog
     // whatever was held meant the bar beside a barline could not be chosen
     // at all.
+    // A change of clef just after a barline is close enough to the line to
+    // be taken for it; a click inside the clef is the clef.
+    const clefHere = headerAt(x, y);
+    if (clefHere && clefHere.change && !e.shiftKey) {
+      pickChange(clefHere);
+      return;
+    }
     const bar = barlineAt(x, y);
     if (bar) {
       if (e.shiftKey) {
@@ -954,6 +1062,12 @@ function setupCanvasClicks() {
     // system. Clicking the thing you want to change is the obvious way to
     // change it, and far better than hunting through a menu for its name.
     const head = headerAt(x, y);
+    // A change of clef inside the music is picked up, the way a note is:
+    // Backspace takes it away, Enter or a double click changes it.
+    if (head && head.change) {
+      pickChange(head);
+      return;
+    }
     if (head) {
       await openHeaderPicker(head);
       return;
@@ -1079,6 +1193,13 @@ function setupCanvasClicks() {
       selectPedal(ped);
       return;
     }
+    // An octave line runs over the music, clear of it: a click on it is a
+    // click on it unless a note is right under the pointer.
+    const ottava = octaveLineAt(x, y);
+    if (ottava && !under) {
+      selectOctaveLine(ottava);
+      return;
+    }
     const arc = arcAt(x, y);
     if (arc && (!under || (arc.kind === "tie" &&
         awayFromArc(arc, x, y) < Math.hypot(...awayFromElement(under, x, y))))) {
@@ -1175,10 +1296,14 @@ function setupCanvasClicks() {
     // means "write over that", not "add after it". Appending there found the
     // bar full and put the note in the next bar instead, which is how
     // clicking one bar wrote in the one beside it.
-    const idx = insertIndex(hit, x);
-    const over = hit.full && (hit.elements || []).length > 0;
+    // The line the pen is on: a click in a bar puts the caret in it.
+    const voice = state.voice || 0;
+    const idx = insertIndex(hit, x, voice);
+    const mine = (hit.elements || []).filter((el) => (el.voice || 0) === voice);
+    const full = hit.fullVoices ? hit.fullVoices.includes(voice) : hit.full && voice === 0;
+    const over = full && mine.length > 0;
     state.selection = {
-      part: hit.part, measure: hit.measure,
+      part: hit.part, measure: hit.measure, voice,
       // A click left of everything in a full bar is still a click on the
       // first thing in it, so there is always something to write over.
       at: over ? Math.max(1, idx) : idx,
@@ -1684,7 +1809,8 @@ function selectEnding(v) {
   markSelection();
   const span = v.measure === v.to ? `bar ${barNumberOf(v.measure)}`
                                   : `bars ${barNumberOf(v.measure)}–${barNumberOf(v.to)}`;
-  status(`Ending ${v.text} over ${span} — Backspace to take it away`);
+  status(`Ending ${v.text} over ${span} — Enter to change the times, ` +
+         "Backspace to take it away");
 }
 
 // selectTextMark picks up the words written on a note.

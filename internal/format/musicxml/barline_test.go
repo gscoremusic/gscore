@@ -198,7 +198,7 @@ func TestVoltaBracketsSurviveTheRoundTrip(t *testing.T) {
 	if e := ms[1].Ending; e == nil || !e.Start || !e.Stop || e.Open || e.Label() != "1." {
 		t.Errorf("the first ending came back as %+v", e)
 	}
-	if e := ms[2].Ending; e == nil || !e.Start || !e.Stop || !e.Open || e.Label() != "2., 3." {
+	if e := ms[2].Ending; e == nil || !e.Start || !e.Stop || !e.Open || e.Label() != "2. 3." {
 		t.Errorf("the last ending came back as %+v", e)
 	}
 	if ms[1].RightBarline != model.BarRepeatEnd {

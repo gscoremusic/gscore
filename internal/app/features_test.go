@@ -2444,14 +2444,14 @@ func TestEndingsTakeAnyNumber(t *testing.T) {
 	}
 }
 
-// A bracket marked "1., 2." holds both numbers.
+// A bracket marked "1. 2." holds both numbers.
 func TestAnEndingCanHoldSeveralNumbers(t *testing.T) {
 	h := newHarness(t)
 	h.post("/api/addmeasure")
 	h.post("/api/ending?measure=1&numbers=1,2")
 	e := h.app.score.Parts[0].Measures[1].Ending
-	if e == nil || e.Label() != "1., 2." {
-		t.Fatalf("the bracket reads %q, want %q", e.Label(), "1., 2.")
+	if e == nil || e.Label() != "1. 2." {
+		t.Fatalf("the bracket reads %q, want %q", e.Label(), "1. 2.")
 	}
 }
 

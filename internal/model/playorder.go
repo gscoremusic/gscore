@@ -171,6 +171,21 @@ func (d directions) play(from, to, budget int) []int {
 	leaveAtCoda := false
 
 	for i := from; i < to && len(out) < budget; {
+		// Back at an ending that holds a D.C. or D.S. al Coda already taken:
+		// the music leaves for the coda here. "2. D.C. al Coda" is the
+		// second time through played on to the direction and back to the
+		// beginning, and the time after it, reaching the same bracket,
+		// straight to the coda — the To Coda is the bracket, and needs no
+		// sign of its own.
+		if afterJump && leaveAtCoda {
+			if k := d.jumpInEnding(i, to); k >= 0 && jumped[k] && d.jumps[k].Until == UntilCoda {
+				i = k + 1
+				if coda > k {
+					i = coda
+				}
+				continue
+			}
+		}
 		// A bar inside a volta that is not for this time through is skipped,
 		// along with the rest of its bracket.
 		if e := d.endings[i]; e != nil && !playsOn(e, pass, lastEnding) {
@@ -258,8 +273,11 @@ func (d directions) play(from, to, budget int) []int {
 			pass = 1
 			i++
 		case BarRepeatEnd, BarRepeatBoth:
-			if taken[i] == 0 {
-				taken[i] = 1
+			// Back once, as a repeat is played twice; and back again for as
+			// long as an ending of this section is for the time after this
+			// one — 1. 3. 5. and 2. 4. are five times round.
+			if taken[i] == 0 || d.endingFor(back, i, to, pass+1) {
+				taken[i]++
 				pass++
 				target := back
 				if d.closing[i] == BarRepeatBoth {
@@ -286,6 +304,55 @@ func (d directions) play(from, to, budget int) []int {
 		}
 	}
 	return out
+}
+
+// endingFor reports whether an ending of the repeated section that runs
+// from back to the closing repeat at bar i is played the nth time through.
+//
+// The section's endings are the brackets inside it and the ones that follow
+// the repeat sign without a break: the second-time bar starts right after
+// the sign that sends you back for it.
+func (d directions) endingFor(back, i, to, n int) bool {
+	end := i + 1
+	for end < to && d.endings[end] != nil {
+		end++
+	}
+	for k := back; k < end && k < to; k++ {
+		if e := d.endings[k]; e != nil {
+			for _, num := range e.Numbers {
+				if num == n {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// jumpInEnding is the bar of the direction written in the ending that opens
+// at bar i, or -1 where no ending opens there or it holds none.
+//
+// The ending is its bracket and the bars after it that are played with it:
+// a bracket drawn over the first bar of the ending only, and the direction
+// at the end of the bar after. The search stops at anything that starts
+// something else — another bracket, a repeat opening, a sign.
+func (d directions) jumpInEnding(i, to int) int {
+	if i < 0 || i >= to || d.endings[i] == nil || !d.endings[i].Start {
+		return -1
+	}
+	for k := i; k < to; k++ {
+		if k > i && (d.signs[k] != NoSign || (d.endings[k] != nil && d.endings[k].Start)) {
+			return -1
+		}
+		if d.jumps[k] != nil {
+			return k
+		}
+		if d.closing[k] == BarRepeatStart || (d.closing[k] != BarSingle && d.endings[k] == nil &&
+			d.closing[k] != BarDouble) {
+			return -1
+		}
+	}
+	return -1
 }
 
 // leavesOnRepeat reports whether the To Coda at bar i is where the music is
@@ -351,6 +418,25 @@ func (s *Score) directions(n int) directions {
 			if m.Jump != nil && d.jumps[i] == nil {
 				d.jumps[i] = m.Jump
 			}
+		}
+	}
+	// A piece of a bracket that no bracket opens is not a bracket. It is
+	// what is left when the start of one is taken away, and it is not
+	// drawn; heard, it silenced its bar every time through but the first —
+	// a bar the page shows plainly, with nothing over it.
+	open := false
+	for i, e := range d.endings {
+		if e == nil {
+			continue
+		}
+		if e.Start {
+			open = true
+		} else if !open {
+			d.endings[i] = nil
+			continue
+		}
+		if e.Stop {
+			open = false
 		}
 	}
 	return d

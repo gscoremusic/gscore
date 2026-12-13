@@ -302,6 +302,14 @@ takes them off again; the accidental goes outside the brackets and the dots
 after them. Shapes and brackets come in from and go out to MusicXML, and come
 in from MuseScore.
 
+**Endings for any times through.** <span class="menu-path">Insert → Repeat →
+First time</span>, <span class="menu-path">Second time</span> and the rest put
+a bracket over the bars picked up, or over the bars a run of notes lies in.
+<span class="menu-path">Ending for the times…</span> asks which times through
+the bracket is played — type 1, 3, 5 for the odd times and give the next
+bracket 2, 4. Click a bracket and press <kbd>Enter</kbd> to change its
+numbers, or <kbd>Backspace</kbd> to take it away.
+
 **Copying a repeat sign.** A bar drawn as the one- or two-bar repeat sign has
 no notes on the page, so a click on it picks up the bar. Copy it and paste it
 on another bar and that bar becomes the same sign. A bar of music pasted whole
@@ -537,7 +545,9 @@ are drums; the slur and the tie are still on <kbd>;</kbd> and <kbd>/</kbd>.
 | Play from the beginning | <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> |
 | Stop | <kbd>Esc</kbd> |
 
-Playback follows repeats and first- and second-time endings; a bar with a
+Playback follows repeats and their endings, going round as many times as
+the endings ask — 1. 3. 5. over one bracket and 2. 4. over the next is five
+times round; a bar with a
 repeat sign on it sounds as the bar it stands for, because the sign is an
 instruction to the player and so it has to be one to the playback. Dynamics,
 hairpins, accents, staccato, tenuto, slurs, trills and octave lines are all

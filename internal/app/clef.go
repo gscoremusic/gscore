@@ -88,6 +88,27 @@ func (a *App) handleClef(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if want == "none" {
+		// One sign, where the one clicked is named: the change at the head
+		// of the bar (head=1), or the one written on a note (sel). Two in
+		// one bar are two signs, and taking one away left the other gone
+		// as well.
+		if q.Get("head") == "1" || q.Get("sel") != "" {
+			gone := false
+			if q.Get("head") == "1" && m.Clef != nil {
+				m.Clef, gone = nil, true
+			}
+			if q.Get("sel") != "" && index < len(line.Elements) {
+				if mk := marksOfElement(line.Elements[index]); mk != nil && mk.Clef != nil {
+					mk.Clef, gone = nil, true
+				}
+			}
+			if !gone {
+				http.Error(w, "there is no clef change there", http.StatusBadRequest)
+				return
+			}
+			writeJSON(w, map[string]any{"changed": 1, "where": "removed"})
+			return
+		}
 		gone := false
 		if m.Clef != nil {
 			m.Clef, gone = nil, true

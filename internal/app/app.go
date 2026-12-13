@@ -694,6 +694,7 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 		"/api/delete":           a.handleDelete,
 		"/api/deleteselection":  a.handleDeleteSelection,
 		"/api/paste":            a.handlePaste,
+		"/api/tovoice":          a.handleToVoice,
 		"/api/abc":              a.handleABC,
 		"/api/nudge":            a.handleNudge,
 		"/api/transpose":        a.handleTranspose,

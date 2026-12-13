@@ -322,11 +322,18 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 			// printed on top of each other — which is what the left hand
 			// of Danse Macabre at bar 149 looked like. clefLead books the
 			// room for both, so there is somewhere to put it.
+			cx := x - e.accidentalLead(e.clef, v.el) - w - e.opt.Spacings.ClefAfter
 			e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
 				Name: name,
-				X:    x - e.accidentalLead(e.clef, v.el) - w - e.opt.Spacings.ClefAfter,
+				X:    cx,
 				Y:    e.y + stepY(clefRefStep[e.clef]),
 				Size: clefChangeSize,
+			})
+			at := v.order
+			e.lay.Headers = append(e.lay.Headers, HeaderPos{
+				Part: e.partIndex, Measure: b.index, Kind: "clef", Change: true,
+				At: &at, Voice: v.voice,
+				X0: cx, X1: cx + w, Top: e.y - 1, Bottom: e.y + e.staffH() + 1,
 			})
 			break
 		}
@@ -757,10 +764,16 @@ func (e *engraver) drawSignatureChange(part *model.Part, b measureBox, x float64
 			Y:    e.y + stepY(clefRefStep[*b.change.clef]),
 			Size: clefChangeSize,
 		})
-		x += smufl.Advance(name)*clefChangeScale + sp.ClefAfter
+		w := smufl.Advance(name) * clefChangeScale
+		e.lay.Headers = append(e.lay.Headers, HeaderPos{
+			Part: e.partIndex, Measure: b.index, Kind: "clef", Change: true,
+			X0: x, X1: x + w, Top: e.y - 1, Bottom: e.y + e.staffH() + 1,
+		})
+		x += w + sp.ClefAfter
 	}
 
 	if b.change.hasKey {
+		keyFrom := x
 		naturals, accidentals := keyChangeSteps(e.clefAt(part, b.index), b.change.from, *b.change.key)
 		for _, step := range naturals {
 			e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
@@ -782,14 +795,32 @@ func (e *engraver) drawSignatureChange(part *model.Part, b measureBox, x float64
 			x += smufl.Advance(glyph) + sp.BetweenKeyAccidentals
 		}
 		if len(naturals)+len(accidentals) > 0 {
+			// Where it is, so a click on it can pick it up.
+			e.recordChange(b.index, "key", keyFrom, x)
 			x += sp.AfterKeySignature
 		}
 	}
 
 	if b.change.hasTime {
+		timeFrom := x
 		x = e.placeTimeSignature(*b.change.time, x)
+		e.recordChange(b.index, "time", timeFrom, x)
 	}
 	return x
+}
+
+// recordChange says where a change of key or meter written at the head of
+// a bar was drawn. Only the signatures a system opens with could be
+// clicked: a change in the middle of a line answered nothing, and the way
+// to take one away was to find the bar some other way and open the menu.
+func (e *engraver) recordChange(measure int, kind string, x0, x1 float64) {
+	if x1 <= x0 {
+		return
+	}
+	e.lay.Headers = append(e.lay.Headers, HeaderPos{
+		Part: e.partIndex, Measure: measure, Kind: kind, Change: true,
+		X0: x0, X1: x1, Top: e.y - 1, Bottom: e.y + e.staffH() + 1,
+	})
 }
 
 // squeezeOf says how much of its slack each column of a bar keeps when the

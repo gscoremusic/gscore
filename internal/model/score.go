@@ -630,7 +630,7 @@ type Measure struct {
 // the bars that differ between times through.
 type Ending struct {
 	// Numbers are the times through that this bracket is played, so a bracket
-	// marked "1., 2." holds both.
+	// marked "1. 2." holds both.
 	Numbers []int
 	// Start opens the bracket at this measure and Stop closes it at the end of
 	// this one. A bracket one bar long has both.
@@ -640,7 +640,10 @@ type Ending struct {
 	Open bool
 }
 
-// Label spells the bracket the way it is printed: "1." or "1., 2.".
+// Label spells the bracket the way it is printed: "1." or "1. 3. 5.".
+//
+// Each number carries its own full stop, and that is the separation: a
+// comma after it as well, "1., 3., 5.", is punctuation twice over.
 func (e *Ending) Label() string {
 	if e == nil || len(e.Numbers) == 0 {
 		return ""
@@ -648,7 +651,7 @@ func (e *Ending) Label() string {
 	var b strings.Builder
 	for i, n := range e.Numbers {
 		if i > 0 {
-			b.WriteString(", ")
+			b.WriteString(" ")
 		}
 		fmt.Fprintf(&b, "%d.", n)
 	}

@@ -368,6 +368,10 @@ const MENU_DRAWINGS = {
     '<path d="M9.3 14.4a2.5 2.5 0 1 1 4.5 1.7L9.3 20h5"/>',
   "ending-12": '<path d="M4 11V5.5h16"/><path d="M5 14.2 7 12.5V20"/>' +
     '<path d="M11.8 14.4a2.5 2.5 0 1 1 4.5 1.7L11.8 20h5"/>',
+  // An ending whose times you choose: the bracket, and the numbers left open.
+  "ending-other": '<path d="M4 11V5.5h16"/>' +
+    '<circle cx="8" cy="17" r="1"/><circle cx="12" cy="17" r="1"/>' +
+    '<circle cx="16" cy="17" r="1"/>',
   // A tuplet whose number you choose: the bracket, and the number left open.
   "tuplet-other": '<path d="M4 8.5V13M20 8.5V13"/><path d="M4 8.5h5.5M14.5 8.5H20"/>' +
     '<circle cx="9" cy="17.5" r="1"/><circle cx="12" cy="17.5" r="1"/>' +

@@ -335,7 +335,7 @@ async function paletteAction(item) {
   // Which line of the staff the pen writes on. Nothing is written now:
   // it is a choice about what happens next, like a note value.
   if (item.voice !== undefined) {
-    setVoice(item.voice);
+    await chooseVoice(item.voice);
     return;
   }
 
@@ -729,6 +729,52 @@ function setVoice(n) {
   status(n === 0
     ? "Writing in voice 1 — the only line most music has"
     : `Writing in voice ${n + 1} — stems ${n % 2 ? "down" : "up"}`);
+}
+
+// chooseVoice is what a voice button means: with notes picked up, move
+// them to that line of the staff; with none, write the next note there.
+//
+// Selecting a note of the second voice lights 2, and pressing 1 then lit 1
+// and left the note where it was — "I expect it to change to voice 1".
+//
+// Picked up, not merely selected: the note just written stays selected,
+// and Alt+2 typed after it means "now the second line", not "this note
+// belongs to it". See heldForMoving.
+async function chooseVoice(n) {
+  if (heldForMoving()) {
+    await moveToVoice(n);
+    return;
+  }
+  setVoice(n);
+}
+
+// moveToVoice moves the notes picked up to another line of their staff, at
+// the same place in the bar. See tovoice.go.
+async function moveToVoice(n) {
+  const sel = selectionTargets();
+  if (!sel) {
+    setVoice(n);
+    return;
+  }
+  const res = await fetch("/api/tovoice?" + new URLSearchParams({ to: String(n), sel }),
+                          { method: "POST" });
+  if (!res.ok) {
+    status("Could not move it: " + (await res.text()).trim());
+    return;
+  }
+  const d = await res.json().catch(() => ({}));
+  state.multi = [];
+  state.anchor = state.focus = null;
+  await refreshScore();
+  setVoice(n);
+  // The note in its new place, picked up, so that the next thing done to
+  // it reaches it where it now is.
+  const hit = state.hits.find((h) => h.part === d.part && h.measure === d.measure);
+  const el = hit && drawnAt(d.part, d.measure, d.index, n);
+  if (el) select(hit, el, (el.steps || [0])[0]);
+  else markSelection();
+  const what = d.moved === 1 ? "Note" : `${d.moved} notes`;
+  status(`${what} moved to voice ${n + 1}` + (d.refused ? ` — some stayed: ${d.refused}` : ""));
 }
 
 // drawnAt is the element drawn at one position, or null.
@@ -1732,6 +1778,7 @@ async function action(name) {
     case "ending-2": await setEnding("2"); break;
     case "ending-12": await setEnding("1,2"); break;
     case "ending-none": await setEnding(""); break;
+    case "ending-other": await endingDialog(); break;
 
     case "sign-segno": await setJump({ sign: "segno" }, "Segno"); break;
     case "sign-coda": await setJump({ sign: "coda" }, "Coda"); break;

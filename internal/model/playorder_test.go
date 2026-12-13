@@ -530,3 +530,76 @@ func TestAFirstEndingRunsToItsRepeat(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// |: 1 [1. 3. 5. 2 :][2. 4. 3 :][6. 4 ] 5 — an ending for every other time,
+// five times round and out through the sixth.
+func TestEndingsForEveryOtherTime(t *testing.T) {
+	s := bars(5)
+	s.bar(1).Ending = &Ending{Numbers: []int{1, 3, 5}, Start: true, Stop: true}
+	s.bar(1).RightBarline = BarRepeatEnd
+	s.bar(2).Ending = &Ending{Numbers: []int{2, 4}, Start: true, Stop: true}
+	s.bar(2).RightBarline = BarRepeatEnd
+	s.bar(3).Ending = &Ending{Numbers: []int{6}, Start: true, Stop: true, Open: true}
+	want := "1 2 1 3 1 2 1 3 1 2 1 4 5"
+	if got := order(s); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// |: 1 [1. 2. 2 :][3. 3 ] 4 — one bracket for two times, then the third.
+func TestOneBracketForTwoTimesAndThenTheThird(t *testing.T) {
+	s := bars(4)
+	s.bar(1).Ending = &Ending{Numbers: []int{1, 2}, Start: true, Stop: true}
+	s.bar(1).RightBarline = BarRepeatEnd
+	s.bar(2).Ending = &Ending{Numbers: []int{3}, Start: true, Stop: true, Open: true}
+	if got, want := order(s), "1 2 1 2 1 3 4"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+
+// 1 2 3 |: 4 [1. 5 :][2. 6 ] 7 D.C. al Coda | 8 | ⊕ 9 — the D.C. is in the
+// second ending, and coming back to that ending after it is leaving for the
+// coda, with no To Coda written.
+func TestADaCapoAlCodaInAnEndingLeavesThereTheNextTime(t *testing.T) {
+	s := bars(9)
+	s.bar(2).RightBarline = BarRepeatStart
+	s.bar(4).Ending = &Ending{Numbers: []int{1}, Start: true, Stop: true}
+	s.bar(4).RightBarline = BarRepeatEnd
+	s.bar(5).Ending = &Ending{Numbers: []int{2}, Start: true, Stop: true, Open: true}
+	s.bar(6).Jump = &Jump{From: FromStart, Until: UntilCoda}
+	s.bar(8).Sign = Coda
+	want := "1 2 3 4 5 4 6 7 1 2 3 4 9"
+	if got := order(s); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	// With no coda sign, the coda is what follows the direction.
+	s.bar(8).Sign = NoSign
+	if got, want := order(s), "1 2 3 4 5 4 6 7 1 2 3 4 8 9"; got != want {
+		t.Errorf("with no coda sign, got %q, want %q", got, want)
+	}
+}
+
+// A plain D.C. in an ending plays the ending again on the way through and
+// on to the end: it says nothing about a coda.
+func TestAPlainDaCapoInAnEndingPlaysOn(t *testing.T) {
+	s := bars(6)
+	s.bar(1).Ending = &Ending{Numbers: []int{1}, Start: true, Stop: true}
+	s.bar(1).RightBarline = BarRepeatEnd
+	s.bar(2).Ending = &Ending{Numbers: []int{2}, Start: true, Stop: true}
+	s.bar(2).Jump = &Jump{From: FromStart}
+	if got, want := order(s), "1 2 1 3 1 3 4 5 6"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// The end of a bracket whose start was taken away is not drawn, and is not
+// a bracket: its bar is played every time.
+func TestAPieceOfABracketWithNoStartIsNotOne(t *testing.T) {
+	s := bars(4)
+	s.bar(0).RightBarline = BarRepeatEnd
+	s.bar(2).Ending = &Ending{Numbers: []int{2}, Stop: true}
+	if got, want := order(s), "1 1 2 3 4"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

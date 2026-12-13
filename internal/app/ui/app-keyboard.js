@@ -1015,7 +1015,11 @@ const KEY_BINDINGS = [
         ? textDialog()
         : state.selection?.marker
           ? markerDialog()
-          : insertAtSelection(true)) },
+          : state.selection?.ending
+            ? endingDialog()
+            : state.selection?.clefChange || state.selection?.signChange
+              ? openChange()
+              : insertAtSelection(true)) },
   { id: "chord-note", keys: "Mod+Space", group: "Writing",
     label: "Add another notehead to the note just written",
     run: () => void chordAtCursor() },
@@ -1157,14 +1161,14 @@ const KEY_BINDINGS = [
   // Sibelius puts it and so where a hand that has written music before
   // already goes; Mod and a number is the tuplets, which were here first.
   { id: "voice-1", keys: "Alt+1", group: "Voices",
-    label: "Write in voice 1", run: () => setVoice(0) },
+    label: "Write in voice 1, or move the notes picked up to it", run: () => void chooseVoice(0) },
   { id: "voice-2", keys: "Alt+2", group: "Voices",
     label: "Write in voice 2 — a second line on the same staff",
-    run: () => setVoice(1) },
+    run: () => void chooseVoice(1) },
   { id: "voice-3", keys: "Alt+3", group: "Voices",
-    label: "Write in voice 3", run: () => setVoice(2) },
+    label: "Write in voice 3, or move the notes picked up to it", run: () => void chooseVoice(2) },
   { id: "voice-4", keys: "Alt+4", group: "Voices",
-    label: "Write in voice 4", run: () => setVoice(3) },
+    label: "Write in voice 4, or move the notes picked up to it", run: () => void chooseVoice(3) },
 
   // Tuplets, where every other notation program puts them. Written out one
   // by one rather than worked out from a list, because this table is read as

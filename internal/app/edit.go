@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -67,13 +68,17 @@ func (a *App) handleHits(w http.ResponseWriter, r *http.Request) {
 		"arcs":          lay.Arcs,
 		"staffLines":    lay.StaffLines,
 		"arpeggios":     lay.Arpeggios,
-		"tremolos":      lay.Tremolos,
-		"tuplets":       lay.Tuplets,
-		"graces":        lay.Graces,
-		"barlines":      lay.Barlines,
-		"strips":        lay.Strips,
-		"headers":       lay.Headers,
-		"staffHeight":   4.0,
+		// The lines over a passage — the pedal, the glissando, the octave
+		// line — so that a click can find one. The editor looked for them
+		// here and they were never sent, so none could be picked up.
+		"spans":       lay.Spans,
+		"tremolos":    lay.Tremolos,
+		"tuplets":     lay.Tuplets,
+		"graces":      lay.Graces,
+		"barlines":    lay.Barlines,
+		"strips":      lay.Strips,
+		"headers":     lay.Headers,
+		"staffHeight": 4.0,
 	})
 }
 
@@ -3160,6 +3165,18 @@ func (a *App) handleOctave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	// whole=1 with octave=none takes away the whole line that opens on the
+	// note picked up: the line clicked on the page, whose end may be bars
+	// and systems away.
+	if q.Get("whole") == "1" && q.Get("octave") == "none" {
+		n, err := a.clearOctaveLines(q.Get("sel"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, map[string]int{"changed": n})
+		return
+	}
 	marks, err := a.marksOf(q)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -3197,6 +3214,47 @@ func (a *App) handleOctave(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]int{"changed": len(marks)})
 }
 
+// clearOctaveLines takes away each octave line that opens on one of the
+// notes named, from that note on along its line of music to where the line
+// stops, and says how many notes it took the line off.
+func (a *App) clearOctaveLines(sel string) (int, error) {
+	targets, err := parseTargets(sel)
+	if err != nil {
+		return 0, err
+	}
+	a.lock()
+	defer a.mu.Unlock()
+	changed := 0
+	for _, t := range targets {
+		if t.part < 0 || t.part >= len(a.score.Parts) {
+			continue
+		}
+		p := a.score.Parts[t.part]
+		index := t.index
+	walk:
+		for mi := t.measure; mi < len(p.Measures); mi++ {
+			els := lineOf(p.Measures[mi], t.voice).Elements
+			for i := index; i >= 0 && i < len(els); i++ {
+				mk := marksOfElement(els[i])
+				if mk == nil || mk.Octave == nil {
+					continue
+				}
+				stop := mk.Octave.Stop
+				mk.Octave = nil
+				changed++
+				if stop {
+					break walk
+				}
+			}
+			index = 0
+		}
+	}
+	if changed == 0 {
+		return 0, editError("there is no octave line there")
+	}
+	return changed, nil
+}
+
 // handleEnding puts a volta bracket over a measure, on every staff.
 //
 // A repeat belongs to the piece: all the players go back at the same bar and
@@ -3216,10 +3274,14 @@ func (a *App) handleEnding(w http.ResponseWriter, r *http.Request) {
 
 	var numbers []int
 	for _, f := range strings.Split(q.Get("numbers"), ",") {
-		if n, err := strconv.Atoi(strings.TrimSpace(f)); err == nil {
+		if n, err := strconv.Atoi(strings.TrimSpace(f)); err == nil && n > 0 &&
+			!slices.Contains(numbers, n) {
 			numbers = append(numbers, n)
 		}
 	}
+	// In order, whatever order they were typed in: 1. 3. 5. is how the
+	// bracket is read.
+	slices.Sort(numbers)
 	remove := q.Get("ending") == "none"
 	if !remove && len(numbers) == 0 {
 		numbers = []int{1}
@@ -3231,6 +3293,7 @@ func (a *App) handleEnding(w http.ResponseWriter, r *http.Request) {
 
 	changed := 0
 	for _, p := range a.score.Parts {
+		clearCutBrackets(p, first, last)
 		for mi := first; mi <= last; mi++ {
 			if mi < 0 || mi >= len(p.Measures) {
 				continue
@@ -3253,6 +3316,44 @@ func (a *App) handleEnding(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]int{"changed": changed})
+}
+
+// clearCutBrackets takes away, whole, any bracket that reaches into the bars
+// from first to last from outside them.
+//
+// An ending set or taken away over some of a bracket's bars left the rest of
+// it behind: the end of a bracket with no start, which is not drawn and was
+// heard as one — its bar left out every time through but the first.
+func clearCutBrackets(p *model.Part, first, last int) {
+	at := func(i int) *model.Ending {
+		if i < 0 || i >= len(p.Measures) {
+			return nil
+		}
+		return p.Measures[i].Ending
+	}
+	// Back from the first bar to where its bracket opens.
+	if e := at(first); e != nil && !e.Start {
+		for i := first - 1; at(i) != nil; i-- {
+			start := at(i).Start
+			p.Measures[i].Ending = nil
+			if start {
+				break
+			}
+		}
+	}
+	// On from the last bar to where its bracket closes.
+	if e := at(last); e != nil && !e.Stop {
+		for i := last + 1; at(i) != nil; i++ {
+			stop, start := at(i).Stop, at(i).Start
+			if start {
+				break // another bracket begins: this one ended unclosed
+			}
+			p.Measures[i].Ending = nil
+			if stop {
+				break
+			}
+		}
+	}
 }
 
 // handleJump writes a sign or a direction at a bar, on every staff.

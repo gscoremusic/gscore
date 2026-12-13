@@ -284,7 +284,8 @@ func (e *engraver) spanAt(m *model.Marks, p *placed, measure int) {
 
 	if o := m.Octave; o != nil {
 		if o.Start && open.octave == nil {
-			open.octave = &openSpan{x: x - 0.5, amount: o.Amount, label: o.Label()}
+			open.octave = &openSpan{x: x - 0.5, amount: o.Amount, label: o.Label(),
+				ref: p.index, part: e.partIndex, measure: measure}
 		}
 		if o.Stop && open.octave != nil {
 			e.drawOctave(open.octave, x+noteheadWidth(p.value)/2, true)
@@ -601,6 +602,16 @@ func (e *engraver) drawOctave(o *openSpan, to float64, complete bool) {
 	// as broken, with its x set to -1 for the next system to pick up. Read
 	// then, every label and every carried line began at the left margin.
 	from := o.x
+	ref, part, measure := o.ref, o.part, o.measure
+	// A line over one note, or over notes close together, still has its
+	// dashes and its hook after the sign. It ended where the note did, and
+	// a note is narrower than "8va": the sign stood on its own over the
+	// note, with nothing to say it was a line, nor where it ended.
+	if complete {
+		if end := from + float64(len(label))*0.95 + 2.5; to < end {
+			to = end
+		}
+	}
 
 	// The sign and its line run over a stretch of music and have to clear
 	// all of it — the notes on their ledger lines above all, since an
@@ -620,6 +631,12 @@ func (e *engraver) drawOctave(o *openSpan, to float64, complete bool) {
 			if !above {
 				y = edge + 1.6
 			}
+			// Where it is, so that it can be pointed at and taken away:
+			// a line over a passage belongs to no one note of it.
+			e.lay.Spans = append(e.lay.Spans, SpanPos{
+				Kind: "octave", Part: part, Measure: measure, From: ref,
+				X1: from, Y1: y - 1.2, X2: to, Y2: y + 0.9,
+			})
 			x := from
 			if label != "" {
 				e.lay.Texts = append(e.lay.Texts, Text{
