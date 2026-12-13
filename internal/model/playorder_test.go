@@ -557,7 +557,6 @@ func TestOneBracketForTwoTimesAndThenTheThird(t *testing.T) {
 	}
 }
 
-
 // 1 2 3 |: 4 [1. 5 :][2. 6 ] 7 D.C. al Coda | 8 | ⊕ 9 — the D.C. is in the
 // second ending, and coming back to that ending after it is leaving for the
 // coda, with no To Coda written.

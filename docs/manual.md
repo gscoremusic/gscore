@@ -728,7 +728,8 @@ These change what *you* see. None of them changes the music.
 
 Reads: ABC, Finale `.musx` and the older `.mus`, GUIDO, MuseScore
 `.mscz`/`.mscx`, MusicXML (`.musicxml`, `.xml`, `.mxl`), NoteWorthy
-`.nwctxt`/`.nwc`, Guitar Pro (`.gp3`, `.gp4`, `.gp5`, and 7 and 8's `.gp`), ASCII tablature (`.tab`,
+`.nwctxt`/`.nwc`, Guitar Pro (`.gp3`, `.gp4`, `.gp5`, and 7 and 8's `.gp`), Power Tab
+(`.ptb`, from Power Tab Editor 1.7), ASCII tablature (`.tab`,
 `.btab`, `.txt`), and `.gscore`. What is not a score file yet goes through
 <span class="menu-path">File → Import</span>: a PDF, pictures of pages —
 `.png`, `.jpg`, scans and photographs, several at once and put in order —

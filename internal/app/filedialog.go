@@ -1452,7 +1452,7 @@ func scorePatterns() string {
 	// The kinds opened by a door of their own, or by an importer that is
 	// only linked into the program and not into this package.
 	for _, e := range strings.Fields(".abc .mscz .mscx .musicxml .xml .mxl .gscore .nwctxt .nwc " +
-		".mus .musx .gmn .ly .dorico .tab .btab .txt .gp3 .gp4 .gp5 .png .jpg .jpeg") {
+		".mus .musx .gmn .ly .dorico .tab .btab .txt .gp3 .gp4 .gp5 .ptb .png .jpg .jpeg") {
 		seen[e] = true
 	}
 	for _, imp := range format.Importers() {

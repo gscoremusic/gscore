@@ -51,6 +51,7 @@ import (
 	_ "github.com/stricaud/gscore/internal/format/musescore"
 	_ "github.com/stricaud/gscore/internal/format/musicxml"
 	_ "github.com/stricaud/gscore/internal/format/nwc"
+	_ "github.com/stricaud/gscore/internal/format/powertab"
 )
 
 func main() {
