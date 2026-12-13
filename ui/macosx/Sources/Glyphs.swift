@@ -180,12 +180,24 @@ enum Glyphs {
         // The same rule as the page's, and the same quarter of a staff
         // space between them.
         var at: [CGPoint] = [.zero]
-        if parts.count > 1 {
+        if parts.count == 2 {
             let gap = size * 0.0625
             let note = inks[0], mark = inks[1]
             at.append(CGPoint(
                 x: note.midX - mark.midX,
                 y: note.minY - gap - mark.maxY))
+        } else if parts.count > 2 {
+            // More than two is a row, read left to right: a notehead between
+            // its brackets. Only one and two had a place worked out, and the
+            // third was looked for past the end of the list — which stopped
+            // the program as it built the menus, before anything was on the
+            // screen.
+            let gap = size * 0.04
+            var right = inks[0].maxX
+            for i in 1..<inks.count {
+                at.append(CGPoint(x: right + gap - inks[i].minX, y: 0))
+                right += gap + inks[i].width
+            }
         }
 
         // The box the whole thing occupies, which is what gets scaled down
@@ -202,8 +214,10 @@ enum Glyphs {
             ctx.scaleBy(x: scale, y: scale)
             ctx.translateBy(x: -bounds.minX, y: -bounds.minY)
             for i in ids.indices {
-                // One character is the mark; of two, the second is.
-                let isMark = parts.count == 1 || i > 0
+                // One character is the mark; of two, the second is; of a
+                // row, the two ends are, round what is between them.
+                let isMark = parts.count == 1 ||
+                    (parts.count == 2 ? i > 0 : i == 0 || i == parts.count - 1)
                 // setFill rather than a CGColor worked out here: these two
                 // are catalogue colours, black on a light menu and white on
                 // a dark one, and asking one for its components resolves it
