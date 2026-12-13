@@ -1652,6 +1652,22 @@ async function action(name) {
     case "acc-dsharp": await setAccidental("double sharp", "Double sharp"); break;
     case "acc-dflat": await setAccidental("double flat", "Double flat"); break;
     case "acc-parens": await bracketAccidental(); break;
+    case "head-brackets": await bracketNotehead(); break;
+    case "head-normal":
+    case "head-x":
+    case "head-circle-x":
+    case "head-plus":
+    case "head-circled":
+    case "head-square":
+    case "head-triangle":
+    case "head-triangle-down":
+    case "head-diamond":
+    case "head-slashed":
+    case "head-back-slashed":
+    case "head-arrow-up":
+    case "head-arrow-down":
+    case "head-slash":
+      await setNotehead(action); break;
     case "hairpin-cresc": await setHairpin("crescendo", "Crescendo"); break;
     case "hairpin-dim": await setHairpin("diminuendo", "Diminuendo"); break;
     // The same markings written as the word and a broken line, which is

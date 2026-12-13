@@ -3954,11 +3954,16 @@ var accidentals = map[string]model.Accidental{
 
 var headKinds = map[string]model.NoteheadKind{
 	"cross": model.HeadX, "x": model.HeadX,
-	"circled": model.HeadCircleX, "cross-circled": model.HeadCircleX,
-	"triangle": model.HeadTriangle, "triangle-down": model.HeadTriangle,
-	"xcircle": model.HeadCircleX, "triangle-up": model.HeadTriangle,
-	"diamond": model.HeadDiamond,
+	"cross-circled": model.HeadCircleX, "xcircle": model.HeadCircleX,
+	"triangle": model.HeadTriangle, "triangle-up": model.HeadTriangle,
+	"triangle-down": model.HeadTriangleDown,
+	"diamond":       model.HeadDiamond, "diamond-old": model.HeadDiamond,
 	"slash":   model.HeadSlash,
+	"circled": model.HeadCircled, "circled-large": model.HeadCircled,
+	"plus":     model.HeadPlus,
+	"slashed1": model.HeadSlashed, "slashed2": model.HeadBackSlashed,
+	"large-arrow-up":   model.HeadArrowUp,
+	"large-arrow-down": model.HeadArrowDown,
 }
 
 // msTicksPerQuarter is how MuseScore divides a quarter note.

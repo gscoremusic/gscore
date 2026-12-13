@@ -290,6 +290,24 @@ again. Slashes sit on the middle line whatever note they were written as, and
 are not played. They come in from MusicXML, MuseScore and Finale files and go
 out to MusicXML the same way.
 
+**Noteheads.** <span class="menu-path">Edit → Notehead</span> draws the notes
+picked up — or the one notehead of a chord you clicked — with another shape:
+a cross, a circled cross, a plus, a circle round the notehead, a square, a
+triangle either way up, a diamond, a notehead struck through either way, an
+arrow up or down for the highest or lowest note an instrument has, or a slash.
+<span class="menu-path">Normal</span> puts the ordinary one back.
+<span class="menu-path">Edit → Notehead → In brackets</span> puts the notehead
+in brackets, for a note that may be left out or is heard and not played, and
+takes them off again; the accidental goes outside the brackets and the dots
+after them. Shapes and brackets come in from and go out to MusicXML, and come
+in from MuseScore.
+
+**Copying a repeat sign.** A bar drawn as the one- or two-bar repeat sign has
+no notes on the page, so a click on it picks up the bar. Copy it and paste it
+on another bar and that bar becomes the same sign. A bar of music pasted whole
+over a sign takes its place. A two-bar sign is not pasted where there are not
+two bars before it.
+
 <p class="tip"><b>Turning a tie over.</b> A tie goes on the side away from the
 stems, which is right nearly always. Click the curve itself and press
 <kbd>u</kbd> or <kbd>d</kbd> to say otherwise, or

@@ -1874,7 +1874,6 @@ async function moveStaff(delta) {
   status("Staff moved");
 }
 
-// setMeasureRepeat marks the bar as a repeat of the one before it.
 // Slash notation. See internal/app/slashes.go.
 //
 // The bars to work on: the ones picked up, or the bars a run of notes
@@ -1965,6 +1964,7 @@ async function toggleRhythmicSlashes() {
   status(d.shape === "slash" ? "Rhythmic slashes" : "Back to the notes");
 }
 
+// setMeasureRepeat marks the bar as a repeat of the one before it.
 async function setMeasureRepeat(bars) {
   const sel = state.selection;
   if (!sel) {

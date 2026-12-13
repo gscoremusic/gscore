@@ -2004,9 +2004,10 @@ func convertNote(xn *xmlNote, dur model.Duration, lg *log) *model.Note {
 	// leave it to the instrument to say it is a drum. The instrument is
 	// the one to believe: a note that plays key 38 is a snare whatever
 	// it was spelled as.
-	if xn.drumKey > 0 || xn.Notehead != "" {
+	if xn.drumKey > 0 || xn.Notehead.name() != "" {
 		strikeDrum(n, xn, drumStep(n.Pitch), lg)
 	}
+	n.Bracketed = xn.Notehead.bracketed()
 
 	applyNotations(&n.Marks, xn)
 	return n
@@ -2064,10 +2065,11 @@ func drumOf(xn *xmlNote, kit map[string]int) int {
 // The position is left where the file put it either way. It is what was on
 // the page. at is that position, as a step of the staff.
 func strikeDrum(n *model.Note, xn *xmlNote, at int, lg *log) {
-	head, said := noteheadOf(xn.Notehead, lg)
+	head, said := noteheadOf(xn.Notehead.name(), lg)
 	if said {
 		n.Head = head
 	}
+	n.Bracketed = xn.Notehead.bracketed()
 	switch {
 	case xn.drumKey > 0:
 		n.Percussion = xn.drumKey
@@ -2100,15 +2102,25 @@ func strikeDrum(n *model.Note, xn *xmlNote, at int, lg *log) {
 }
 
 // noteheadValues are the notehead shapes MusicXML names that gscore draws.
+//
+// "cross" is the plus sign, as the specification has it, and not the x,
+// which has a name of its own.
 var noteheadValues = map[string]model.NoteheadKind{
 	"normal":            model.HeadNormal,
 	"x":                 model.HeadX,
-	"cross":             model.HeadX,
+	"cross":             model.HeadPlus,
 	"circle-x":          model.HeadCircleX,
 	"triangle":          model.HeadTriangle,
-	"inverted triangle": model.HeadTriangle,
+	"inverted triangle": model.HeadTriangleDown,
 	"diamond":           model.HeadDiamond,
 	"slash":             model.HeadSlash,
+	"square":            model.HeadSquare,
+	"rectangle":         model.HeadSquare,
+	"circled":           model.HeadCircled,
+	"slashed":           model.HeadSlashed,
+	"back slashed":      model.HeadBackSlashed,
+	"arrow up":          model.HeadArrowUp,
+	"arrow down":        model.HeadArrowDown,
 }
 
 // noteheadOf is the shape a <notehead> asks for, and whether it asked.

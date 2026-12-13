@@ -656,7 +656,15 @@ func buildNote(n *model.Note, divisions, shift int, inChord bool) xmlNote {
 	if n.Stemless {
 		out.Stem = "none"
 	}
-	out.Notehead = noteheadNames[n.Head]
+	if name := noteheadNames[n.Head]; name != "" || n.Bracketed {
+		if name == "" {
+			name = "normal"
+		}
+		out.Notehead = &noteheadElem{Value: name}
+		if n.Bracketed {
+			out.Notehead.Parentheses = "yes"
+		}
+	}
 	applyMarks(&out, &n.Marks)
 	return out
 }
@@ -665,11 +673,19 @@ func buildNote(n *model.Note, divisions, shift int, inChord bool) xmlNote {
 // the ordinary one, which needs none. Without it a dead note, a cymbal on a
 // staff of pitches and a bar of slashes all went out as ordinary notes.
 var noteheadNames = map[model.NoteheadKind]string{
-	model.HeadX:        "x",
-	model.HeadCircleX:  "circle-x",
-	model.HeadTriangle: "triangle",
-	model.HeadDiamond:  "diamond",
-	model.HeadSlash:    "slash",
+	model.HeadX:            "x",
+	model.HeadCircleX:      "circle-x",
+	model.HeadTriangle:     "triangle",
+	model.HeadDiamond:      "diamond",
+	model.HeadSlash:        "slash",
+	model.HeadTriangleDown: "inverted triangle",
+	model.HeadSquare:       "square",
+	model.HeadPlus:         "cross",
+	model.HeadCircled:      "circled",
+	model.HeadSlashed:      "slashed",
+	model.HeadBackSlashed:  "back slashed",
+	model.HeadArrowUp:      "arrow up",
+	model.HeadArrowDown:    "arrow down",
 }
 
 func buildRest(r *model.Rest, divisions int) xmlNote {

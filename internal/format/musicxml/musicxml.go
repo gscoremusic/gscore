@@ -700,8 +700,8 @@ type xmlNote struct {
 	// goes.
 	Instrument *instrumentRef `xml:"instrument,omitempty"`
 	// The shape of the notehead, where it is not the ordinary one: the
-	// cross a cymbal is written with.
-	Notehead string `xml:"notehead,omitempty"`
+	// cross a cymbal is written with. And whether it is in brackets.
+	Notehead *noteheadElem `xml:"notehead,omitempty"`
 
 	// drumKey is the drum the part's own instrument list gives this note,
 	// worked out before the bar is converted (see convert). Not in the
@@ -1090,3 +1090,23 @@ func (e *PartialError) Partial() {}
 
 // Details lists everything that did not come through.
 func (e *PartialError) Details() []string { return e.Skipped }
+
+// noteheadElem is <notehead>: the shape, and parentheses="yes" for a
+// notehead in brackets.
+type noteheadElem struct {
+	Value       string `xml:",chardata"`
+	Parentheses string `xml:"parentheses,attr,omitempty"`
+}
+
+// name is the shape a <notehead> names, or nothing where there is none.
+func (n *noteheadElem) name() string {
+	if n == nil {
+		return ""
+	}
+	return n.Value
+}
+
+// bracketed says the notehead is in brackets.
+func (n *noteheadElem) bracketed() bool {
+	return n != nil && n.Parentheses == "yes"
+}

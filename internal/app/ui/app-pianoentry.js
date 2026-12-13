@@ -3612,3 +3612,39 @@ const setTechnique = (t) =>
 // is what keeps a file from having two marks that mean the same thing.
 const setDeadNote = () =>
   mark("notehead", { shape: "x" }, "Dead note");
+
+// The shapes of Edit ▸ Notehead, by action, with what each is called. The
+// ones a drum staff draws are here too, so a note on any staff can be given
+// any of them: a cross for a spoken note, a diamond for a harmonic.
+const NOTEHEADS = {
+  "head-normal": ["normal", "Normal"],
+  "head-x": ["x", "Cross"],
+  "head-circle-x": ["circle-x", "Circled cross"],
+  "head-plus": ["plus", "Plus"],
+  "head-circled": ["circled", "Circled"],
+  "head-square": ["square", "Square"],
+  "head-triangle": ["triangle", "Triangle"],
+  "head-triangle-down": ["triangle-down", "Triangle, point down"],
+  "head-diamond": ["diamond", "Diamond"],
+  "head-slashed": ["slashed", "Slashed"],
+  "head-back-slashed": ["back-slashed", "Slashed the other way"],
+  "head-arrow-up": ["arrow-up", "Arrow up"],
+  "head-arrow-down": ["arrow-down", "Arrow down"],
+  "head-slash": ["slash", "Slash"],
+};
+
+// setNotehead draws what is picked up with one of those shapes. One
+// notehead of a chord picked up is that notehead and not the chord.
+function setNotehead(which) {
+  const [shape, said] = NOTEHEADS[which];
+  return mark("notehead", { shape, ...pickedHead() }, said);
+}
+
+// bracketNotehead puts the notehead in brackets, or takes them off where
+// every note picked up has them: a note that may be left out, or one that
+// is heard without being played. Its accidental goes inside them.
+async function bracketNotehead() {
+  const d = await mark("notehead", { brackets: "toggle", ...pickedHead() }, "");
+  if (d) status(d.brackets ? "Notehead in brackets" : "Brackets taken off");
+  return d;
+}

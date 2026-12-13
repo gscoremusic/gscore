@@ -3732,6 +3732,34 @@ type clipboard struct {
 	// it is given to: see pasteFor. A staff that is not here — a copy from
 	// another program — is taken as written for whoever receives it.
 	reads map[int]model.Transposition
+	// whole is every bar that was copied whole, by the bar of the copy and
+	// the staff of it, with the repeat sign it holds: 1 or 2 for the bar
+	// signs, nought for a bar of written-out music.
+	//
+	// A bar that repeats the one before is drawn as the sign and nothing
+	// else, so it had no notes on the page to pick up, and a copy of it was
+	// a copy of nothing — "I cannot copy/paste the double-repeat sign". It
+	// goes as the sign. And a bar of music pasted whole over a bar that
+	// holds a sign takes the sign's place, or the music landed under it and
+	// could not be seen.
+	whole map[clipBar]int
+}
+
+// empty says nothing was copied: no notes and no bars.
+func (c *clipboard) empty() bool {
+	return len(c.elements) == 0 && len(c.whole) == 0
+}
+
+// bars is how many bars the copy runs across.
+func (c *clipboard) bars() int {
+	most := bars(c.pieces()) - 1
+	if len(c.elements) == 0 {
+		most = 0
+	}
+	for at := range c.whole {
+		most = max(most, at.bar)
+	}
+	return most + 1
 }
 
 // clipBar is one bar of one staff of a copy.
@@ -3792,7 +3820,18 @@ func (a *App) handleCopy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "POST required", http.StatusMethodNotAllowed)
 		return
 	}
-	targets, err := parseTargets(r.URL.Query().Get("sel"))
+	// sel is the notes; bars, the bars picked up whole, as staff:bar. A bar
+	// holding a repeat sign has no notes to name, so a copy of nothing but
+	// signs has no sel at all.
+	var targets []target
+	if sel := r.URL.Query().Get("sel"); sel != "" {
+		var err error
+		if targets, err = parseTargets(sel); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+	whole, err := parseBars(r.URL.Query().Get("bars"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -3818,6 +3857,12 @@ func (a *App) handleCopy(w http.ResponseWriter, r *http.Request) {
 		barSlot[t.measure] = 0
 		if top < 0 || t.part < top {
 			top = t.part
+		}
+	}
+	for _, b := range whole {
+		barSlot[b.measure] = 0
+		if top < 0 || b.part < top {
+			top = b.part
 		}
 	}
 	measures := make([]int, 0, len(barSlot))
@@ -3850,11 +3895,25 @@ func (a *App) handleCopy(w http.ResponseWriter, r *http.Request) {
 		where = append(where, clipAt{
 			bar: barSlot[t.measure], voice: t.voice, staff: t.part - top})
 	}
-	if len(out) == 0 {
+	clip := clipboard{elements: out, where: where}
+	signs := 0
+	for _, b := range whole {
+		_, m, err := a.locate(b.part, b.measure)
+		if err != nil {
+			continue
+		}
+		if clip.whole == nil {
+			clip.whole = map[clipBar]int{}
+		}
+		clip.whole[clipBar{barSlot[b.measure], b.part - top}] = m.Repeat
+		if m.Repeat > 0 {
+			signs++
+		}
+	}
+	if len(out) == 0 && signs == 0 {
 		http.Error(w, "there is nothing there to copy", http.StatusBadRequest)
 		return
 	}
-	clip := clipboard{elements: out, where: where}
 	// The clef a bar opens with goes with a bar that was taken whole.
 	for b, n := range taken {
 		_, m, err := a.locate(b.part, b.measure)
@@ -3883,7 +3942,8 @@ func (a *App) handleCopy(w http.ResponseWriter, r *http.Request) {
 	*a.clipboard() = clip
 	a.copiedAt = a.publishClip(&clip)
 	writeJSON(w, map[string]int{
-		"copied": len(out), "bars": bars(clip.pieces()), "voices": clip.voices()})
+		"copied": len(out), "bars": clip.bars(), "voices": clip.voices(),
+		"repeats": signs})
 }
 
 // handlePaste puts the copy back at the cursor.
@@ -3932,7 +3992,7 @@ func (a *App) handlePaste(w http.ResponseWriter, r *http.Request) {
 	} else if outside != nil {
 		clip, skipped, from = outside, sk, src
 	}
-	if len(clip.elements) == 0 {
+	if clip.empty() {
 		http.Error(w, "nothing has been copied", http.StatusBadRequest)
 		return
 	}
@@ -3954,7 +4014,7 @@ func (a *App) handlePaste(w http.ResponseWriter, r *http.Request) {
 	// The clef each staff is read in just after the copy lands, as it is
 	// now: a copy that changes clef must not leave the music that follows
 	// it to be read in the clef it brought. See pasteClefs.
-	after := measIdx + bars(pieces)
+	after := measIdx + clip.bars()
 	clefAfter := map[int]model.Clef{}
 	for at := range clip.clefs {
 		part := partIdx + at.staff
@@ -4045,7 +4105,15 @@ func (a *App) handlePaste(w http.ResponseWriter, r *http.Request) {
 		last, lastPart, lastBar, lastVoice = add[len(add)-1], p, bar, voice
 		touched[line{part, voice}] = true
 	}
-	if pasted == 0 {
+	// The repeat signs, and the bars of music pasted whole over a sign.
+	signs, landed := pasteRepeats(clip, partIdx, measIdx, a.locateForWriting)
+	for part, p := range landed {
+		parts[part] = p
+		if lastPart == nil {
+			lastPart = p
+		}
+	}
+	if pasted == 0 && signs == 0 {
 		http.Error(w, "there is nowhere to put it", http.StatusBadRequest)
 		return
 	}
@@ -4062,10 +4130,13 @@ func (a *App) handlePaste(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	measure, idx := findElement(lastPart, lastBar, lastVoice, last)
+	measure, idx := lastBar, 0
+	if last != nil {
+		measure, idx = findElement(lastPart, lastBar, lastVoice, last)
+	}
 	out := map[string]any{
 		"pasted": pasted, "measure": measure, "at": idx,
-		"bars": bars(pieces), "voices": clip.voices(),
+		"bars": clip.bars(), "voices": clip.voices(), "repeats": signs,
 	}
 	if len(moved) > 0 {
 		// Said, because the notes on the page are not the notes that were
@@ -4078,6 +4149,57 @@ func (a *App) handlePaste(w http.ResponseWriter, r *http.Request) {
 		out["skipped"] = skipped
 	}
 	writeJSON(w, out)
+}
+
+// pasteRepeats gives each bar a copy took whole the repeat sign it had, and
+// says how many signs it wrote and on which staves.
+//
+// A bar of music takes away a sign it lands on, as well as being written
+// there. A sign is not written where there are not the bars before it to
+// stand for: a two-bar sign pasted on the first bar of a piece.
+func pasteRepeats(clip *clipboard, partIdx, measIdx int,
+	locate func(part, measure int) (*model.Part, *model.Measure, error)) (int, map[int]*model.Part) {
+
+	signs := 0
+	landed := map[int]*model.Part{}
+	for at, sign := range clip.whole {
+		bar := measIdx + at.bar
+		if bar < sign {
+			continue
+		}
+		p, m, err := locate(partIdx+at.staff, bar)
+		if err != nil {
+			continue
+		}
+		m.Repeat = sign
+		if sign > 0 {
+			signs++
+			landed[partIdx+at.staff] = p
+		}
+	}
+	return signs, landed
+}
+
+// parseBars reads a list of whole bars, staff:bar, comma between.
+func parseBars(s string) ([]target, error) {
+	var out []target
+	for _, piece := range strings.Split(s, ",") {
+		piece = strings.TrimSpace(piece)
+		if piece == "" {
+			continue
+		}
+		f := strings.Split(piece, ":")
+		if len(f) != 2 {
+			return nil, editError("a bar looks like staff:bar")
+		}
+		part, err1 := strconv.Atoi(f[0])
+		measure, err2 := strconv.Atoi(f[1])
+		if err1 != nil || err2 != nil || part < 0 || measure < 0 {
+			return nil, editError("bad bar in the selection")
+		}
+		out = append(out, target{part: part, measure: measure})
+	}
+	return out, nil
 }
 
 // pasteClefs writes the changes of clef a copy carries at the heads of the

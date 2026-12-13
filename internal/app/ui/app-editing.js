@@ -1094,6 +1094,15 @@ function setupCanvasClicks() {
     // bar this click is in, whatever in the bar it landed on. Read as a
     // click on a note it picked the note up and dropped the bars.
     if (e.shiftKey && extendBars(hit.part, hit.measure)) return;
+    // A bar drawn as a repeat sign is the sign and nothing else: there is
+    // no note on the page to pick up and nowhere to write one, so a click
+    // on it picks up the bar — which is the sign, to copy or take away.
+    if (hit.repeat) {
+      if (!(e.shiftKey && startBarsFrom(hit.part, hit.measure))) {
+        selectMeasure(hit.part, hit.measure);
+      }
+      return;
+    }
 
     const step = stepAt(hit, y);
     // A click picks music up, unless writing with the mouse has been turned
@@ -1867,6 +1876,8 @@ function selectMeasure(part, measure, to) {
   const has = [];
   if (hit?.keyChange) has.push("a key change");
   if (hit?.timeChange) has.push("a meter change");
+  if (hit?.repeat) has.push(hit.repeat === 1 ? "repeats the bar before"
+                                            : `repeats the ${hit.repeat} bars before`);
   status(`Bar ${barNumberOf(first)}` +
     (has.length ? ` — ${has.join(" and ")} here` : "") +
     " · Shift-click another to take in the bars between, " +

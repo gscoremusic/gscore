@@ -382,6 +382,17 @@ func NoteheadGlyphOf(v model.NoteValue, kind model.NoteheadKind) string {
 		return NoteheadGlyph(v)
 	}
 	open := v <= model.Half
+	// The shape as a crotchet, a minim and a semibreve: filled, hollow,
+	// and hollow without a stem's notch.
+	pick := func(black, half, whole string) string {
+		switch {
+		case v <= model.Whole:
+			return whole
+		case v == model.Half:
+			return half
+		}
+		return black
+	}
 	switch kind {
 	case model.HeadX:
 		if open {
@@ -389,7 +400,23 @@ func NoteheadGlyphOf(v model.NoteValue, kind model.NoteheadKind) string {
 		}
 		return "noteheadXBlack"
 	case model.HeadCircleX:
-		return "noteheadCircleX"
+		return pick("noteheadCircleX", "noteheadCircleXHalf", "noteheadCircleXWhole")
+	case model.HeadTriangleDown:
+		return pick("noteheadTriangleDownBlack", "noteheadTriangleDownHalf", "noteheadTriangleDownWhole")
+	case model.HeadSquare:
+		return pick("noteheadSquareBlack", "noteheadSquareWhite", "noteheadSquareWhite")
+	case model.HeadPlus:
+		return pick("noteheadPlusBlack", "noteheadPlusHalf", "noteheadPlusWhole")
+	case model.HeadCircled:
+		return pick("noteheadCircledBlack", "noteheadCircledHalf", "noteheadCircledWhole")
+	case model.HeadSlashed:
+		return pick("noteheadSlashedBlack1", "noteheadSlashedHalf1", "noteheadSlashedWhole1")
+	case model.HeadBackSlashed:
+		return pick("noteheadSlashedBlack2", "noteheadSlashedHalf2", "noteheadSlashedWhole2")
+	case model.HeadArrowUp:
+		return pick("noteheadLargeArrowUpBlack", "noteheadLargeArrowUpHalf", "noteheadLargeArrowUpWhole")
+	case model.HeadArrowDown:
+		return pick("noteheadLargeArrowDownBlack", "noteheadLargeArrowDownHalf", "noteheadLargeArrowDownWhole")
 	case model.HeadTriangle:
 		if open {
 			return "noteheadTriangleUpHalf"

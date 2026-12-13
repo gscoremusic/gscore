@@ -42,8 +42,17 @@ func (a *App) handleNotehead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	// brackets is the other thing a notehead can be given: the brackets
+	// round it, on or off, or toggled, whatever its shape. Asked for on its
+	// own, the shape is left as it is.
+	brackets := q.Get("brackets")
+	if brackets != "" && brackets != "1" && brackets != "0" && brackets != "toggle" {
+		http.Error(w, "brackets is 1, 0 or toggle", http.StatusBadRequest)
+		return
+	}
 	shape, ok := model.NoteheadKindFromName(q.Get("shape"))
-	if !ok {
+	reshape := q.Get("shape") != ""
+	if reshape && !ok || !reshape && brackets == "" {
 		http.Error(w, "unknown notehead "+q.Get("shape"), http.StatusBadRequest)
 		return
 	}
@@ -61,7 +70,7 @@ func (a *App) handleNotehead(w http.ResponseWriter, r *http.Request) {
 	// where every note picked up has it already: rhythmic slashes go on and
 	// come off with the one command, and the notes come back as they were,
 	// their pitches having been kept under the slashes all along.
-	if q.Get("toggle") == "1" {
+	if reshape && q.Get("toggle") == "1" {
 		all := true
 		for _, n := range notes {
 			if n.Head != shape {
@@ -73,8 +82,32 @@ func (a *App) handleNotehead(w http.ResponseWriter, r *http.Request) {
 			shape = model.HeadNormal
 		}
 	}
-	for _, n := range notes {
-		n.Head = shape
+	// The brackets toggle the same way: on everywhere unless every note
+	// already has them.
+	bracketed := brackets == "1"
+	if brackets == "toggle" {
+		bracketed = false
+		for _, n := range notes {
+			if !n.Bracketed {
+				bracketed = true
+				break
+			}
+		}
 	}
-	writeJSON(w, map[string]any{"changed": len(notes), "shape": shape.String()})
+	for _, n := range notes {
+		if reshape {
+			n.Head = shape
+		}
+		if brackets != "" {
+			n.Bracketed = bracketed
+		}
+	}
+	out := map[string]any{"changed": len(notes)}
+	if reshape {
+		out["shape"] = shape.String()
+	}
+	if brackets != "" {
+		out["brackets"] = bracketed
+	}
+	writeJSON(w, out)
 }

@@ -737,6 +737,10 @@ type Hit struct {
 	// and sent the note into the next bar, which is how clicking one bar
 	// wrote in the one beside it.
 	Full bool `json:"full,omitempty"`
+	// Repeat is the repeat sign the bar is drawn as, 1 or 2, and nought
+	// for a bar of music. The bar has no notes on the page, so a click on
+	// it picks the bar up: the sign is the thing there to copy or take away.
+	Repeat int `json:"repeat,omitempty"`
 	// FullVoices lists the lines of music on this staff that are themselves
 	// as long as the meter allows.
 	//
@@ -4000,10 +4004,31 @@ func (e *engraver) accidentalLeadOf(clef model.Clef, notes []*model.Note) float6
 			widest = reach
 		}
 	}
-	if widest == 0 {
-		return 0
+	// A notehead in brackets has its left bracket in front of it, and the
+	// sign goes in front of that.
+	bracket := 0.0
+	for _, n := range notes {
+		if n.Bracketed {
+			bracket = bracketRoom()
+			break
+		}
 	}
-	return sp.BeforeAccidental + widest + sp.AccidentalToNote
+	if widest == 0 {
+		if bracket == 0 {
+			return 0
+		}
+		return sp.BeforeAccidental + bracket
+	}
+	return sp.BeforeAccidental + widest + sp.AccidentalToNote + bracket
+}
+
+// bracketGap is the air between a notehead and the bracket round it.
+const bracketGap = 0.1
+
+// bracketRoom is how far a notehead's left bracket reaches in front of it,
+// and the right one past it.
+func bracketRoom() float64 {
+	return smufl.Advance("noteheadParenthesisLeft") + bracketGap
 }
 
 // afterFlag is the air left between a flag and whatever is written next.

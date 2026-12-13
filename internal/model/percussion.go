@@ -42,10 +42,32 @@ const (
 	HeadTriangle              // the rims and the cowbells
 	HeadDiamond               // harmonics, and a cymbal left to ring
 	HeadSlash                 // rhythm to be improvised on
+
+	// The rarer shapes, written where a score asks for one: a contemporary
+	// piece's own signs, a percussion part beyond the kit, a teaching sheet.
+	HeadTriangleDown // the triangle point down
+	HeadSquare       // a square, for a sound held or a cluster
+	HeadPlus         // a plus sign
+	HeadCircled      // an ordinary notehead with a circle round it
+	HeadSlashed      // a notehead struck through from lower left to upper right
+	HeadBackSlashed  // and from upper left to lower right
+	HeadArrowUp      // an arrow pointing up: the highest note the instrument has
+	HeadArrowDown    // and down: the lowest
 )
 
 var noteheadKindNames = [...]string{
 	"normal", "x", "circle-x", "triangle", "diamond", "slash",
+	"triangle-down", "square", "plus", "circled", "slashed", "back-slashed",
+	"arrow-up", "arrow-down",
+}
+
+// NoteheadKinds lists every shape there is, in order.
+func NoteheadKinds() []NoteheadKind {
+	out := make([]NoteheadKind, len(noteheadKindNames))
+	for i := range out {
+		out[i] = NoteheadKind(i)
+	}
+	return out
 }
 
 func (k NoteheadKind) String() string {

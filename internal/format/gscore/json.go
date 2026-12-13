@@ -352,10 +352,12 @@ type elemDoc struct {
 	Lift int `json:"lift,omitempty"`
 	// Head is the notehead's shape and Percussion the drum it plays, both
 	// of which a drum staff needs and neither of which the pitch can say.
-	Head       string     `json:"notehead,omitempty"`
-	Percussion int        `json:"percussion,omitempty"`
-	Marks      *marksDoc  `json:"marks,omitempty"`
-	Symbol     *symbolRef `json:"symbol,omitempty"`
+	Head       string `json:"notehead,omitempty"`
+	Percussion int    `json:"percussion,omitempty"`
+	// Bracketed puts the notehead in brackets. See model.Note.Bracketed.
+	Bracketed bool       `json:"noteheadBrackets,omitempty"`
+	Marks     *marksDoc  `json:"marks,omitempty"`
+	Symbol    *symbolRef `json:"symbol,omitempty"`
 }
 
 type pitchDoc struct {
@@ -367,6 +369,7 @@ type pitchDoc struct {
 	Forced     bool   `json:"accidentalForced,omitempty"`
 	Head       string `json:"notehead,omitempty"`
 	Percussion int    `json:"percussion,omitempty"`
+	Bracketed  bool   `json:"noteheadBrackets,omitempty"`
 	// A chord is tied notehead by notehead: a tie on one note of it, and
 	// which way that tie was turned, belong to the note and not the chord.
 	// Left out of the file, a chord saved with its top note held came back
@@ -899,6 +902,7 @@ func encodeElement(el model.Element) elemDoc {
 			Forced:     e.Forced,
 			Head:       headNames[e.Head],
 			Percussion: e.Percussion,
+			Bracketed:  e.Bracketed,
 			Marks:      encodeMarks(&e.Marks),
 		}
 	case *model.Rest:
@@ -914,7 +918,8 @@ func encodeElement(el model.Element) elemDoc {
 				Alter: n.Pitch.Alter, Acc: accNames[n.Accidental],
 				Parens: n.Parens, Forced: n.Forced,
 				Head: headNames[n.Head], Percussion: n.Percussion,
-				TieStart: n.TieStart, TieStop: n.TieStop,
+				Bracketed: n.Bracketed,
+				TieStart:  n.TieStart, TieStop: n.TieStop,
 				TieDir: stemNames[n.TieDir],
 			})
 		}
@@ -1106,11 +1111,16 @@ func encodeMarks(m *model.Marks) *marksDoc {
 	return out
 }
 
-var headNames = map[model.NoteheadKind]string{
-	model.HeadNormal: "", model.HeadX: "x", model.HeadCircleX: "circle-x",
-	model.HeadTriangle: "triangle", model.HeadDiamond: "diamond",
-	model.HeadSlash: "slash",
-}
+// headNames is the model's own names for the shapes, but the ordinary
+// notehead, which is not written.
+var headNames = func() map[model.NoteheadKind]string {
+	out := map[model.NoteheadKind]string{}
+	for _, k := range model.NoteheadKinds() {
+		out[k] = k.String()
+	}
+	out[model.HeadNormal] = ""
+	return out
+}()
 var headValues = invert(headNames)
 
 var groupSymbolNames = map[model.GroupSymbol]string{
@@ -1385,6 +1395,7 @@ func decodeElement(ed elemDoc) (model.Element, error) {
 			Accidental: accValues[ed.Acc], Parens: ed.Parens,
 			Forced: ed.Forced,
 			Head:   headValues[ed.Head], Percussion: ed.Percussion,
+			Bracketed: ed.Bracketed,
 		}
 		decodeMarks(ed.Marks, &n.Marks)
 		return n, nil
@@ -1399,6 +1410,7 @@ func decodeElement(ed elemDoc) (model.Element, error) {
 				Pitch: decodePitch(pd), Dur: dur, Accidental: accValues[pd.Acc],
 				Parens: pd.Parens, Forced: pd.Forced,
 				Head: headValues[pd.Head], Percussion: pd.Percussion,
+				Bracketed: pd.Bracketed,
 			}
 			n.TieStart, n.TieStop = pd.TieStart, pd.TieStop
 			n.TieDir = stemValues[pd.TieDir]

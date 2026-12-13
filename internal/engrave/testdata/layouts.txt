@@ -62,10 +62,10 @@ suite/21f-Chord-ElementInBetween.musicxml 6a0d72b4f24b0ed9 18
 suite/21g-Chords-Tremolos.musicxml 7b22bd699c00a288 55
 suite/21h-Chord-Accidentals.musicxml 7fed94ed52309ef6 18
 suite/21i-Chord-DifferentVoices.musicxml c14c789fd9c21932 17
-suite/22a-Noteheads.musicxml 0c17497b570b5182 367
+suite/22a-Noteheads.musicxml 0524869d6006a148 367
 suite/22b-Staff-Notestyles.musicxml decf6a77a0724839 76
-suite/22c-Noteheads-Chords.musicxml a0003ee9d765256f 63
-suite/22d-Parenthesized-Noteheads.musicxml d5b5ba9eb6c7518d 25
+suite/22c-Noteheads-Chords.musicxml 818894addf2e64d1 63
+suite/22d-Parenthesized-Noteheads.musicxml b89e13772010b80b 37
 suite/23a-Tuplets.musicxml 5c262ddff35371c7 118
 suite/23b-Tuplets-Styles.musicxml 28edd56c2953aadf 192
 suite/23c-Tuplet-Display-NonStandard.musicxml aa128e1d985a191e 125

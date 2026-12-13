@@ -61,14 +61,14 @@ func (a *App) outsideClipboard(p *model.Part, measIdx int) (*clipboard, []string
 	// nothing of it is lost on the way.
 	if clip, change := a.otherGscoreClip(); clip != nil {
 		return clip, nil, "another gscore", nil
-	} else if len(a.clipboard().elements) > 0 && change == a.copiedAt {
+	} else if !a.clipboard().empty() && change == a.copiedAt {
 		return nil, nil, "", nil // this gscore's own copy is the later one
 	}
 	data, change := a.pasteboard(musescore.ClipboardType)
 	if len(data) == 0 {
 		return nil, nil, "", nil
 	}
-	if len(a.clipboard().elements) > 0 && change == a.copiedAt {
+	if !a.clipboard().empty() && change == a.copiedAt {
 		return nil, nil, "", nil // gscore's own copy is the later one
 	}
 

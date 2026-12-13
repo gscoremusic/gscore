@@ -1452,6 +1452,23 @@ const MENU_ICONS = {
   "acc-dflat": "\ue264",           // accidentalDoubleFlat
   "acc-parens": "\ue26a",          // accidentalParensLeft
 
+  // Noteheads, each drawn as itself.
+  "head-brackets": "\ue0f5\ue0a4\ue0f6", // noteheadParenthesisLeft noteheadBlack noteheadParenthesisRight
+  "head-normal": "\ue0a4",          // noteheadBlack
+  "head-x": "\ue0a9",               // noteheadXBlack
+  "head-circle-x": "\ue0b3",        // noteheadCircleX
+  "head-plus": "\ue0af",            // noteheadPlusBlack
+  "head-circled": "\ue0e4",         // noteheadCircledBlack
+  "head-square": "\ue0b9",          // noteheadSquareBlack
+  "head-triangle": "\ue0be",        // noteheadTriangleUpBlack
+  "head-triangle-down": "\ue0c7",   // noteheadTriangleDownBlack
+  "head-diamond": "\ue0db",         // noteheadDiamondBlack
+  "head-slashed": "\ue0cf",         // noteheadSlashedBlack1
+  "head-back-slashed": "\ue0d0",    // noteheadSlashedBlack2
+  "head-arrow-up": "\ue0f0",        // noteheadLargeArrowUpBlack
+  "head-arrow-down": "\ue0f4",      // noteheadLargeArrowDownBlack
+  "head-slash": "\ue101",           // noteheadSlashHorizontalEnds
+
   // Articulations, each on the note it is written on. Under it, because the
   // note is drawn with its stem up and an articulation goes on the side
   // away from the stem.
@@ -2692,18 +2709,52 @@ function scrollSelectionIntoView() {
 }
 
 async function copySelection() {
-  const sel = selectionTargets() || measureTargets();
-  if (!sel) {
+  const picked = selectionTargets();
+  const sel = picked || measureTargets();
+  const whole = wholeBars(picked);
+  if (!sel && !whole.some(isRepeatBar)) {
     status("Select something to copy");
     return;
   }
-  const res = await fetch("/api/copy?sel=" + encodeURIComponent(sel), { method: "POST" });
+  const p = new URLSearchParams();
+  if (sel) p.set("sel", sel);
+  if (whole.length) p.set("bars", whole.map((b) => `${b.part}:${b.measure}`).join(","));
+  const res = await fetch("/api/copy?" + p.toString(), { method: "POST" });
   if (!res.ok) {
     status("Could not copy: " + (await res.text()).trim());
     return;
   }
   const d = await res.json();
-  status(`Copied ${d.copied} ${d.copied === 1 ? "note" : "notes"}`);
+  status(copiedWhat(d, "Copied"));
+}
+
+// copiedWhat says what a copy or a paste moved: the notes, and the repeat
+// signs, which are bars and not notes.
+function copiedWhat(d, verb) {
+  const n = verb === "Pasted" ? d.pasted : d.copied;
+  const parts = [];
+  if (n || !d.repeats) parts.push(`${n} ${n === 1 ? "note" : "notes"}`);
+  if (d.repeats) parts.push(`${d.repeats} repeat ${d.repeats === 1 ? "sign" : "signs"}`);
+  return `${verb} ${parts.join(" and ")}`;
+}
+
+// wholeBars is the bars a copy takes whole: the bars picked up, or the bar
+// the cursor stands in with nothing picked up. They go to the copy by
+// name as well as by their notes, because a bar drawn as a repeat sign has
+// no notes on the page to name it by. See clipboard.whole. picked is the
+// notes picked up, which with no bar picked up are the copy on their own.
+function wholeBars(picked) {
+  const sel = state.selection;
+  if (!sel || state.multi.length) return [];
+  if (sel.bar) return selectedBars(sel);
+  if (picked || (sel.ref !== null && sel.ref !== undefined)) return [];
+  return [{ part: sel.part, measure: sel.measure }];
+}
+
+// isRepeatBar says the bar is drawn as a repeat sign.
+function isRepeatBar(b) {
+  const hit = state.hits.find((h) => h.part === b.part && h.measure === b.measure);
+  return !!hit?.repeat;
 }
 
 // measureTargets is the bar the cursor stands in, for a copy that was asked
@@ -2775,7 +2826,7 @@ async function pasteClipboard() {
   markSelection();
   // Where it came from, where that was another program, and what of it
   // could not be read.
-  let msg = `Pasted ${d.pasted} ${d.pasted === 1 ? "note" : "notes"}`;
+  let msg = copiedWhat(d, "Pasted");
   if (d.from) msg += ` from ${d.from}`;
   // Copied from an instrument that reads differently — a B flat trumpet's
   // bars given to a flute — and written out again so that it sounds the

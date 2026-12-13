@@ -58,6 +58,9 @@ type clipDoc struct {
 	// is pasted into can write it out for its own instrument: the staff,
 	// and the three numbers of its transposition. See clipboard.reads.
 	Reads [][4]int `json:"reads,omitempty"`
+	// Whole is the bars copied whole: bar, staff, and the repeat sign the
+	// bar holds, nought for none. See clipboard.whole.
+	Whole [][3]int `json:"whole,omitempty"`
 }
 
 const clipDocVersion = 1
@@ -87,11 +90,11 @@ func (a *App) otherGscoreClip() (*clipboard, int) {
 	if len(data) == 0 {
 		return nil, change
 	}
-	if len(a.clipboard().elements) > 0 && change == a.copiedAt {
+	if !a.clipboard().empty() && change == a.copiedAt {
 		return nil, change // this gscore's own copy, which it already holds
 	}
 	clip, err := a.decodeClip(data)
-	if err != nil || len(clip.elements) == 0 {
+	if err != nil || clip.empty() {
 		return nil, change
 	}
 	return clip, change
@@ -123,6 +126,13 @@ func encodeClip(c *clipboard, a *App) ([]byte, error) {
 	for staff, tr := range c.reads {
 		doc.Reads = append(doc.Reads, [4]int{staff, tr.Diatonic, tr.Chromatic, tr.OctaveChange})
 	}
+	for at, sign := range c.whole {
+		doc.Whole = append(doc.Whole, [3]int{at.bar, at.staff, sign})
+	}
+	sort.Slice(doc.Whole, func(i, j int) bool {
+		return doc.Whole[i][1] < doc.Whole[j][1] ||
+			(doc.Whole[i][1] == doc.Whole[j][1] && doc.Whole[i][0] < doc.Whole[j][0])
+	})
 	sort.Slice(doc.Reads, func(i, j int) bool { return doc.Reads[i][0] < doc.Reads[j][0] })
 	sort.Slice(doc.Clefs, func(i, j int) bool {
 		return doc.Clefs[i][1] < doc.Clefs[j][1] ||
@@ -162,6 +172,12 @@ func (a *App) decodeClip(data []byte) (*clipboard, error) {
 			clip.reads = map[int]model.Transposition{}
 		}
 		clip.reads[r[0]] = model.Transposition{Diatonic: r[1], Chromatic: r[2], OctaveChange: r[3]}
+	}
+	for _, b := range doc.Whole {
+		if clip.whole == nil {
+			clip.whole = map[clipBar]int{}
+		}
+		clip.whole[clipBar{b[0], b[1]}] = b[2]
 	}
 	for _, c := range doc.Clefs {
 		if clip.clefs == nil {

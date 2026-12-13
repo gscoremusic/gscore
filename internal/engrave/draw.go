@@ -441,6 +441,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 			Clef:   e.clef.String(),
 			Fifths: part.KeyAt(b.index).Fifths,
 			Full:   barIsFull(part, b),
+			Repeat: b.m.Repeat,
 		})
 		return end
 	}
@@ -1605,6 +1606,10 @@ func (e *engraver) drawAccidental(n *model.Note, at, y float64) {
 	if spot, ok := e.accSpots[n]; ok {
 		at = spot.left - spot.shift
 	}
+	// Outside the bracket round the notehead, not inside it.
+	if n.Bracketed {
+		at -= bracketRoom()
+	}
 	size := e.glyphSize()
 	x := at - e.opt.Spacings.AccidentalToNote - e.adv(g)
 	if !n.Parens {
@@ -1637,7 +1642,22 @@ func (e *engraver) drawNoteHead(p *placed) {
 	})
 	e.lay.Refs[p.index] = RefPos{X: p.x, Y: y, Staff: e.y}
 	e.ledgerLines(p.x, e.adv(head), p.step)
-	p.dotsEnd = e.drawDots(p.x+e.adv(head)+e.dotGap(e.stemUp(p)), float64(p.step), p.dots)
+	right := e.drawBrackets(n, p.x, e.adv(head), y, p.index)
+	p.dotsEnd = e.drawDots(p.x+e.adv(head)+right+e.dotGap(e.stemUp(p)), float64(p.step), p.dots)
+}
+
+// drawBrackets puts a notehead in brackets, where the note asks for them,
+// and says how far the right one reaches past the head: the dots go after
+// it rather than through it.
+func (e *engraver) drawBrackets(n *model.Note, x, width, y float64, ref int) float64 {
+	if !n.Bracketed {
+		return 0
+	}
+	size := e.glyphSize()
+	e.lay.Glyphs = append(e.lay.Glyphs,
+		Glyph{Name: "noteheadParenthesisLeft", X: x - bracketRoom(), Y: y, Ref: ref, Size: size},
+		Glyph{Name: "noteheadParenthesisRight", X: x + width + bracketGap, Y: y, Ref: ref, Size: size})
+	return bracketRoom()
 }
 
 func (e *engraver) drawChordHeads(p *placed) {
@@ -1733,6 +1753,7 @@ func (e *engraver) drawChordHeads(p *placed) {
 		if i == 0 {
 			e.lay.Refs[p.index] = RefPos{X: p.x, Y: e.y + stepY(float64(at)), Staff: e.y}
 		}
+		e.drawBrackets(n, p.x+offset, e.adv(head), e.y+stepY(float64(at)), p.index)
 		// Under the notehead it carries, which for a stepped-out head is
 		// not the column: a ledger line drawn at the column left that head
 		// floating beside it with a line under thin air.

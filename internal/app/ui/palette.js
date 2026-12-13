@@ -336,6 +336,14 @@ const HEAD_GLYPH = {
   triangle: "\uE0BE",
   diamond: "\uE0DB",
   slash: "\uE100",
+  "triangle-down": "\uE0C7",
+  square: "\uE0B9",
+  plus: "\uE0AF",
+  circled: "\uE0E4",
+  slashed: "\uE0CF",
+  "back-slashed": "\uE0D0",
+  "arrow-up": "\uE0F0",
+  "arrow-down": "\uE0F4",
 };
 
 // fillPaletteSection puts items into a section that is built at run time

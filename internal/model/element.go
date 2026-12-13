@@ -1324,6 +1324,11 @@ type Note struct {
 	// harmonic or an improvised bar is written.
 	Head NoteheadKind
 
+	// Bracketed draws the notehead in brackets: a note that may be left
+	// out, a ghost note on a drum or a bass, a note an editor has supplied.
+	// The note is played as it is; the brackets are for the reader.
+	Bracketed bool `json:",omitempty"`
+
 	// Percussion is the General MIDI drum this note plays, when it is on a
 	// percussion staff. A drum staff's positions name instruments rather than
 	// pitches, so the pitch alone cannot say what sounds.
