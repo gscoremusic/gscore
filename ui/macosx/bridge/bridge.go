@@ -59,6 +59,7 @@ import (
 	_ "github.com/stricaud/gscore/internal/format/nwc"
 	_ "github.com/stricaud/gscore/internal/format/powertab"
 	_ "github.com/stricaud/gscore/internal/format/sibelius"
+	_ "github.com/stricaud/gscore/internal/format/smf"
 )
 
 // current is the editor this process is showing. One window, one score —

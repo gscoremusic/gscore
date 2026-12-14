@@ -760,7 +760,14 @@ Reads: ABC, Finale `.musx` and the older `.mus`, GUIDO, MuseScore
 `.mscz`/`.mscx`, MusicXML (`.musicxml`, `.xml`, `.mxl`), NoteWorthy
 `.nwctxt`/`.nwc`, Guitar Pro (`.gp3`, `.gp4`, `.gp5`, and 7 and 8's `.gp`), Power Tab
 (`.ptb`, from Power Tab Editor 1.7), Sibelius (`.sib`, saved by Sibelius 3,
-or by Sibelius 8.6 to 2022.5), ASCII tablature (`.tab`, `.btab`, `.txt`), and `.gscore`.
+or by Sibelius 8.6 to 2022.5), Maestro (`.maestro`), MIDI (`.mid`, `.midi`, `.kar`),
+ASCII tablature (`.tab`, `.btab`, `.txt`), and `.gscore`.
+A MIDI file is a performance rather than a score, so Gscore writes it down
+the way someone taking dictation would: each track a staff (a piano playing
+both clefs on two), the rhythm on sixteenths, thirty-seconds or triplets
+beat by beat, a held note in a voice of its own, an upbeat as a short first
+bar, and the pitches spelled in the file's key. Pedalling and lyrics are not
+read, and it says so.
 A Sibelius file from another release says which one saved it; from Sibelius,
 <span class="menu-path">File → Export → MusicXML</span> opens in Gscore
 whatever the release. What is not a score file yet goes through
