@@ -27,6 +27,7 @@ import (
 	"time"
 
 	gscorefmt "github.com/stricaud/gscore/internal/format/gscore"
+	"github.com/stricaud/gscore/internal/model"
 )
 
 // keeping is a server on this machine that keeps copies in dir, with a
@@ -90,6 +91,55 @@ func TestUnsavedWorkIsKeptAndLetGoWhenSaved(t *testing.T) {
 	s.keepCopies()
 	if n := len(copies(t, dir)); n != 0 {
 		t.Errorf("%d copies left once the score was saved", n)
+	}
+}
+
+// A new score nothing was written in is not kept, whatever was done to
+// it that is not writing — the cursor walked along its empty bar — and an
+// empty copy an older gscore kept is not offered back.
+func TestAnEmptyScoreIsNotKept(t *testing.T) {
+	dir, now := t.TempDir(), time.Now()
+	s := keeping(t, dir, &now)
+	a := s.Default()
+	a.lock()
+	before := a.take()
+	a.score.Cursor = &model.Cursor{Part: 0, Measure: 0, At: 1}
+	a.recordEdit(before)
+	a.mu.Unlock()
+	s.keepCopies()
+	if n := len(copies(t, dir)); n != 0 {
+		t.Fatalf("%d copies of an empty score", n)
+	}
+
+	// Something written in it is work, and kept.
+	edit(a, "A title is a beginning")
+	s.keepCopies()
+	if n := len(copies(t, dir)); n != 1 {
+		t.Fatalf("%d copies once it has a title, want 1", n)
+	}
+
+	// Taken back out, it is empty again and its copy goes.
+	edit(a, "")
+	s.keepCopies()
+	if n := len(copies(t, dir)); n != 0 {
+		t.Errorf("%d copies once it is empty again", n)
+	}
+
+	// A copy of an empty score left by an older gscore is let go of, not
+	// offered.
+	var buf bytes.Buffer
+	if err := gscorefmt.Write(&buf, a.score, nil); err != nil {
+		t.Fatal(err)
+	}
+	note, _ := json.Marshal(autosaveNote{Saved: now, Alive: now.Add(-3 * autosaveAlive), PID: 2147483000})
+	os.WriteFile(filepath.Join(dir, "0123456789abcdef.gscore"), buf.Bytes(), 0o600)
+	os.WriteFile(filepath.Join(dir, "0123456789abcdef.json"), note, 0o600)
+	other := keeping(t, dir, &now)
+	if _, out := do(t, other, http.MethodGet, "/api/recovery"); len(out["scores"].([]any)) != 0 {
+		t.Errorf("an empty score was offered back: %v", out)
+	}
+	if n := len(copies(t, dir)); n != 0 {
+		t.Errorf("the empty copy was left in the folder")
 	}
 }
 

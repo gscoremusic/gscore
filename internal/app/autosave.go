@@ -169,9 +169,11 @@ func (s *Server) keepCopies() {
 			a.mu.RUnlock()
 			continue
 		}
-		if !a.unsaved {
+		// Saved, or never changed: nothing here is not on disk. Or changed
+		// and still holding nothing — the cursor walked along an empty
+		// bar — which is nothing to lose either. See blankBook.
+		if !a.unsaved || blankBook(a.book) {
 			a.mu.RUnlock()
-			// Saved, or never changed: nothing here is not on disk.
 			if got != nil && got.wrote {
 				as.remove(got.id)
 				got.wrote = false
@@ -354,12 +356,31 @@ func (as *autosaver) leftBehind() []leftBehind {
 		if _, err := os.Stat(as.path(id, ".gscore")); err != nil {
 			continue
 		}
+		// A copy of an empty score — kept by a gscore from before this
+		// knew better — is not work to be offered back. It is let go of
+		// instead, so it is not asked about again. A locked copy cannot be
+		// looked into, and is offered as it always was.
+		if !note.Locked && as.blankCopy(id) {
+			as.remove(id)
+			continue
+		}
 		out = append(out, leftBehind{
 			ID: id, Filename: note.Filename, Title: note.Title, Saved: note.Saved, Locked: note.Locked,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Saved.After(out[j].Saved) })
 	return out
+}
+
+// blankCopy says the copy holds an empty score. See blankBook.
+func (as *autosaver) blankCopy(id string) bool {
+	f, err := os.Open(as.path(id, ".gscore"))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	book, _, err := gscorefmt.ReadAllWithPassword(f, "")
+	return err == nil && blankBook(book)
 }
 
 // handleRecovery offers back work an earlier gscore left unsaved.

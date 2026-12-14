@@ -1147,6 +1147,22 @@ func TestTheReferenceSurvivesARoundTrip(t *testing.T) {
 	}
 }
 
+// Two scores are the same music whatever their cursors and views say,
+// and not the same once anything is written in one of them.
+func TestSameMusicLooksPastTheCursor(t *testing.T) {
+	a, b := model.NewScore(), model.NewScore()
+	b.Cursor = &model.Cursor{Measure: 0, At: 1}
+	b.View = &model.ViewState{}
+	if !SameMusic(a, b) {
+		t.Error("a moved cursor made an empty score different")
+	}
+	b.Parts[0].Measures[0].Voices[0].Elements = []model.Element{
+		&model.Note{Pitch: model.Pitch{Step: model.StepC, Octave: 4}, Dur: model.Duration{Num: 1, Den: 4}}}
+	if SameMusic(a, b) {
+		t.Error("a note written made no difference")
+	}
+}
+
 // What was drawn over a bar comes back as it was drawn.
 func TestADrawingSurvivesARoundTrip(t *testing.T) {
 	s := model.NewScore()
