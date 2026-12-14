@@ -1685,6 +1685,7 @@ type spanDoc struct {
 	Italic bool    `json:"italic,omitempty"`
 	Colour string  `json:"colour,omitempty"`
 	Size   float64 `json:"size,omitempty"`
+	Font   string  `json:"font,omitempty"`
 }
 
 func spansToDoc(runs []model.Span) []spanDoc {
@@ -1695,7 +1696,7 @@ func spansToDoc(runs []model.Span) []spanDoc {
 	for _, r := range runs {
 		out = append(out, spanDoc{
 			Text: r.Text, Bold: r.Bold, Italic: r.Italic,
-			Colour: r.Colour, Size: r.Size,
+			Colour: r.Colour, Size: r.Size, Font: r.Family(),
 		})
 	}
 	return out
@@ -1709,7 +1710,7 @@ func spansFromDoc(runs []spanDoc) []model.Span {
 	for _, r := range runs {
 		out = append(out, model.Span{
 			Text: r.Text, Bold: r.Bold, Italic: r.Italic,
-			Colour: r.Colour, Size: r.Size,
+			Colour: r.Colour, Size: r.Size, Font: r.Font,
 		})
 	}
 	return out

@@ -160,6 +160,9 @@ type TextRun struct {
 	Italic bool    `json:"italic,omitempty"`
 	Bold   bool    `json:"bold,omitempty"`
 	Colour string  `json:"colour,omitempty"`
+	// Face is the family this piece is set in, where it is not the
+	// score's own: model.FontSans or model.FontMono.
+	Face string `json:"face,omitempty"`
 }
 
 // Circle is a round mark: the dot on a chord diagram, the ring over a string
@@ -3033,6 +3036,7 @@ func (e *engraver) creditLines(runs []model.Span, st creditStyle) {
 			text.Bold = st.Bold || r.Bold
 			text.Italic = st.Italic || r.Italic
 			text.Colour = r.Colour
+			text.Face = r.Family()
 		} else {
 			for _, r := range line {
 				text.S += r.Text
@@ -3042,6 +3046,7 @@ func (e *engraver) creditLines(runs []model.Span, st creditStyle) {
 					Bold:   st.Bold || r.Bold,
 					Italic: st.Italic || r.Italic,
 					Colour: r.Colour,
+					Face:   r.Family(),
 				})
 			}
 		}

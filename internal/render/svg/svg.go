@@ -327,7 +327,7 @@ func Render(w io.Writer, lay *engrave.Layout, opt Options) error {
 		// Words set in a face of their own: a chord symbol in Petaluma
 		// Script. It was measured in that face.
 		if t.Face != "" {
-			style += `font-family:"` + html.EscapeString(t.Face) + `",serif;`
+			style += family(t.Face)
 		}
 		// A line set in more than one style is one text of several
 		// pieces, so that the browser lays them out and anchors the line
@@ -356,6 +356,9 @@ func Render(w io.Writer, lay *engrave.Layout, opt Options) error {
 				}
 				if r.Size > 0 && r.Size != t.Size {
 					rs += fmt.Sprintf("font-size:%.2fpx;", r.Size*s)
+				}
+				if r.Face != "" && r.Face != t.Face {
+					rs += family(r.Face)
 				}
 				fmt.Fprintf(&runs, `<tspan style="%s">%s</tspan>`, rs,
 					html.EscapeString(r.S))
@@ -543,4 +546,26 @@ func drawSymbol(b *strings.Builder, opt Options, g engrave.Glyph, interactive bo
 		`image-rendering="pixelated"%s href="data:image/png;base64,%s"/>`+"\n",
 		x, y, w, h, attr, base64.StdEncoding.EncodeToString(png.Bytes()))
 	return nil
+}
+
+// family is the CSS for the face a piece of text is set in, where it is not
+// the score's own.
+//
+// The two families a run may ask for are named by what a PDF prints them
+// in, and by what is drawn to the same widths on a machine that has not
+// got that: Arial for Helvetica, Courier New for Courier. The engraver
+// measured the words in Helvetica's widths and Courier's, so a stand-in of
+// another width would put the next word in the wrong place. Any other name
+// is a face the page carries with it — a chord symbol's Petaluma Script.
+//
+// Single quotes round a name of two words, because this is written inside
+// an attribute that is itself in double quotes.
+func family(face string) string {
+	switch face {
+	case "sans":
+		return `font-family:Helvetica,Arial,'Liberation Sans',sans-serif;`
+	case "mono":
+		return `font-family:'Courier New',Courier,'Liberation Mono',monospace;`
+	}
+	return `font-family:'` + html.EscapeString(face) + `',serif;`
 }

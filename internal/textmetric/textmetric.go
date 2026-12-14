@@ -122,9 +122,22 @@ var courier = func() face {
 // 0.667 — so measuring the wrong one is as good as not measuring.
 type Style struct {
 	Bold, Italic bool
+	// Family is "sans" for Helvetica or "mono" for Courier, where the
+	// line is not in Times. Helvetica's oblique is its upright slanted
+	// and is the same width; Courier is one width whatever is done to it.
+	Family string
 }
 
 func faceFor(s Style) *face {
+	switch s.Family {
+	case "sans":
+		if s.Bold {
+			return &helveticaBold
+		}
+		return &helvetica
+	case "mono":
+		return &courier
+	}
 	switch {
 	case s.Bold && s.Italic:
 		return &timesBoldItalic
@@ -176,9 +189,9 @@ func StdWidth(name string, r rune) int {
 		f = &timesBoldItalic
 	case "Helvetica", "Helvetica-Oblique":
 		f = &helvetica
-	case "Helvetica-Bold":
+	case "Helvetica-Bold", "Helvetica-BoldOblique":
 		f = &helveticaBold
-	case "Courier":
+	case "Courier", "Courier-Bold", "Courier-Oblique", "Courier-BoldOblique":
 		f = &courier
 	default:
 		f = &timesRoman

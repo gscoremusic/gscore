@@ -58,6 +58,11 @@ const (
 	HelveticaBold    StandardFont = "Helvetica-Bold"
 	HelveticaOblique StandardFont = "Helvetica-Oblique"
 	Courier          StandardFont = "Courier"
+
+	HelveticaBoldOblique StandardFont = "Helvetica-BoldOblique"
+	CourierBold          StandardFont = "Courier-Bold"
+	CourierOblique       StandardFont = "Courier-Oblique"
+	CourierBoldOblique   StandardFont = "Courier-BoldOblique"
 )
 
 // Standard adds one of the built-in fonts, or returns the one already added.

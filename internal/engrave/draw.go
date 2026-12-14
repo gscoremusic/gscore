@@ -3777,11 +3777,26 @@ func markLines(t model.TextMark) [][]model.Span {
 				continue
 			}
 			piece := r
-			piece.Text = strings.TrimRight(part, " \t\r")
+			piece.Text = strings.TrimRight(part, "\r")
 			line = append(line, piece)
 		}
 	}
-	return append(out, line)
+	out = append(out, line)
+	// The space at the end of a line is not drawn. Only at the end of the
+	// line: taken off the end of every run, it took the space between a
+	// word in one colour and the next word in another, and "molto dolce"
+	// with the second word in red was printed as one word.
+	for _, l := range out {
+		for len(l) > 0 {
+			last := &l[len(l)-1]
+			last.Text = strings.TrimRight(last.Text, " \t")
+			if last.Text != "" {
+				break
+			}
+			l = l[:len(l)-1]
+		}
+	}
+	return out
 }
 
 // spanLineWidth is how wide one line of runs comes to.
@@ -3791,6 +3806,7 @@ func spanLineWidth(line []model.Span, size float64, look model.TextLook) float64
 		w += textmetric.Width(r.Text, size*r.Scale(), textmetric.Style{
 			Bold:   look.Bold || r.Bold,
 			Italic: look.Italic || r.Italic,
+			Family: r.Family(),
 		})
 	}
 	return w
@@ -3814,6 +3830,7 @@ func (e *engraver) writeSpanLine(line []model.Span, x, y, size float64, look mod
 		out.Italic = look.Italic || r.Italic
 		out.Bold = look.Bold || r.Bold
 		out.Colour = r.Colour
+		out.Face = r.Family()
 	} else {
 		for _, r := range line {
 			out.S += r.Text
@@ -3822,6 +3839,7 @@ func (e *engraver) writeSpanLine(line []model.Span, x, y, size float64, look mod
 				Italic: look.Italic || r.Italic,
 				Bold:   look.Bold || r.Bold,
 				Colour: r.Colour,
+				Face:   r.Family(),
 			})
 		}
 	}

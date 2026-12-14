@@ -389,6 +389,33 @@ type Span struct {
 	// Size is a multiple of the size the field is set at, so that a run
 	// stays in proportion when the title size changes. Zero means one.
 	Size float64 `json:"size,omitempty"`
+	// Font is the family the run is set in, where it is not the one the
+	// words of the score are set in: FontSans or FontMono. Empty is the
+	// score's own, which is a serif.
+	//
+	// A family and not a font by name, because the page is drawn twice —
+	// on the screen and in a PDF — and has to come out the same in both.
+	// These three are the ones every PDF reader carries and every screen
+	// has an equal of, so a word set in one is the same width wherever it
+	// is drawn and costs the file nothing.
+	Font string `json:"font,omitempty"`
+}
+
+// The families a run may be set in besides the score's own serif.
+const (
+	FontSans = "sans" // Helvetica, and whatever a screen has for it
+	FontMono = "mono" // Courier
+)
+
+// Family is Font with anything that is not a family read as the score's
+// own: a file written by a later gscore, with a face this one has not got,
+// is set in the serif rather than refused.
+func (s Span) Family() string {
+	switch s.Font {
+	case FontSans, FontMono:
+		return s.Font
+	}
+	return ""
 }
 
 // Scale is Size with its zero read as the one it means.

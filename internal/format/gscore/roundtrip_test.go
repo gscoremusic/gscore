@@ -715,7 +715,7 @@ func TestRoundTripKeepsTheCreditsAndHowTheyAreSet(t *testing.T) {
 		},
 		ComposerRuns: []model.Span{
 			{Text: "Music by "},
-			{Text: "J. S. Bach", Bold: true, Colour: "#c01020"},
+			{Text: "J. S. Bach", Bold: true, Colour: "#c01020", Font: model.FontSans},
 		},
 	}
 
@@ -737,7 +737,7 @@ func TestRoundTripKeepsTheCreditsAndHowTheyAreSet(t *testing.T) {
 	if r := got.Identity.TitleRuns[1]; r.Text != "in G minor" || !r.Italic || r.Size != 0.75 {
 		t.Errorf("the second piece of the title came back as %+v", r)
 	}
-	if r := got.Identity.ComposerRuns[1]; r.Colour != "#c01020" || !r.Bold {
+	if r := got.Identity.ComposerRuns[1]; r.Colour != "#c01020" || !r.Bold || r.Font != model.FontSans {
 		t.Errorf("the name came back as %+v", r)
 	}
 	// And a copy of the score shares none of it, or editing one would

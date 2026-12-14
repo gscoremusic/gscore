@@ -3507,6 +3507,10 @@ dialog.wide { max-width: min(96vw, 1100px); }
   background: var(--paper, #fff);
   color: var(--paper-ink, #111);
   font: inherit;
+  /* The face the words are printed in. A run can be set in another, and
+     that can only be seen against the one it is not: in the window's own
+     sans, choosing Sans changed nothing anybody could see. */
+  font-family: "Times New Roman", Times, "Liberation Serif", serif;
   line-height: 1.35;
 }
 .rich-box:focus {

@@ -998,14 +998,49 @@ func (r *renderer) face(bold, italic bool) *pdf.Font {
 	return r.text
 }
 
+// faceIn is the face for a family: the score's own four, or Helvetica's or
+// Courier's where a run asks for one. All twelve are faces every reader
+// has, so none of them is carried in the file — each is a line in it, and
+// only the ones a page uses are written at all.
+func (r *renderer) faceIn(family string, bold, italic bool) *pdf.Font {
+	var name pdf.StandardFont
+	switch family {
+	case model.FontSans:
+		name = pdf.Helvetica
+		switch {
+		case bold && italic:
+			name = pdf.HelveticaBoldOblique
+		case bold:
+			name = pdf.HelveticaBold
+		case italic:
+			name = pdf.HelveticaOblique
+		}
+	case model.FontMono:
+		name = pdf.Courier
+		switch {
+		case bold && italic:
+			name = pdf.CourierBoldOblique
+		case bold:
+			name = pdf.CourierBold
+		case italic:
+			name = pdf.CourierOblique
+		}
+	default:
+		return r.face(bold, italic)
+	}
+	return r.doc.Standard(name)
+}
+
 func (r *renderer) drawTexts(top, bottom float64) {
 	for _, t := range r.lay.Texts {
 		if !visible(t.Y, top, bottom) {
 			continue
 		}
-		f := r.face(t.Bold, t.Italic)
-		// Words measured in a face of their own are printed in it.
-		if t.Face != "" && r.chord != nil {
+		f := r.faceIn(t.Face, t.Bold, t.Italic)
+		// Words measured in a face of their own are printed in it: a
+		// chord symbol's, which the file carries, as against one of the
+		// families every reader has.
+		if t.Face != "" && t.Face != model.FontSans && t.Face != model.FontMono && r.chord != nil {
 			f = r.chord
 		}
 		size := pdf.Point(t.Size) * r.s
@@ -1020,7 +1055,11 @@ func (r *renderer) drawTexts(top, bottom float64) {
 				if piece.Size > 0 {
 					ps = pdf.Point(piece.Size) * r.s
 				}
-				for _, one := range r.split(piece.S, r.face(piece.Bold, piece.Italic), ps) {
+				face := piece.Face
+				if face == "" {
+					face = t.Face
+				}
+				for _, one := range r.split(piece.S, r.faceIn(face, piece.Bold, piece.Italic), ps) {
 					one.colour = piece.Colour
 					rs = append(rs, one)
 				}

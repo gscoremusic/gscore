@@ -98,10 +98,18 @@ function richFields() {
       `<span class="rich-bar">` +
       `<button type="button" data-rich="bold" title="Bold"><b>B</b></button>` +
       `<button type="button" data-rich="italic" title="Italic"><i>I</i></button>` +
+      `<select data-rich="font" title="Font" aria-label="Font">` +
+      `<option value="serif">Font</option>` +
+      `<option value="serif" style="font-family:${richFaces.serif}">Serif</option>` +
+      `<option value="sans" style="font-family:${richFaces.sans}">Sans</option>` +
+      `<option value="mono" style="font-family:${richFaces.mono}">Mono</option>` +
+      `</select>` +
       `<select data-rich="size" title="Size" aria-label="Size">` +
       `<option value="1">Size</option>` +
+      `<option value="0.6">Smallest</option>` +
       `<option value="0.75">Smaller</option>` +
       `<option value="1">Normal</option>` +
+      `<option value="1.2">Large</option>` +
       `<option value="1.4">Larger</option>` +
       `<option value="2">Largest</option>` +
       `</select>` +
@@ -123,24 +131,74 @@ function richFields() {
         });
       } else {
         b.addEventListener("input", () => richApply(box, what, b.value));
-        b.addEventListener("change", () => richApply(box, what, b.value));
+        // And once it is chosen, back to the words: a colour picked
+        // before anything is typed is for what is typed next, and that
+        // cannot be typed into a colour swatch.
+        b.addEventListener("change", () => {
+          richApply(box, what, b.value);
+          box.focus();
+        });
       }
     }
   }
+  richWatch();
 }
 
-// richApply puts one piece of formatting on whatever is picked out in a box.
+// richFaces are the families a run can be set in, as the page asks a
+// browser for them: the same three the engraving draws and a PDF prints.
+// The serif is the score's own, so choosing it is choosing no family.
+const richFaces = {
+  serif: `"Times New Roman", Times, "Liberation Serif", serif`,
+  sans: `Helvetica, Arial, "Liberation Sans", sans-serif`,
+  mono: `"Courier New", Courier, "Liberation Mono", monospace`,
+};
+
+// richWatch remembers what was last picked out in each box.
 //
-// Nothing picked out is nothing to format: a face chosen with no selection
-// would have to be remembered until the next thing typed, which is a mode,
-// and a window with a mode in it is a window that surprises somebody.
+// A button keeps the selection because it refuses the click that would
+// take it. A list and a colour swatch cannot: opening one moves the
+// keyboard to it, and in some browsers the words that were picked out are
+// let go at that moment — so the colour arrives with nothing to put it on.
+// What was picked out in the box a moment before is what was meant.
+let richWatching = false;
+function richWatch() {
+  if (richWatching) return;
+  richWatching = true;
+  document.addEventListener("selectionchange", () => {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return;
+    const range = sel.getRangeAt(0);
+    for (const box of Object.values(richBoxes)) {
+      if (box.contains(range.commonAncestorContainer)) {
+        box.richPicked = range.cloneRange();
+      }
+    }
+  });
+}
+
+// richApply puts one piece of formatting on the words in a box: the ones
+// picked out, or all of them where none are.
+//
+// It used to refuse when nothing was picked out, on the grounds that a
+// face chosen for nothing in particular is a mode. The refusal was said in
+// the status line, which is behind the window this box is in, so what
+// somebody saw was a swatch turned red and words that stayed black — a
+// text written in red and printed in black, with nothing anywhere to say
+// why. A colour chosen with nothing picked out means the words: all that
+// are there, and the ones about to be typed.
 function richApply(box, what, value) {
   const sel = window.getSelection();
-  if (!sel || !sel.rangeCount) return;
-  const range = sel.getRangeAt(0);
-  if (range.collapsed || !box.contains(range.commonAncestorContainer)) {
-    status("Pick out the words to change first");
-    return;
+  let range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+  if (!range || !box.contains(range.commonAncestorContainer)) {
+    // The list or the swatch has the keyboard: see richWatch.
+    const was = box.richPicked;
+    range = was && box.contains(was.commonAncestorContainer) ? was.cloneRange() : null;
+  }
+  let whole = false;
+  if (!range || range.collapsed) {
+    range = document.createRange();
+    range.selectNodeContents(box);
+    whole = true;
   }
   if (what === "plain") {
     const text = range.toString();
@@ -149,19 +207,23 @@ function richApply(box, what, value) {
     richNormalise(box);
     return;
   }
-  const at = range.startContainer.nodeType === 3
-    ? range.startContainer.parentElement : range.startContainer;
-  const now = getComputedStyle(at);
-  const span = document.createElement("span");
+  const now = getComputedStyle(richFirst(box, range));
+  const set = {};
   switch (what) {
     case "bold":
-      span.style.fontWeight = richIsBold(now) ? "normal" : "bold";
+      set.fontWeight = richIsBold(now) ? "normal" : "bold";
       break;
     case "italic":
-      span.style.fontStyle = now.fontStyle === "italic" ? "normal" : "italic";
+      set.fontStyle = now.fontStyle === "italic" ? "normal" : "italic";
       break;
     case "colour":
-      span.style.color = value;
+      set.color = value;
+      break;
+    case "font":
+      // The score's own serif is what the box is set in, so asking for
+      // it is asking for what the box has.
+      set.fontFamily = richFaces[value] && value !== "serif"
+        ? richFaces[value] : getComputedStyle(box).fontFamily;
       break;
     case "size": {
       // The size asked for is a multiple of the box's own, and the span
@@ -170,18 +232,88 @@ function richApply(box, what, value) {
       // be. Without that, setting the same size twice doubles it.
       const base = parseFloat(getComputedStyle(box).fontSize);
       const here = parseFloat(now.fontSize) / base;
-      span.style.fontSize = (Number(value) / here) + "em";
+      set.fontSize = (Number(value) / here) + "em";
       break;
     }
     default:
       return;
   }
-  span.appendChild(range.extractContents());
-  range.insertNode(span);
-  sel.removeAllRanges();
+  // A swatch reports every colour the pointer passes over. Each of those
+  // is the same words set again, so the span made for the first is the
+  // one the rest are written on, and the box does not fill with a span
+  // inside a span for every shade on the way to the one chosen.
+  let span = richWrapping(box, range);
+  if (span) {
+    if (what === "size") {
+      // Its own size is part of where the text already is.
+      const base = parseFloat(getComputedStyle(box).fontSize);
+      const outer = parseFloat(getComputedStyle(span.parentElement).fontSize) / base;
+      set.fontSize = (Number(value) / outer) + "em";
+    }
+    Object.assign(span.style, set);
+  } else {
+    span = document.createElement("span");
+    Object.assign(span.style, set);
+    if (whole && richBare(box.textContent) === "") {
+      // Nothing written yet, so this is for what is typed next. A span
+      // with nothing in it has nowhere to put a caret, and a browser
+      // throws it away; a space of no width holds it open, and richRuns
+      // leaves it out of the words.
+      box.textContent = "";
+      span.textContent = "\u200b";
+      box.appendChild(span);
+    } else {
+      span.appendChild(range.extractContents());
+      range.insertNode(span);
+    }
+  }
+  // What is being set is set for all of these words, so a piece of them
+  // that was set otherwise before gives way: all the words in blue means
+  // the one that was red as well. A style inside wins over one outside,
+  // so left alone it would be the one thing the choice did not reach.
+  for (const el of span.querySelectorAll("*")) {
+    for (const k of Object.keys(set)) el.style[k] = "";
+  }
   const kept = document.createRange();
   kept.selectNodeContents(span);
+  // With nothing picked out the caret goes to the end, inside the span,
+  // so that what is typed next is set the same way.
+  if (whole) kept.collapse(false);
+  sel.removeAllRanges();
   sel.addRange(kept);
+  box.richPicked = kept.cloneRange();
+}
+
+// richBare is text without the spaces of no width that hold an empty span
+// open. They are scaffolding and never part of the words.
+function richBare(text) {
+  return String(text).replace(/\u200b/g, "");
+}
+
+// richFirst is the element the first of the words in a range is in, which
+// is the one whose style says how they are set now.
+function richFirst(box, range) {
+  let n = range.startContainer;
+  if (n.nodeType !== 3) n = n.childNodes[range.startOffset] || n;
+  while (n.nodeType === 1 && n.firstChild) n = n.firstChild;
+  const el = n.nodeType === 3 ? n.parentElement : n;
+  return el && box.contains(el) ? el : box;
+}
+
+// richWrapping is the span a range is exactly the contents of, if it is:
+// the one richApply made the last time, for the same words.
+function richWrapping(box, range) {
+  let el = range.commonAncestorContainer;
+  if (el.nodeType === 3) el = el.parentElement;
+  if (el === box) {
+    // All of the box, and the box holds one span and nothing else.
+    const only = box.childNodes.length === 1 ? box.firstChild : null;
+    return only && only.nodeName === "SPAN" ? only : null;
+  }
+  if (!el || el.nodeName !== "SPAN" || !box.contains(el)) return null;
+  // The range is inside the span, so holding the same words as the span
+  // is holding all of it.
+  return range.toString() === el.textContent ? el : null;
 }
 
 function richIsBold(style) {
@@ -206,6 +338,7 @@ function richRuns(box) {
   const baseColour = base.color;
   const out = [];
   const add = (text, el) => {
+    text = richBare(text);
     if (!text) return;
     const st = el ? getComputedStyle(el) : base;
     const run = { text: text };
@@ -214,9 +347,12 @@ function richRuns(box) {
     if (st.color !== baseColour) run.colour = richHex(st.color);
     const size = parseFloat(st.fontSize) / baseSize;
     if (Math.abs(size - 1) > 0.01) run.size = Math.round(size * 100) / 100;
+    const font = richFamily(st.fontFamily, base.fontFamily);
+    if (font) run.font = font;
     const last = out[out.length - 1];
     if (last && !!last.bold === !!run.bold && !!last.italic === !!run.italic &&
         (last.colour || "") === (run.colour || "") &&
+        (last.font || "") === (run.font || "") &&
         (last.size || 1) === (run.size || 1)) {
       last.text += text;
       return;
@@ -243,6 +379,29 @@ function richRuns(box) {
   return out;
 }
 
+// richFamily is which of the families a piece of text is in, from the list
+// of faces a browser says it is set in: "sans", "mono", or nothing for the
+// score's own serif.
+//
+// Read from what the text looks like and not from what was asked for, the
+// way the rest of a run is, so that words pasted in from somewhere else
+// come out in the nearest of the three rather than in none. The box's own
+// face is the serif, so whatever matches the box is no family at all.
+function richFamily(family, base) {
+  if (!family || family === base) return "";
+  const f = family.toLowerCase();
+  if (/mono|courier|menlo|consolas/.test(f)) return "mono";
+  if (/sans|helvetica|arial|verdana|tahoma|system-ui|-apple-system|segoe|roboto/.test(f)) return "sans";
+  return "";
+}
+
+// richFormatted says a run is set in something: plain words need no runs
+// kept beside them.
+function richFormatted(r) {
+  return !!(r.bold || r.italic || r.colour || r.font ||
+    (r.size && Math.abs(r.size - 1) >= 0.01));
+}
+
 // richSet fills a box from runs, or from plain words where there are none.
 function richSet(box, runs, text) {
   box.textContent = "";
@@ -252,9 +411,7 @@ function richSet(box, runs, text) {
     parts.forEach((part, i) => {
       if (i) box.appendChild(document.createElement("br"));
       if (!part) return;
-      const plain = !r.bold && !r.italic && !r.colour &&
-        (!r.size || Math.abs(r.size - 1) < 0.01);
-      if (plain) {
+      if (!richFormatted(r)) {
         box.appendChild(document.createTextNode(part));
         return;
       }
@@ -262,6 +419,7 @@ function richSet(box, runs, text) {
       if (r.bold) span.style.fontWeight = "bold";
       if (r.italic) span.style.fontStyle = "italic";
       if (r.colour) span.style.color = r.colour;
+      if (r.font && richFaces[r.font]) span.style.fontFamily = richFaces[r.font];
       if (r.size && Math.abs(r.size - 1) >= 0.01) {
         span.style.fontSize = r.size + "em";
       }
@@ -359,9 +517,7 @@ async function setHeaderDialog() {
     p.set(name, text);
     // Plain words need no runs, and leaving them out keeps a file that
     // nobody formatted exactly as small and as readable as it was.
-    const set = runs.some((r) => r.bold || r.italic || r.colour ||
-      (r.size && Math.abs(r.size - 1) >= 0.01));
-    if (set) p.set(name + "Runs", JSON.stringify(runs));
+    if (runs.some(richFormatted)) p.set(name + "Runs", JSON.stringify(runs));
   }
   const res = await fetch("/api/header?" + p.toString(), { method: "POST" });
   if (!res.ok) {
@@ -1631,8 +1787,7 @@ async function textDialog() {
   withVoice(p, sel.voice);
   // Plain words need no runs, and leaving them out keeps a score nobody
   // formatted as small and as readable as it was.
-  if (answer !== "remove" && runs.some((r) => r.bold || r.italic || r.colour ||
-      (r.size && Math.abs(r.size - 1) >= 0.01))) {
+  if (answer !== "remove" && runs.some(richFormatted)) {
     p.set("runs", JSON.stringify(runs));
   }
   // Changing the words that were picked up, rather than adding more to the
