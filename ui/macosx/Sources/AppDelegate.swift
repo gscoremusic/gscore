@@ -196,7 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     private static var readableTypes: [UTType] {
         ["gscore", "abc", "mscz", "mscx", "musicxml", "mxl", "xml",
          "nwc", "nwctxt", "musx", "gmn", "tab", "btab", "txt", "gp3", "gp4", "gp5", "ptb",
-         "maestro", "mid", "midi", "kar"].compactMap { UTType(filenameExtension: $0) }
+         "maestro", "mid", "midi", "kar", "mei"].compactMap { UTType(filenameExtension: $0) }
     }
 
     private func open(path: String) {

@@ -73,7 +73,6 @@ func smfFile(tpq int, tracks ...[]byte) []byte {
 	return out
 }
 
-
 // littlePiece is three bars of three-four in F for a piano in one track:
 // a chord, a triplet, a note tied over a barline, a held bass under it all,
 // and a press of the pedal.
