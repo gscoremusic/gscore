@@ -12,6 +12,7 @@ package engrave
 
 import (
 	"math"
+	"strings"
 
 	"github.com/stricaud/gscore/internal/model"
 	"github.com/stricaud/gscore/internal/smufl"
@@ -215,6 +216,9 @@ func (e *engraver) drawFingering(p *placed, fing []string) {
 	if len(fing) == 0 {
 		return
 	}
+	if e.drawPluckingFingers(p, fing) {
+		return
+	}
 	up := e.stemUp(p)
 	// Away from the stem, so the figures are never in among the beams.
 	side := 1.0
@@ -267,6 +271,53 @@ func (e *engraver) drawFingering(p *placed, fing []string) {
 		})
 	}
 }
+
+// drawPluckingFingers writes a guitarist's right hand — p, i, m, a, c — on
+// the side the stem goes, past its end and the beam on it: over a group
+// whose beam is above it, under one whose beam is below, as guitar music
+// prints it. By the noteheads, where the left hand's numbers go, the
+// letters of a run were printed on the notes beside them and among the
+// staff lines. It answers whether it wrote them; a note with no stem to go
+// past, or fingers that are not the right hand's, are left to the usual
+// place.
+func (e *engraver) drawPluckingFingers(p *placed, fing []string) bool {
+	for _, f := range fing {
+		switch f {
+		case "p", "i", "m", "a", "c", "ch", "":
+		default:
+			return false
+		}
+	}
+	top, bot := e.y+stepY(float64(p.hi)), e.y+stepY(float64(p.lo))
+	if top > bot {
+		top, bot = bot, top
+	}
+	x, tip, ok := e.stemReach(p, top, bot)
+	if !ok {
+		return false
+	}
+	var text []string
+	for _, f := range fing {
+		if f != "" {
+			text = append(text, f)
+		}
+	}
+	if len(text) == 0 {
+		return true
+	}
+	y := tip - pluckGap // over a stem that goes up
+	if tip > bot {
+		y = tip + pluckGap + fingeringSize*0.75 // under one that goes down
+	}
+	e.lay.Texts = append(e.lay.Texts, Text{
+		S: strings.Join(text, ""), X: x, Y: y, Size: fingeringSize, Anchor: "middle",
+	})
+	return true
+}
+
+// pluckGap is the room between a stem's end, or its beam, and the letters
+// past it.
+const pluckGap = 0.6
 
 // sortInts puts a handful of staff steps in order, bottom to top. A chord
 // has at most a dozen notes, so the simplest sort is the right one.

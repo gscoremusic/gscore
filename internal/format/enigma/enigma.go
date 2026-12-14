@@ -113,6 +113,8 @@ type document struct {
 		Categories []markingsCategory `xml:"markingsCategory"`
 		Endings    []repeatEnding     `xml:"repeatEndingStart"`
 		Passes     []repeatPasses     `xml:"repeatPassList"`
+		FretInsts  []fretInst         `xml:"fretInst"`
+		Fonts      []fontName         `xml:"fontName"`
 	} `xml:"others"`
 	Details struct {
 		Holds  []gfhold         `xml:"gfhold"`
@@ -165,6 +167,25 @@ type articDef struct {
 	Cmper    int    `xml:"cmper,attr"`
 	Part     string `xml:"part,attr"`
 	CharMain int    `xml:"charMain"`
+	// FontMain is the font the mark is drawn in. Most are in the music
+	// font, where a character is a sign; one in a text font is the letter
+	// it is — the p, i, m and a of a guitarist's right hand.
+	FontMain int `xml:"fontMain"`
+}
+
+// fretInst is a fretted instrument: its strings, highest first, as MIDI
+// notes, and how many frets it has.
+type fretInst struct {
+	Cmper   int    `xml:"cmper,attr"`
+	Name    string `xml:"name"`
+	Frets   int    `xml:"numFrets"`
+	Strings []int  `xml:"string>pitch"`
+}
+
+// fontName is one of the document's fonts, by its number.
+type fontName struct {
+	Cmper int    `xml:"cmper,attr"`
+	Name  string `xml:"name"`
 }
 
 // articAssign puts one of those on one entry.
@@ -369,6 +390,12 @@ type staffSpec struct {
 	// rather than a note of the scale.
 	Notation    string `xml:"notationStyle"`
 	DefaultClef int    `xml:"defaultClef"`
+	// InstUUID names the instrument from Finale's library, which is not in
+	// the file; what it is good for is saying which staves are the same
+	// instrument — a guitar's notation staff and its tablature share one.
+	InstUUID string `xml:"instUuid"`
+	// FretInst is the fretted instrument a tablature staff is tuned as.
+	FretInst int `xml:"fretInstID"`
 	// The clef the staff is read from when it is read transposed, which is
 	// not always the one it sounds in. Left out of the file when it is the
 	// treble, which is what most of the staves that change clef are read
@@ -502,6 +529,9 @@ type reader struct {
 	// is drawn with.
 	artics    map[int][]int
 	articChar map[int]int
+	// articText says an articulation is drawn in a text font: its
+	// character is a letter, not a sign.
+	articText map[int]bool
 
 	// Where every element landed, so that the marks Finale keeps apart
 	// from the music can be put back onto it afterwards. places is keyed
@@ -719,12 +749,27 @@ func build(doc document, meta metadata, census map[string]int) (*model.Score, []
 		}
 	}
 	rd.articChar = map[int]int{}
+	rd.articText = map[int]bool{}
+	fonts := map[int]string{}
+	for _, f := range rd.doc.Others.Fonts {
+		fonts[f.Cmper] = f.Name
+	}
 	for _, d := range rd.doc.Others.Artics {
 		if d.Part == "" {
 			rd.articChar[d.Cmper] = d.CharMain
+			rd.articText[d.Cmper] = textFont(fonts[d.FontMain])
+		}
+	}
+	// The tablature staves, by the instrument they are written for: the
+	// notation staff of the same instrument is the guitar they are.
+	tabbed := map[string]bool{}
+	for _, staffID := range staves {
+		if sp := specs[staffID]; sp.Notation == "tab" && sp.InstUUID != "" {
+			tabbed[sp.InstUUID] = true
 		}
 	}
 
+	var tabs []tabStaff
 	for _, staffID := range staves {
 		spec := specs[staffID]
 		rd.percussion = spec.Notation == "percussion"
@@ -733,6 +778,11 @@ func build(doc document, meta metadata, census map[string]int) (*model.Score, []
 		// over the staff is what a reader has to go on anyway.
 		name := rd.text(spec.FullName)
 		inst, known := instrumentNamed(name)
+		if !known && (spec.Notation == "tab" || tabbed[spec.InstUUID]) {
+			// Written in tablature, or the same instrument as a staff that
+			// is: fretted, and the tuning says which.
+			inst, known = rd.fretted(spec.FretInst), true
+		}
 		if !known {
 			inst = model.AcousticGrandPiano
 		}
@@ -743,12 +793,15 @@ func build(doc document, meta metadata, census map[string]int) (*model.Score, []
 		part := &model.Part{
 			Name:       name,
 			Instrument: inst,
+			Sound:      soundFor(inst),
 			Clef:       model.Treble,
 			Key:        writtenKey(keyOf(bars[0], rd), spec),
 			Time:       meterOf(bars[0], rd),
 			Transpose:  rd.transpose,
 		}
 		switch {
+		case spec.Notation == "tab":
+			// Tablature: a line for each string, said by its tuning below.
 		case len(spec.CustomLines) > 0:
 			part.StaffLines = customLines(spec.CustomLines, rd)
 		case spec.StaffLines != 0 && spec.StaffLines != 5:
@@ -761,7 +814,11 @@ func build(doc document, meta metadata, census map[string]int) (*model.Score, []
 		if h, ok := holds[[2]int{staffID, bars[0].Cmper}]; ok {
 			first = h.ClefID
 		}
-		part.Clef = writtenClef(spec, first, rd)
+		if spec.Notation == "tab" {
+			part.Clef = model.Treble8vb
+		} else {
+			part.Clef = writtenClef(spec, first, rd)
+		}
 
 		// A .mus does not say which staves are drum staves. What it says is
 		// which are read from the percussion clef, and they are the same
@@ -806,7 +863,15 @@ func build(doc document, meta metadata, census map[string]int) (*model.Score, []
 			part.Measures = append(part.Measures, m)
 		}
 		rd.pairTies(part)
+		// Under the treble clef with an 8 below it, what Finale keeps is
+		// what sounds and what gscore keeps is what is written.
+		if part.Clef == model.Treble8vb && spec.Notation != "tab" {
+			if part.WriteAnOctaveUp() {
+				rd.skip("changes out of the treble clef with an 8 under it (the staff is written an octave up throughout)")
+			}
+		}
 		score.Parts = append(score.Parts, part)
+		tabs = append(tabs, tabStaff{spec: spec, tab: spec.Notation == "tab"})
 	}
 
 	// The marks Finale keeps away from the music, put back on it.
@@ -819,6 +884,9 @@ func build(doc document, meta metadata, census map[string]int) (*model.Score, []
 	// Last, because it replaces what is in the bars it covers and keeps
 	// the chord symbol that was put there a moment ago.
 	rd.slashStaves(score, staves)
+	// Last of all, since everything before it finds a staff's bars by the
+	// staff: the tablature, which may be the staff above written again.
+	rd.tablature(score, tabs)
 
 	// And everything in the file this reader never looks at, which is most
 	// of what Finale writes. Counted from the document rather than from
@@ -1185,6 +1253,22 @@ func (r *reader) articulate(m *model.Marks, entry int) {
 			r.skip("articulation marks of a kind this file defines itself")
 			continue
 		}
+		if r.articText[def] {
+			// A letter in a text font is the letter: the fingering of a
+			// guitarist's right hand — p, i, m, a — or a finger's number.
+			if strings.ContainsRune("pimacPIMAC012345", rune(char)) {
+				m.Fingering = append(m.Fingering, string(rune(char)))
+			} else {
+				r.skip("articulation marks written as words")
+			}
+			continue
+		}
+		if char >= 0xE000 {
+			// A SMuFL music font, which names its signs by these: the
+			// font Maestro and gscore draw with.
+			r.smuflArticulation(m, char)
+			continue
+		}
 		switch char {
 		case '.':
 			m.AddArticulation(model.Staccato)
@@ -1211,6 +1295,192 @@ func (r *reader) articulate(m *model.Marks, entry int) {
 			r.skip("articulation marks gscore has no name for")
 		}
 	}
+}
+
+// smuflArticulation reads an articulation drawn in a SMuFL font, by the
+// code point the standard gives it; above and below the note are the same
+// mark.
+func (r *reader) smuflArticulation(m *model.Marks, char int) {
+	switch char {
+	case 0xE4A0, 0xE4A1:
+		m.AddArticulation(model.Accent)
+	case 0xE4A2, 0xE4A3:
+		m.AddArticulation(model.Staccato)
+	case 0xE4A4, 0xE4A5:
+		m.AddArticulation(model.Tenuto)
+	case 0xE4A6, 0xE4A7, 0xE4A8, 0xE4A9, 0xE4AA, 0xE4AB:
+		m.AddArticulation(model.Staccatissimo)
+	case 0xE4AC, 0xE4AD:
+		m.AddArticulation(model.Marcato)
+	case 0xE4B0, 0xE4B1:
+		m.AddArticulation(model.Accent)
+		m.AddArticulation(model.Staccato)
+	case 0xE4B2, 0xE4B3:
+		m.AddArticulation(model.Tenuto)
+		m.AddArticulation(model.Staccato)
+	case 0xE4B4, 0xE4B5:
+		m.AddArticulation(model.Accent)
+		m.AddArticulation(model.Staccato)
+	case 0xE4B6, 0xE4B7:
+		m.AddArticulation(model.Tenuto)
+		m.AddArticulation(model.Accent)
+	case 0xE4B8, 0xE4B9:
+		m.AddArticulation(model.Marcato)
+		m.AddArticulation(model.Staccato)
+	case 0xE4C0, 0xE4C1, 0xE4C2, 0xE4C3, 0xE4C4, 0xE4C5, 0xE4C6, 0xE4C7, 0xE4C8, 0xE4C9:
+		m.AddArticulation(model.Fermata)
+	case 0xE610:
+		m.AddArticulation(model.DownBow)
+	case 0xE612:
+		m.AddArticulation(model.UpBow)
+	case 0xE566:
+		m.Trill = &model.Trill{Start: true, Stop: true}
+	case 0xE56C:
+		m.AddArticulation(model.Mordent)
+	case 0xE56D:
+		m.AddArticulation(model.ShortTrill)
+	case 0xE567:
+		m.AddArticulation(model.Turn)
+	default:
+		r.skip("articulation marks gscore has no name for")
+	}
+}
+
+// textFont says a font is one whose letters are letters: anything but the
+// music fonts, which draw signs in their place. Their text companions —
+// Finale Maestro Text, Bravura Text — are text.
+func textFont(name string) bool {
+	if name == "" {
+		return false
+	}
+	if strings.Contains(name, "Text") {
+		return true
+	}
+	for _, music := range []string{"Maestro", "Petrucci", "Engraver", "Jazz", "Broadway",
+		"Bravura", "Leland", "Petaluma", "Finale", "Sebastian", "Leipzig", "Opus", "Inkpen"} {
+		if strings.Contains(name, music) {
+			return false
+		}
+	}
+	return true
+}
+
+// fretted is the instrument a fretted staff is, from its tuning: a bass
+// where the tuning says so or its strings are low, a guitar otherwise.
+func (r *reader) fretted(id int) model.Instrument {
+	for _, f := range r.doc.Others.FretInsts {
+		if f.Cmper != id {
+			continue
+		}
+		if strings.Contains(strings.ToLower(f.Name), "bass") ||
+			len(f.Strings) > 0 && len(f.Strings) <= 5 && f.Strings[0] < 50 {
+			return model.Instrument(33) // electric bass, fingered
+		}
+	}
+	return model.AcousticGuitar
+}
+
+// soundFor is the sound an instrument is played with, where the catalogue
+// has one for it.
+func soundFor(inst model.Instrument) string {
+	if s, ok := model.SoundForInstrument(inst); ok {
+		return s
+	}
+	return ""
+}
+
+// tabStaff is what the tablature pass needs to know of each staff.
+type tabStaff struct {
+	spec staffSpec
+	tab  bool
+}
+
+// tablature tunes the tablature staves. One that writes the staff above it
+// again — the same instrument, the same notes — is that staff shown as
+// tablature, holding no music of its own, which is how gscore keeps a
+// guitar's notation and tab: two copies would be two things to keep in
+// step. One that stands alone keeps its notes.
+func (r *reader) tablature(score *model.Score, staves []tabStaff) {
+	for i, st := range staves {
+		if !st.tab || i >= len(score.Parts) {
+			continue
+		}
+		p := score.Parts[i]
+		tab := &model.Tablature{Frets: 24}
+		for _, f := range r.doc.Others.FretInsts {
+			if f.Cmper == st.spec.FretInst && len(f.Strings) > 0 {
+				if f.Frets > 0 {
+					tab.Frets = f.Frets
+				}
+				for _, s := range f.Strings {
+					tab.Strings = append(tab.Strings, pitchFromMIDI(s))
+				}
+			}
+		}
+		if len(tab.Strings) == 0 {
+			for _, s := range []int{64, 59, 55, 50, 45, 40} {
+				tab.Strings = append(tab.Strings, pitchFromMIDI(s))
+			}
+		}
+		p.Tab = tab
+		if len(tab.Strings) > 0 && tab.Strings[len(tab.Strings)-1].MIDI() < 36 {
+			p.Clef = model.Bass
+		}
+		if i > 0 && !staves[i-1].tab && staves[i-1].spec.InstUUID == st.spec.InstUUID &&
+			sameNotes(score.Parts[i-1], p) {
+			above := i - 1
+			p.MirrorOf = &above
+			p.Measures = nil
+			p.Name = ""
+			p.Transpose = score.Parts[above].Transpose
+			p.Clef = score.Parts[above].Clef
+		}
+	}
+}
+
+// sameNotes says two staves play the same notes, bar by bar: as many of
+// them, at the same pitches an octave apart or not at all.
+func sameNotes(a, b *model.Part) bool {
+	if len(a.Measures) != len(b.Measures) {
+		return false
+	}
+	keys := func(m *model.Measure) []int {
+		var out []int
+		for _, v := range m.Voices {
+			for _, el := range v.Elements {
+				switch e := el.(type) {
+				case *model.Note:
+					out = append(out, e.Pitch.MIDI()%12)
+				case *model.Chord:
+					for _, n := range e.Notes {
+						out = append(out, n.Pitch.MIDI()%12)
+					}
+				}
+			}
+		}
+		return out
+	}
+	for i := range a.Measures {
+		x, y := keys(a.Measures[i]), keys(b.Measures[i])
+		if len(x) != len(y) {
+			return false
+		}
+		for k := range x {
+			if x[k] != y[k] {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// pitchFromMIDI spells a string's open note with sharps.
+func pitchFromMIDI(m int) model.Pitch {
+	steps := []model.Step{model.StepC, model.StepC, model.StepD, model.StepD, model.StepE,
+		model.StepF, model.StepF, model.StepG, model.StepG, model.StepA, model.StepA, model.StepB}
+	alters := []int{0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0}
+	pc := ((m % 12) + 12) % 12
+	return model.Pitch{Step: steps[pc], Octave: m/12 - 1, Alter: alters[pc]}
 }
 
 func accidentalFor(alt int, r *reader) model.Accidental {
@@ -1324,11 +1594,11 @@ func clefOf(id int, r *reader) model.Clef {
 	case 4, 12:
 		return model.Percussion
 	case 5:
-		// Treble with an 8 under it, which a tenor reads as sounding an
-		// octave down. Drawn here as a treble clef: the notes are in the
-		// right places and only the little 8 is missing.
-		r.skip("the octave mark under a tenor's treble clef")
-		return model.Treble
+		// Treble with an 8 under it, a guitar's and a tenor's: what is
+		// written sounds an octave down. Finale keeps what sounds, so the
+		// staff is moved up to where it is written once it is read — see
+		// the staff loop.
+		return model.Treble8vb
 	}
 	r.skip("clefs gscore has no name for")
 	return model.Treble
@@ -1511,8 +1781,21 @@ func (r *reader) text(block int) string {
 
 // enigmaText is one piece of Finale's tagged text with the tags taken out.
 func enigmaText(s string) string {
-	return strings.TrimSpace(enigmaTags.ReplaceAllString(musicRuns(enigmaSymbols.Replace(s)), ""))
+	return strings.TrimSpace(enigmaTags.ReplaceAllString(smuflSigns.Replace(musicRuns(enigmaSymbols.Replace(s))), ""))
 }
+
+// smuflSigns are the notes of a metronome mark as a SMuFL font draws them,
+// by their code points. They are private characters and never letters, in
+// whatever font a run says it is in: a mark typed in Maestro reads
+// "Moderato", the metronome's quarter note U+ECA5, and "= 120".
+var smuflSigns = strings.NewReplacer(
+	// The notes as notes (U+E1D2 on) and as a metronome mark draws them,
+	// a little larger (U+ECA2 on); Maestro writes the second.
+	"\ue1d2", "𝅝", "\ue1d3", "𝅗𝅥", "\ue1d5", "♩", "\ue1d7", "♪", "\ue1d9", "𝅘𝅥𝅯",
+	"\ue1e7", ".",
+	"\ueca2", "𝅝", "\ueca3", "𝅗𝅥", "\ueca5", "♩", "\ueca7", "♪", "\ueca9", "𝅘𝅥𝅯",
+	"\uecb7", ".",
+)
 
 // musicRuns turns the stretches of a text set in one of Finale's music-text
 // fonts into the signs they print as.

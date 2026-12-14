@@ -190,3 +190,16 @@ func TestTheLyricistSurvivesACopy(t *testing.T) {
 		t.Error("the two headers share a run list")
 	}
 }
+
+// A tablature staff that mirrors the staff above it has no measures of its
+// own, and is still a staff: tidying a score up does not drop it, even as
+// the last staff of the score.
+func TestNormaliseKeepsATrailingMirror(t *testing.T) {
+	s := NewScore()
+	at := 0
+	s.Parts = append(s.Parts, &Part{Tab: &Tablature{}, MirrorOf: &at})
+	s.Normalise()
+	if len(s.Parts) != 2 {
+		t.Fatalf("%d staves after Normalise, want the notation and its tab", len(s.Parts))
+	}
+}

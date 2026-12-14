@@ -2081,9 +2081,12 @@ func (s *Score) Normalise() {
 	kept := s.Parts[:0]
 	dropped := 0
 	for i, p := range s.Parts {
-		if len(p.Measures) == 0 && i == len(s.Parts)-1 && len(s.Parts) > 1 {
+		if len(p.Measures) == 0 && !p.Mirrors() && i == len(s.Parts)-1 && len(s.Parts) > 1 {
 			// Only a trailing one: a staff in the middle with no measures
-			// was meant to be there, and padding will fill it.
+			// was meant to be there, and padding will fill it. And not a
+			// mirror, whose having no measures is what it is: a guitar's
+			// tablature under its notation is the last staff of many a
+			// score, and dropped here it never reached the page.
 			dropped++
 			continue
 		}

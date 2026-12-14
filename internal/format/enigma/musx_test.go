@@ -590,3 +590,25 @@ func TestAStaffThatChangesClefWhenItTransposes(t *testing.T) {
 		t.Errorf("the cello has the %v clef, want the bass", got)
 	}
 }
+
+// Maestro writes its marks in SMuFL: a metronome mark's note is a private
+// character, and the letters of a guitarist's right hand are set in a text
+// font, where they are letters.
+func TestWhatMaestroWritesInFinaleFiles(t *testing.T) {
+	if got := enigmaText("^fontTxt(Times New Roman,4096)Moderato ^fontMus(Font0,0)^fontTxt(Times New Roman,4096) = 120"); got != "Moderato ♩ = 120" {
+		t.Errorf("the tempo reads %q", got)
+	}
+	for name, text := range map[string]bool{
+		"Finale Maestro Text": true, "Times New Roman": true, "Finale Maestro": false, "Bravura": false,
+	} {
+		if textFont(name) != text {
+			t.Errorf("%s: text font %v, want %v", name, !text, text)
+		}
+	}
+	r := &reader{skipped: map[string]int{}}
+	var m model.Marks
+	r.smuflArticulation(&m, 0xE4C0)
+	if len(m.Articulations) != 1 || m.Articulations[0] != model.Fermata {
+		t.Errorf("U+E4C0 is %v, want a fermata", m.Articulations)
+	}
+}

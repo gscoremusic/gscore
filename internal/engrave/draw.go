@@ -499,7 +499,12 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 			// side — the upper voice's accent over it, not down among the
 			// lower voice's notes and through their stems.
 			e.drawArticulations(m, p.x+e.noteheadWidth(p.value)/2, p.lo, p.hi, !e.curveAbove(p), p.index)
-			e.drawDynamic(m, p, b.index)
+			// A dynamic is said once, under the staff of notes: the tab
+			// drawn from the same music is the same line, not a second
+			// one to say it to.
+			if !e.staffMirrors {
+				e.drawDynamic(m, p, b.index)
+			}
 			e.spanAt(m, p, b.index)
 			e.slurAt(part, m, p, b.index)
 			// Before the words: the line a syllable before this one is
@@ -513,7 +518,11 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 			// hammer-ons and the slides are not here — they need the
 			// note after this one, so spanAt carries them.
 			e.drawTechniques(m, p)
-			e.drawFingering(p, m.Fingering)
+			// The fingers belong with the notes they are written for; on
+			// the tab drawn from them they land on the fret numbers.
+			if !e.staffMirrors {
+				e.drawFingering(p, m.Fingering)
+			}
 			// After the beams and the articulations, so a breath taken over
 			// a high run is set clear of them rather than through them.
 			e.drawBreath(p, m.Break, x)
@@ -1673,7 +1682,12 @@ func (e *engraver) drawAccidental(n *model.Note, at, y float64) {
 
 func (e *engraver) drawNoteHead(p *placed) {
 	n := p.note
-	e.drawAccidental(n, p.x, e.y+stepY(float64(p.step)))
+	// On a tab the fret is the note: no sharp or flat beside it, as a
+	// chord's frets have none. Drawn regardless, a single F sharp on a
+	// guitar's tab carried a sharp sign beside its 2.
+	if _, _, fretted := tabPosition(e.tab, n, e.tabShift); e.tab == nil || !fretted || n.Head == model.HeadSlash {
+		e.drawAccidental(n, p.x, e.y+stepY(float64(p.step)))
+	}
 	head := smufl.NoteheadGlyphOf(p.value, n.Head)
 	y := e.y + stepY(float64(p.step))
 	if e.tab != nil && e.fretNumber(n, p.x+e.headW(p.value)/2, y, p.index) {
