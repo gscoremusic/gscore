@@ -16,9 +16,10 @@
  *
  * Each release of Sibelius lays the inside out a little differently, so a
  * reader is for some releases and not others. This one is for the files of
- * Sibelius 3, and of Sibelius 8.6 to 2022.5. A file from any other release
- * is opened as far as its chunks, and then said to be one this cannot read yet — which is the
- * truth, and better than a page of notes in the wrong places.
+ * Sibelius 3, of Sibelius 7.5 and 8, and of Sibelius 8.6 to 2022.5. A file
+ * from any other release is opened as far as its chunks, and then said to
+ * be one this cannot read yet — which is the truth, and better than a page
+ * of notes in the wrong places.
  *
  * Nothing that is read is refused. What the file has that is not read is
  * counted and said.
@@ -64,10 +65,19 @@ func (p *Partial) Details() []string { return p.Notes }
 
 // The format versions this reads: the high half of the version word.
 const (
-	firstRead = 0x3f // Sibelius 8.6
-	lastRead  = 0x40 // Sibelius 2022.5
-	sibelius3 = 0x0a // read by payload3.go
+	sibelius75 = 0x3d // Sibelius 7.5 and 8: the notes are written shorter
+	firstRead  = 0x3f // Sibelius 8.6
+	lastRead   = 0x40 // Sibelius 2022.5
+	sibelius3  = 0x0a // read by payload3.go
 )
+
+// reads says a format version is one whose layout is known. Each was
+// worked out from files of that release and checked against what they
+// print; a release between two that are read is not read for being
+// between them — 8.1 to 8.5 has not been seen, and is not guessed at.
+func reads(hi uint32) bool {
+	return hi == sibelius3 || hi == sibelius75 || hi >= firstRead && hi <= lastRead
+}
 
 // release names the Sibelius that writes a format version, as near as it
 // is known.
@@ -119,9 +129,9 @@ func Import(r io.Reader) (*model.Score, error) {
 		return nil, fmt.Errorf("sibelius: %w", err)
 	}
 	hi := c.version >> 16
-	if hi != sibelius3 && (hi < firstRead || hi > lastRead) {
+	if !reads(hi) {
 		return nil, fmt.Errorf("sibelius: this file was saved by %s, whose layout gscore cannot read yet. "+
-			"Files from Sibelius 3, and from Sibelius 8.6 to 2022.5, are read; from Sibelius, "+
+			"Files from Sibelius 3, from Sibelius 7.5 and 8, and from Sibelius 8.6 to 2022.5, are read; from Sibelius, "+
 			"File ▸ Export ▸ MusicXML opens in gscore whatever the version", release(c.version))
 	}
 	var d *document

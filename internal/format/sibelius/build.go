@@ -177,7 +177,25 @@ func timeSigText(body []byte) (model.TimeSignature, bool) {
 		return model.TimeSignature{}, false
 	}
 	s, _, ok := readString(body, 6)
-	if !ok || !strings.Contains(s, `\n\`) {
+	if !ok {
+		return model.TimeSignature{}, false
+	}
+	// Common time and cut time are printed as one sign and not as two
+	// figures: a c or a C of the music font, which Sibelius keeps in the
+	// private-use page. The numbers beside it are the usual ones. Unread,
+	// a passage in common time was played in the meter before it — two
+	// bars of "The Sailboat" came out a beat too long for their barlines.
+	switch s {
+	case "\uf063", "c":
+		t, ok := timeSig(body)
+		t.Symbol = model.TimeCommon
+		return t, ok
+	case "\uf043", "C":
+		t, ok := timeSig(body)
+		t.Symbol = model.TimeCut
+		return t, ok
+	}
+	if !strings.Contains(s, `\n\`) {
 		return model.TimeSignature{}, false
 	}
 	return timeSig(body)
@@ -407,6 +425,7 @@ func (b *builder) staff(idx int, st staffRec, bars []barInfo) *model.Part {
 		type tuplet struct {
 			from, to       int
 			actual, normal int
+			hidden         bool
 		}
 		var voices [4][]entry
 		var tuplets [4][]tuplet
@@ -429,7 +448,7 @@ func (b *builder) staff(idx int, st staffRec, bars []barInfo) *model.Part {
 					continue
 				}
 				v := o.voice()
-				tuplets[v] = append(tuplets[v], tuplet{o.pos, o.pos + span(o.body), a, n})
+				tuplets[v] = append(tuplets[v], tuplet{o.pos, o.pos + span(o.body), a, n, o.hidden})
 			case tClef:
 				c, ok := b.clef(o.body)
 				if !ok {
@@ -520,9 +539,13 @@ func (b *builder) staff(idx int, st staffRec, bars []barInfo) *model.Part {
 				// sixteenths inside a triplet of eighths is nine in the time
 				// of four.
 				actual, normal := 1, 1
+				// Hidden only if every tuplet it stands in is: the figure
+				// drawn is the one somebody left showing.
+				hidden := true
 				for _, t := range tuplets[v] {
 					if e.pos >= t.from && e.pos <= t.to {
 						actual, normal = actual*t.actual, normal*t.normal
+						hidden = hidden && t.hidden
 					}
 				}
 				if actual > 1 {
@@ -531,7 +554,7 @@ func (b *builder) staff(idx int, st staffRec, bars []barInfo) *model.Part {
 				at := info.start + e.pos
 				el, mk := b.element(e.nr, dur)
 				if actual > 1 {
-					mk.Tuplet = &model.Tuplet{Actual: actual, Normal: normal}
+					mk.Tuplet = &model.Tuplet{Actual: actual, Normal: normal, Hidden: hidden}
 				}
 				if len(graces) > 0 {
 					// Drawn with the stroke through the stem, as Sibelius's
@@ -1091,6 +1114,9 @@ func (b *builder) noteRest(body []byte) (noteRest, error) {
 			b.miss("articulation (Sibelius 3's are not read yet)", "articulations (Sibelius 3's are not read yet)")
 		}
 		return readNoteRest3(body)
+	}
+	if b.doc.short {
+		return readNoteRestShort(body)
 	}
 	return readNoteRest(body)
 }

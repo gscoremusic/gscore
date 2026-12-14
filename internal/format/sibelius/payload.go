@@ -7,7 +7,8 @@
  * Permission is hereby granted, free of charge, under the terms of the MIT
  * licence; see the LICENSE file at the root of this repository.
  *
- * The inside of the score chunk, as Sibelius 8.6 to 2022.5 write it.
+ * The inside of the score chunk, as Sibelius 7.5, 8, and 8.6 to 2022.5
+ * write it.
  *
  * Nothing in it is named and nothing says how long it is. What is known was
  * worked out by reading files against the pages they print, and it is this.
@@ -26,7 +27,9 @@
  *	position  u16     where in the bar, in 256ths of a quarter note
  *	offsets   4×i32   how far it was dragged on the page
  *	voices    u8      a bit for each voice it is in
- *	48 ff 00 00 00 00 00 00 00 ff 00 …  ff ff ff ff 00 00 00 00
+ *	48 ff 00 00 00 00 00 00 00 ff
+ *	hidden    u8      1 for an object hidden from the page
+ *	…  ff ff ff ff 00 00 00 00
  *
  * after which comes what is particular to the type. A few types slip eight
  * bytes in after the first offset; they are told by what those bytes are.
@@ -72,7 +75,7 @@ const (
 const endOfBar = 0x7f00
 
 var (
-	anchor    = []byte{0x48, 0xff, 0, 0, 0, 0, 0, 0, 0, 0xff, 0}
+	anchor    = []byte{0x48, 0xff, 0, 0, 0, 0, 0, 0, 0, 0xff}
 	bodyMark  = []byte{0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0}
 	wideMark  = []byte{0, 0, 0, 2, 0, 0, 0, 1}
 	nameStyle = utf16be("text.instrumentname")
@@ -100,11 +103,13 @@ func findBars(p []byte, version uint32) []int {
 
 // object is one thing written in a bar.
 type object struct {
-	typ   byte
-	pos   int
-	mask  byte // voices
-	body  []byte
-	where int // offset of the anchor, for reports
+	typ  byte
+	pos  int
+	mask byte // voices
+	// hidden says the object is there and is not printed: Edit ▸ Hide.
+	hidden bool
+	body   []byte
+	where  int // offset of the anchor, for reports
 }
 
 type bar struct {
@@ -121,6 +126,7 @@ type staffRec struct {
 type document struct {
 	info   []string // the score's details: see scoreInfo
 	legacy *legacy  // set for a Sibelius 3 file; see payload3.go
+	short  bool     // notes are written the shorter way of Sibelius 7.5 and 8
 	header []object // before the first bar of the system staff
 	system []bar
 	staves []staffRec
@@ -161,13 +167,24 @@ func parse(p []byte, version uint32) (*document, error) {
 	objectsIn := func(lo, hi int) []object {
 		var out []object
 		for i := sort.SearchInts(anchors, lo+1); i < len(anchors) && anchors[i] < hi; i++ {
-			if o, ok := objectAt(p, anchors[i], hi); ok {
-				out = append(out, o)
+			o, ok := objectAt(p, anchors[i], hi)
+			if !ok {
+				continue
 			}
+			// What is hidden is left out, as it is left off the page —
+			// but for a tuplet, which is hidden for the eye and still
+			// there for the count. A piece in triplets throughout prints
+			// the 3 over its first bars and hides the rest; read without
+			// them, every note after was a third too long and ran into
+			// the next.
+			if o.hidden && o.typ != tTuplet {
+				continue
+			}
+			out = append(out, o)
 		}
 		return out
 	}
-	d := &document{info: scoreInfo(p)}
+	d := &document{info: scoreInfo(p), short: version>>16 < firstLong}
 	// The system staff's header: what stands before its first bar, which
 	// is the score's opening key and time.
 	d.header = objectsIn(max(0, bars[0]-0x2000), bars[0])
@@ -274,11 +291,11 @@ func splitHeader(objs []object) (bar, header []object) {
 // objectAt reads the object whose anchor is at a, with its body running no
 // further than hi.
 func objectAt(p []byte, a, hi int) (object, bool) {
-	if a < 0x1c || a+len(anchor) > len(p) {
+	if a < 0x1c || a+len(anchor)+1 > len(p) {
 		return object{}, false
 	}
-	o := object{mask: p[a-1], where: a}
-	if bytes.Equal(p[a-0x15:a-0xd], wideMark) {
+	o := object{mask: p[a-1], where: a, hidden: p[a+len(anchor)] != 0}
+	if wide(p, a) {
 		o.typ = p[a-0x1c]
 		o.pos = int(binary.BigEndian.Uint16(p[a-0x1b:]))
 	} else {
@@ -296,13 +313,23 @@ func objectAt(p []byte, a, hi int) (object, bool) {
 	if next := bytes.Index(p[start:hi], anchor); next >= 0 {
 		n := start + next
 		back := 0x14
-		if n >= 0x1c && bytes.Equal(p[n-0x15:n-0xd], wideMark) {
+		if n >= 0x1c && wide(p, n) {
 			back = 0x1c
 		}
 		stop = max(start, n-back)
 	}
 	o.body = p[start:stop]
 	return o, true
+}
+
+// wide says the object whose anchor is at a is of the kind that slips eight
+// bytes in after its first offset: a 2 and then a 1 — or, in the files of
+// Sibelius 7.5 and 8, a 2 and a 2, which is how every time signature and
+// key change after the first is written there. Read as the narrow kind,
+// the type was taken from the middle of an offset and the change of meter
+// at bar 64 of "The Sailboat" was not seen at all.
+func wide(p []byte, a int) bool {
+	return bytes.Equal(p[a-0x15:a-0xe], wideMark[:7]) && (p[a-0xe] == 1 || p[a-0xe] == 2)
 }
 
 // voice is the first voice the object is in, from 0.
@@ -443,6 +470,76 @@ func readNoteRest(b []byte) (noteRest, error) {
 		q = end + 2
 	}
 	return nr, nil
+}
+
+// firstLong is the first format version whose notes repeat their staff step
+// after the pitch, which is how readNoteRest finds where each one ends.
+const firstLong = 0x3f
+
+// shortTie is what a tied note of Sibelius 7.5 and 8 carries between its
+// flags and its step.
+const shortTie = 63
+
+// recordTail is what follows the last note of a record, and a rest's value
+// where it has no notes at all.
+var recordTail = []byte{0x1d, 0x02}
+
+// readNoteRestShort reads the body of a note, chord or rest as Sibelius 7.5
+// and 8 write it.
+//
+// The record opens as the later one does — the value, the articulations,
+// how many notes — and each note is the same 0x4b, flags, staff step and
+// doubled key number, then the notehead's nudge and a byte of flags. What
+// differs is how a note ends. The later files write the step a second time
+// and a note is found by it; these close a note with 0xff and write
+// nothing after, so the next note, or the tail of the record, begins
+// there. How many bytes stand before that 0xff goes by the flags — three
+// or six, in every file seen — so the end is looked for rather than
+// counted. A tied note carries its tie between the flags and the step, as
+// later, but as sixty-three bytes of numbers where the later files spell
+// out the tie's style.
+func readNoteRestShort(b []byte) (noteRest, error) {
+	if len(b) < 8 {
+		return noteRest{}, errors.New("a note record is cut short")
+	}
+	nr := noteRest{code: b[0] &^ 0x40, grace: b[0]&0x40 != 0, artic: binary.BigEndian.Uint16(b[2:])}
+	n := int(b[7])
+	q := 8
+	for i := 0; i < n; i++ {
+		if q+2 > len(b) || b[q] != 0x4b {
+			return nr, fmt.Errorf("note %d of a chord of %d is not where it should be", i+1, n)
+		}
+		tied := b[q+1]&0x80 != 0
+		j := q + 2
+		if tied {
+			j += shortTie
+		}
+		if j+4 > len(b) || b[j+1]%2 != 0 || !fits(int(b[j]), int(b[j+1])/2) {
+			return nr, errors.New("a note's pitch is not where it should be")
+		}
+		end := shortNoteEnd(b, j+4, i == n-1)
+		if end < 0 {
+			return nr, errors.New("a note does not end where it should")
+		}
+		nr.notes = append(nr.notes, note{diatonic: int(b[j]), midi: int(b[j+1]) / 2, tied: tied})
+		q = end + 1
+	}
+	return nr, nil
+}
+
+// shortNoteEnd finds the 0xff a note closes with, from from: the one
+// followed by the next note of the chord, or by the record's tail after
+// the last.
+func shortNoteEnd(b []byte, from int, last bool) int {
+	for k := from; k < from+16 && k+1 < len(b); k++ {
+		if b[k] != 0xff {
+			continue
+		}
+		if last && bytes.HasPrefix(b[k+1:], recordTail) || !last && b[k+1] == 0x4b {
+			return k
+		}
+	}
+	return -1
 }
 
 // nextNote finds the next note of a chord from from: the 0x4b a note opens
