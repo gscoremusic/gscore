@@ -120,6 +120,7 @@ type staffRec struct {
 
 type document struct {
 	info   []string // the score's details: see scoreInfo
+	legacy *legacy  // set for a Sibelius 3 file; see payload3.go
 	header []object // before the first bar of the system staff
 	system []bar
 	staves []staffRec

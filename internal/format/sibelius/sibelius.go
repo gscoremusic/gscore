@@ -16,8 +16,8 @@
  *
  * Each release of Sibelius lays the inside out a little differently, so a
  * reader is for some releases and not others. This one is for the files of
- * Sibelius 8.6 to 2022.5. A file from any other release is opened as far as
- * its chunks, and then said to be one this cannot read yet — which is the
+ * Sibelius 3, and of Sibelius 8.6 to 2022.5. A file from any other release
+ * is opened as far as its chunks, and then said to be one this cannot read yet — which is the
  * truth, and better than a page of notes in the wrong places.
  *
  * Nothing that is read is refused. What the file has that is not read is
@@ -66,6 +66,7 @@ func (p *Partial) Details() []string { return p.Notes }
 const (
 	firstRead = 0x3f // Sibelius 8.6
 	lastRead  = 0x40 // Sibelius 2022.5
+	sibelius3 = 0x0a // read by payload3.go
 )
 
 // release names the Sibelius that writes a format version, as near as it
@@ -94,8 +95,14 @@ func release(v uint32) string {
 		return "Sibelius 6"
 	case hi >= 0x2d:
 		return "Sibelius 5"
+	case hi >= 0x1b:
+		return "Sibelius 4"
+	case hi >= 0x0a:
+		return "Sibelius 3"
+	case hi >= 0x08:
+		return "Sibelius 2"
 	}
-	return "an early Sibelius"
+	return "Sibelius 1"
 }
 
 // Import reads a Sibelius file into a score.
@@ -111,12 +118,18 @@ func Import(r io.Reader) (*model.Score, error) {
 	if err != nil {
 		return nil, fmt.Errorf("sibelius: %w", err)
 	}
-	if hi := c.version >> 16; hi < firstRead || hi > lastRead {
+	hi := c.version >> 16
+	if hi != sibelius3 && (hi < firstRead || hi > lastRead) {
 		return nil, fmt.Errorf("sibelius: this file was saved by %s, whose layout gscore cannot read yet. "+
-			"Files from Sibelius 8.6 to 2022.5 are read; from Sibelius, File ▸ Export ▸ MusicXML "+
-			"opens in gscore whatever the version", release(c.version))
+			"Files from Sibelius 3, and from Sibelius 8.6 to 2022.5, are read; from Sibelius, "+
+			"File ▸ Export ▸ MusicXML opens in gscore whatever the version", release(c.version))
 	}
-	d, err := parse(c.payload, c.version)
+	var d *document
+	if hi == sibelius3 {
+		d, err = parse3(c.payload)
+	} else {
+		d, err = parse(c.payload, c.version)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("sibelius: %w", err)
 	}

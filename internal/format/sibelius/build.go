@@ -207,7 +207,7 @@ func timeSig(body []byte) (model.TimeSignature, bool) {
 // systemText reads words written over the whole score: the title and the
 // credits, which are the score's, and the tempo, which is the bar's.
 func (b *builder) systemText(s *model.Score, info *barInfo, i int, o object) {
-	words, style, ok := text(o.body)
+	words, style, ok := b.text(o.body)
 	if !ok {
 		b.miss("piece of text", "pieces of text")
 		return
@@ -240,10 +240,11 @@ func (b *builder) systemText(s *model.Score, info *barInfo, i int, o object) {
 	}
 }
 
-var metronome = regexp.MustCompile(`\\ctext\.character\.musictext\\(?:\\[^\\]*\\)*([a-z])(\.?)(?:\\[^\\]*\\)*\s*=\s*(?:c\.\s*)?(\d+)`)
+var metronome = regexp.MustCompile(`\\(?:ctext\.character\.musictext|fOpus[^\\]*)\\(?:\\[^\\]*\\)*([a-z])(?:\\[^\\]*\\)*(\.?)(?:\\[^\\]*\\)*\s*=\s*(?:c\.\s*)?(\d+)`)
 
 // tempoFrom reads "Andantino (♩. = 58)", where the note is a letter in the
-// music font: q a quarter, e an eighth, h a half, w a whole.
+// music font — Opus Text, in Sibelius 3 — q a quarter, e an eighth, h a
+// half, w a whole, and the dot may come after the font is changed back.
 func tempoFrom(words string) model.Tempo {
 	t := model.Tempo{BPM: 120, Unit: model.Duration{Num: 1, Den: 4}}
 	if m := metronome.FindStringSubmatchIndex(words); m != nil {
@@ -350,6 +351,11 @@ func (b *builder) staff(idx int, st staffRec, bars []barInfo) *model.Part {
 			if o.typ == tOctava {
 				name, _, _ := findString(o.body, "line.staff.octava.")
 				switch {
+				case b.doc.legacy != nil:
+					if ln.octave = octave3(o.body); ln.octave == 0 {
+						b.miss("octave line", "octave lines")
+						continue
+					}
 				case strings.HasSuffix(name, "plus8"):
 					ln.octave = 1
 				case strings.HasSuffix(name, "minus8"):
@@ -409,7 +415,7 @@ func (b *builder) staff(idx int, st staffRec, bars []barInfo) *model.Part {
 		for _, o := range br.objects {
 			switch o.typ {
 			case tNoteRest:
-				nr, err := readNoteRest(o.body)
+				nr, err := b.noteRest(o.body)
 				if err != nil {
 					b.miss("note that could not be made out", "notes that could not be made out")
 					continue
@@ -417,7 +423,7 @@ func (b *builder) staff(idx int, st staffRec, bars []barInfo) *model.Part {
 				v := o.voice()
 				voices[v] = append(voices[v], entry{o.pos, nr})
 			case tTuplet:
-				a, n := tupletRatio(o.body)
+				a, n := b.tupletRatio(o.body)
 				if a == 0 {
 					b.miss("tuplet", "tuplets")
 					continue
@@ -444,6 +450,9 @@ func (b *builder) staff(idx int, st staffRec, bars []barInfo) *model.Part {
 			case tStaffText, tArpeggio:
 				marks = append(marks, o)
 			case tLyric:
+				if b.doc.legacy != nil {
+					continue // Sibelius 3's is the line under a held syllable
+				}
 				text, verse, endsWord, notes, ok := readLyric(o.body)
 				if !ok {
 					b.miss("lyric", "lyrics")
@@ -480,7 +489,9 @@ func (b *builder) staff(idx int, st staffRec, bars []barInfo) *model.Part {
 			voice := &model.Voice{}
 			cursor := 0
 			if len(es) == 0 {
-				voice.Elements = append(voice.Elements, &model.Rest{Dur: ticks(info.length)})
+				r := &model.Rest{Dur: ticks(info.length)}
+				voice.Elements = append(voice.Elements, r)
+				placedHere = append(placedHere, placed{info.start, v, r, &r.Marks})
 			}
 			var graces []*model.Note
 			for _, e := range es {
@@ -505,19 +516,22 @@ func (b *builder) staff(idx int, st staffRec, bars []barInfo) *model.Part {
 					continue
 				}
 				dur := written
-				var tup *tuplet
-				for k := range tuplets[v] {
-					t := &tuplets[v][k]
+				// Every tuplet the note stands in counts: a triplet of
+				// sixteenths inside a triplet of eighths is nine in the time
+				// of four.
+				actual, normal := 1, 1
+				for _, t := range tuplets[v] {
 					if e.pos >= t.from && e.pos <= t.to {
-						tup = t
-						dur = written.Scale(t.normal, t.actual)
-						break
+						actual, normal = actual*t.actual, normal*t.normal
 					}
+				}
+				if actual > 1 {
+					dur = written.Scale(normal, actual)
 				}
 				at := info.start + e.pos
 				el, mk := b.element(e.nr, dur)
-				if tup != nil {
-					mk.Tuplet = &model.Tuplet{Actual: tup.actual, Normal: tup.normal}
+				if actual > 1 {
+					mk.Tuplet = &model.Tuplet{Actual: actual, Normal: normal}
 				}
 				if len(graces) > 0 {
 					// Drawn with the stroke through the stem, as Sibelius's
@@ -570,6 +584,11 @@ func (b *builder) staff(idx int, st staffRec, bars []barInfo) *model.Part {
 		for _, o := range marks {
 			pl := firstAt(placedHere, info.start+o.pos, o.voice())
 			if pl == nil {
+				// Written in a voice with nothing in it in this bar: it
+				// stands on what the bar does have.
+				pl = firstAt(placedHere, info.start+o.pos, -1)
+			}
+			if pl == nil {
 				b.miss("mark with no note to stand on", "marks with no note to stand on")
 				continue
 			}
@@ -579,7 +598,7 @@ func (b *builder) staff(idx int, st staffRec, bars []barInfo) *model.Part {
 			case tStaffText:
 				// A name for the staff, written on it — or a change of
 				// instrument at the very start, which is the same thing.
-				if words, style, ok := text(o.body); ok && (strings.Contains(style, "instrumentname") ||
+				if words, style, ok := b.text(o.body); ok && (strings.Contains(style, "instrumentname") ||
 					strings.Contains(style, "instrumentchange") && i == 0 && o.pos == 0) {
 					if b.labels == nil {
 						b.labels = map[int]string{}
@@ -925,6 +944,13 @@ func tupletRatio(body []byte) (actual, normal int) {
 // clef reads a clef object: its body is the clef's name.
 func (b *builder) clef(body []byte) (model.Clef, bool) {
 	name, _, ok := readString(body, 0)
+	if b.doc.legacy != nil && len(body) > 0 {
+		name, ok = clefs3[body[0]]
+		if !ok {
+			b.miss("clef of a kind not read yet", "clefs of kinds not read yet")
+			return model.Treble, false
+		}
+	}
 	if !ok || !strings.HasPrefix(name, "clef.") {
 		return model.Treble, false
 	}
@@ -952,7 +978,7 @@ func (b *builder) clef(body []byte) (model.Clef, bool) {
 // staffText reads words written on a staff: a dynamic, or anything else as
 // a text mark.
 func (b *builder) staffText(o object, mk *model.Marks) {
-	words, style, ok := text(o.body)
+	words, style, ok := b.text(o.body)
 	if !ok {
 		b.miss("piece of text", "pieces of text")
 		return
@@ -972,6 +998,10 @@ func (b *builder) staffText(o object, mk *model.Marks) {
 				return
 			}
 		}
+	}
+	if strings.Contains(style, "fingering") {
+		mk.Fingering = append(mk.Fingering, plain)
+		return
 	}
 	tm := model.TextMark{Text: plain}
 	switch {
@@ -1039,4 +1069,35 @@ func (b *builder) group(s *model.Score) {
 		}
 	}
 	sort.SliceStable(s.Groups, func(a, c int) bool { return s.Groups[a].First < s.Groups[c].First })
+}
+
+// The readers below are the two layouts' differences, asked of the
+// layout the file has: the newer files name their styles and clefs, and
+// Sibelius 3 numbers them. See payload3.go.
+
+func (b *builder) text(body []byte) (words, style string, ok bool) {
+	if b.doc.legacy != nil {
+		return text3(body, b.doc.legacy.styles)
+	}
+	return text(body)
+}
+
+func (b *builder) noteRest(body []byte) (noteRest, error) {
+	if b.doc.legacy != nil {
+		// Sibelius 3 keeps a note's articulations in the same word as the
+		// newer files, by a numbering not yet worked out; they are said
+		// and not guessed.
+		if len(body) > 3 && body[0]&0x40 == 0 && (body[2] != 0 || body[3] != 0) {
+			b.miss("articulation (Sibelius 3's are not read yet)", "articulations (Sibelius 3's are not read yet)")
+		}
+		return readNoteRest3(body)
+	}
+	return readNoteRest(body)
+}
+
+func (b *builder) tupletRatio(body []byte) (actual, normal int) {
+	if b.doc.legacy != nil {
+		return tupletRatio3(body)
+	}
+	return tupletRatio(body)
 }

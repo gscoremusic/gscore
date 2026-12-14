@@ -759,8 +759,8 @@ Petaluma with its chords in Petaluma Script.
 Reads: ABC, Finale `.musx` and the older `.mus`, GUIDO, MuseScore
 `.mscz`/`.mscx`, MusicXML (`.musicxml`, `.xml`, `.mxl`), NoteWorthy
 `.nwctxt`/`.nwc`, Guitar Pro (`.gp3`, `.gp4`, `.gp5`, and 7 and 8's `.gp`), Power Tab
-(`.ptb`, from Power Tab Editor 1.7), Sibelius (`.sib`, saved by Sibelius 8.6
-to 2022.5), ASCII tablature (`.tab`, `.btab`, `.txt`), and `.gscore`.
+(`.ptb`, from Power Tab Editor 1.7), Sibelius (`.sib`, saved by Sibelius 3,
+or by Sibelius 8.6 to 2022.5), ASCII tablature (`.tab`, `.btab`, `.txt`), and `.gscore`.
 A Sibelius file from another release says which one saved it; from Sibelius,
 <span class="menu-path">File → Export → MusicXML</span> opens in Gscore
 whatever the release. What is not a score file yet goes through

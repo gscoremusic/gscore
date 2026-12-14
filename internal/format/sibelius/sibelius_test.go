@@ -43,7 +43,9 @@ func scrambled(t *testing.T, version, seed uint32, payload []byte) []byte {
 	b.Write(make([]byte, 0x17))
 	word(seed)
 	b.Write(make([]byte, 0x23))
-	word(0) // items
+	if version > 0x210000 {
+		word(0) // items: a count only the newer containers have
+	}
 	k := newKeystream(seed)
 	for _, c := range z.Bytes() {
 		b.WriteByte(c ^ k.next())
@@ -376,4 +378,100 @@ func describe(e model.Element) string {
 		s += fmt.Sprintf("{clef %v}", *mk.Clef)
 	}
 	return s
+}
+
+func TestReleasesAreNamed(t *testing.T) {
+	for v, want := range map[uint32]string{
+		0x00080008: "Sibelius 2", 0x000a0019: "Sibelius 3", 0x00360002: "Sibelius 6",
+		0x003f0004: "Sibelius 8.6 to 2020.1", 0x00440001: "Sibelius 2024 or later",
+	} {
+		if got := release(v); got != want {
+			t.Errorf("%#x: %q, want %q", v, got, want)
+		}
+	}
+}
+
+func TestASibelius3NoteIsTenBytes(t *testing.T) {
+	b := []byte{0x08, 0x01, 0, 0, 0, 0, 0, 0, 2, // a quarter, two notes
+		0x4b, 0x00, 36, 124, 0, 8, 0, 0, 0, 0xff, // D4
+		0x4b, 0x80, 0x4c, 0, 0, 0, 0, 2, 0, 43, 148, 0, 8, 0, 0, 0, 0xff, // A4, tied
+		6, 0, 0, 0}
+	nr, err := readNoteRest3(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(nr.notes) != 2 || nr.notes[0].midi != 62 || nr.notes[1].midi != 74 || !nr.notes[1].tied {
+		t.Fatalf("read %+v", nr.notes)
+	}
+}
+
+func TestSibelius3NumbersItsStyles(t *testing.T) {
+	styles := []string{"Common symbols", "Special noteheads etc.", "Special symbols", "Title"}
+	b := []byte{0x20}
+	u := utf16be("White Christmas")
+	b = binary.BigEndian.AppendUint32(b, uint32(len(u)))
+	b = append(append(b, u...), 3, 0, 0)
+	words, style, ok := text3(b, styles)
+	if !ok || words != "White Christmas" || !strings.HasSuffix(style, ".title") {
+		t.Errorf("read %q in %q", words, style)
+	}
+
+	// A tuplet: its figure, its style, three bytes, the ratio.
+	tu := []byte{0, 0, 0, 0x66, 0, 0, 0, 0, 0x11, 0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0x20, 0, 0, 0, 2, 0, '5', 0x19, 0, 0, 0x20, 5, 4}
+	if a, n := tupletRatio3(tu); a != 5 || n != 4 {
+		t.Errorf("a quintuplet read as %d:%d", a, n)
+	}
+
+	if got := tempoFrom(`\fOpus Text\q\f_\. = 48`); got.BPM != 48 || got.Unit != (model.Duration{Num: 3, Den: 8}) {
+		t.Errorf("a Sibelius 3 metronome mark read as %+v", got)
+	}
+}
+
+// A whole Sibelius 3 score, as small as one can be: a system staff of one
+// bar, one piano staff of one bar holding a whole-note G, and the list of
+// instruments after the music.
+func TestASibelius3ScoreIsRead(t *testing.T) {
+	var p []byte
+	object := func(typ byte, pos uint16, voices byte, body ...byte) {
+		p = append(p, typ, byte(pos>>8), byte(pos), 0, 0, 0, 0, voices, 0x0c, 0, 0, 0, 0, 0, 0xff)
+		p = append(p, body...)
+	}
+	str := func(s string) {
+		u := utf16be(s)
+		p = binary.BigEndian.AppendUint32(p, uint32(len(u)))
+		p = append(p, u...)
+	}
+	bar := func(n byte) { p = append(p, 0, 5, 0, 0, 1, 0, 0, 0, 0, 0, n) }
+
+	p = append(p, make([]byte, 64)...)
+	object(tKey, endOfBar, 0x0f, 1, 3, 2, 0) // G major, for the score
+	bar(0)                                   // the system staff's bar
+	p = append(p, 6, 1, 0, 0x20, 0, 0, 0, 0)
+	object(tClef, endOfBar, 0x0f, 0, 1, 0) // treble
+	object(tKey, endOfBar, 0x0f, 1, 3, 2, 0)
+	object(tInstrument, endOfBar, 0x0f, 0, 0, 0, 0, 0, 0)
+	bar(1)
+	object(tNoteRest, 0, 1, 0x0a, 1, 0, 0, 0, 0, 0, 0, 1,
+		0x4b, 0, 39, 134, 0, 8, 0, 0, 0, 0xff, 6, 0, 0, 0) // G4, a whole note
+	p = append(p, 6, 1, 0, 0x20)
+	for _, s := range []string{"Piano", "Pno.", "KeyboardBracket", "WHITENOTES", "Piano"} {
+		str(s)
+	}
+	p = binary.BigEndian.AppendUint32(p, 1)
+
+	s, err := Import(bytes.NewReader(scrambled(t, 0x000a0019, 0x1234, p)))
+	if s == nil {
+		t.Fatal(err)
+	}
+	if len(s.Parts) != 1 || s.Parts[0].Name != "Piano" || s.Parts[0].Key.Fifths != 1 || s.Parts[0].Clef != model.Treble {
+		t.Fatalf("parts: %+v", s.Parts)
+	}
+	m := s.Parts[0].Measures
+	if len(m) != 1 || len(m[0].Voices) == 0 || len(m[0].Voices[0].Elements) != 1 {
+		t.Fatalf("bars: %+v", m)
+	}
+	n, ok := m[0].Voices[0].Elements[0].(*model.Note)
+	if !ok || n.Pitch.MIDI() != 67 || n.Dur != (model.Duration{Num: 1, Den: 1}) {
+		t.Fatalf("the note is %#v", m[0].Voices[0].Elements[0])
+	}
 }
