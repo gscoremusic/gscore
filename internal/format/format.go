@@ -114,8 +114,9 @@ func matches(exts []string, ext string) bool {
 // gscore does read.
 var otherPrograms = map[string]string{
 	// Finale is not here: both of its formats are read, the .musx and the
-	// older binary .mus — see internal/format/enigma.
-	".sib":    "Sibelius",
+	// older binary .mus — see internal/format/enigma. Nor is Sibelius,
+	// whose .sib is opened for the releases internal/format/sibelius
+	// knows and explained for the others.
 	".dorico": "Dorico",
 	".cap":    "capella",
 	".capx":   "capella",

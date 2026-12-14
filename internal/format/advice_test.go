@@ -22,6 +22,7 @@ import (
 	_ "github.com/stricaud/gscore/internal/format/musescore"
 	_ "github.com/stricaud/gscore/internal/format/musicxml"
 	_ "github.com/stricaud/gscore/internal/format/nwc"
+	_ "github.com/stricaud/gscore/internal/format/sibelius"
 )
 
 // What a file gscore will not open is told.
@@ -32,7 +33,7 @@ import (
 // MusicXML — so it may as well be given.
 func TestAFileThatCannotBeOpenedSaysWhatToDo(t *testing.T) {
 	for _, tc := range []struct{ name, want string }{
-		{"Overture.sib", "Sibelius"},
+		{"Overture.cap", "capella"},
 		{"score.dorico", "Dorico"},
 		{"a scan.pdf", "picture of a score"},
 	} {
@@ -97,5 +98,17 @@ func TestReadableListsEveryImporter(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("Readable() is %q, which leaves out %s", got, want)
 		}
+	}
+}
+
+// A Sibelius file is claimed by the Sibelius reader, which opens the
+// releases it knows and says which one wrote a file it does not.
+func TestSibeliusFilesAreClaimed(t *testing.T) {
+	imp, err := format.ImporterFor("Overture.sib")
+	if err != nil {
+		t.Fatalf("a .sib is not claimed by anything: %v", err)
+	}
+	if imp.Name() != "Sibelius" {
+		t.Errorf("%q claims a .sib, want Sibelius", imp.Name())
 	}
 }
