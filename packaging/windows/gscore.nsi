@@ -122,7 +122,7 @@ Section "Gscore" SecMain
 	WriteRegStr HKLM "${UNINST_KEY}" "DisplayIcon"     "$INSTDIR\gscore.ico"
 	WriteRegStr HKLM "${UNINST_KEY}" "Publisher"       "Sebastien Tricaud"
 	WriteRegStr HKLM "${UNINST_KEY}" "URLInfoAbout" \
-		"https://github.com/stricaud/gscore"
+		"https://github.com/gscoremusic/gscore"
 	WriteRegStr HKLM "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
 	WriteRegStr HKLM "${UNINST_KEY}" "UninstallString" \
 		'"$INSTDIR\uninstall.exe"'

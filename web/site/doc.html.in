@@ -18,7 +18,7 @@
   <nav>
     <a href="@ROOT@scores/">Scores</a>
     <a href="@ROOT@docs/">Docs</a>
-    <a href="https://github.com/stricaud/gscore">Source</a>
+    <a href="https://github.com/gscoremusic/gscore">Source</a>
     <a class="cta" href="@ROOT@app/">Open the editor</a>
   </nav>
 </header>

@@ -16,7 +16,7 @@ open http://localhost:8000/samples/embed.html
 
 It has to be served rather than opened as a file, because WebAssembly will not
 start from a `file://` URL. Pointing the frames at a published copy such as
-`https://stricaud.github.io/gscore/app/` needs no build at all.
+`https://gscore.music/app/` needs no build at all.
 
 One thing to watch: `score=` is resolved against the **gscore page**, not
 against your page. The sample reaches back out with `../../samples/…` for
@@ -25,7 +25,7 @@ exactly that reason; an absolute URL avoids the question.
 ## The short version
 
 ```html
-<iframe src="https://stricaud.github.io/gscore/app/?player=1&score=tune.abc"
+<iframe src="https://gscore.music/app/?player=1&score=tune.abc"
         width="100%" height="220" style="border:0"></iframe>
 ```
 
@@ -141,7 +141,7 @@ music ends up somewhere other than the writing. So write it where it belongs
 and load one script:
 
 ```html
-<script src="https://stricaud.github.io/gscore/app/embed.js"></script>
+<script src="https://gscore.music/app/embed.js"></script>
 
 <div class="gscore">
 X:1
@@ -218,7 +218,7 @@ A page that writes music into itself later can engrave it with
 `window.gscoreEmbed(element)`.
 
 There is a page about all of this, with the snippet written for you as you
-type, at [stricaud.github.io/gscore/embed.html](https://stricaud.github.io/gscore/embed.html).
+type, at [gscore.music/embed.html](https://gscore.music/embed.html).
 
 ## The script from a CDN
 
@@ -227,12 +227,12 @@ serves any file of a public GitHub repository, so there is nothing to
 publish and nothing to set up:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/stricaud/gscore@latest/web/site/embed.js"
-        data-app="https://stricaud.github.io/gscore/app/"></script>
+<script src="https://cdn.jsdelivr.net/gh/gscoremusic/gscore@latest/web/site/embed.js"
+        data-app="https://gscore.music/app/"></script>
 ```
 
 `@latest` follows the newest release. Put a release tag there instead —
-`@v` and the number on the [releases page](https://github.com/stricaud/gscore/releases) —
+`@v` and the number on the [releases page](https://github.com/gscoremusic/gscore/releases) —
 and the script a page loads never changes under it, which is what a page
 that has to go on working wants.
 

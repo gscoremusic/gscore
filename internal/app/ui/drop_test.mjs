@@ -14,7 +14,7 @@
  * else, so a score dropped on the toolbar, on the menus or in the margin
  * took the browser away to the file — and from a page served over https it
  * then refused the file:// it had just been sent to: "Security Error:
- * Content at https://stricaud.github.io/gscore/app/ may not load or link to
+ * Content at https://gscore.music/app/ may not load or link to
  * file:///". Reported from Firefox, opening a .musx.
  *
  * So the window takes the drop, and there is nowhere on the page that is not

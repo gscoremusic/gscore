@@ -2064,7 +2064,7 @@ async function action(name) {
       await openPalette();
       break;
     case "report-bug":
-      window.open("https://github.com/stricaud/gscore/issues", "_blank");
+      window.open("https://github.com/gscoremusic/gscore/issues", "_blank");
       break;
     case "import-log":
       showImportLog();

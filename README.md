@@ -75,7 +75,7 @@ And the rest, briefly:
 
 ## Install
 
-From [the latest release](https://github.com/stricaud/gscore/releases/latest):
+From [the latest release](https://github.com/gscoremusic/gscore/releases/latest):
 
 | | Download | Then |
 |---|---|---|
@@ -96,14 +96,14 @@ can show it and play it with nothing behind it but a file host.
 A score kept in a file, in a frame:
 
 ```html
-<iframe src="https://stricaud.github.io/gscore/app/?player=1&score=https://example.org/tune.abc"
+<iframe src="https://gscore.music/app/?player=1&score=https://example.org/tune.abc"
         width="100%" height="220" style="border:0"></iframe>
 ```
 
 Or the music written into the page itself, and one script:
 
 ```html
-<script src="https://stricaud.github.io/gscore/app/embed.js"></script>
+<script src="https://gscore.music/app/embed.js"></script>
 
 <div class="gscore">
 X:1
@@ -124,8 +124,8 @@ Yes, and there is nothing to publish: [jsDelivr](https://www.jsdelivr.com/)
 serves any file of a public GitHub repository.
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/stricaud/gscore@latest/web/site/embed.js"
-        data-app="https://stricaud.github.io/gscore/app/"></script>
+<script src="https://cdn.jsdelivr.net/gh/gscoremusic/gscore@latest/web/site/embed.js"
+        data-app="https://gscore.music/app/"></script>
 ```
 
 `@latest` follows the newest release; put a release tag there instead (`@v`
@@ -140,7 +140,7 @@ are in [the embedding guide](docs/embedding.md).
 ## Documentation
 
 Everything is published at
-[stricaud.github.io/gscore/docs/](https://stricaud.github.io/gscore/docs/),
+[gscore.music/docs/](https://gscore.music/docs/),
 built from the [`docs/`](docs/) folder. The places to start:
 
 - [Quick start](docs/quickstart.md): twenty minutes from opening it to a

@@ -19,7 +19,7 @@
  * So: write the tune in the page and load this. Every element it finds is
  * engraved in place, and the text stays in the page where it was typed.
  *
- *     <script src="https://stricaud.github.io/gscore/app/embed.js"></script>
+ *     <script src="https://gscore.music/app/embed.js"></script>
  *
  *     <div class="gscore">
  *     X:1
@@ -48,7 +48,7 @@
   // own copy of this script but uses a gscore hosted elsewhere — or the
   // other way round.
   //
-  //     <script src="embed.js" data-app="https://stricaud.github.io/gscore/app/">
+  //     <script src="embed.js" data-app="https://gscore.music/app/">
   const APP = self && self.dataset.app
     ? new URL(self.dataset.app, location.href).href.replace(/\/?$/, "/") +
       "index.html"

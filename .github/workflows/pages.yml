@@ -1,6 +1,6 @@
-# Build the gscore web site and publish it to GitHub Pages.
+# Build the gscore web site and check it; gscoremusic/website publishes it.
 #
-# What lands at https://stricaud.github.io/gscore/ :
+# What lands at https://gscore.music/ :
 #
 #   /          the front page, with music in it that plays and can be shared
 #   /app/      the editor — the whole program compiled to WebAssembly, the
@@ -8,8 +8,12 @@
 #   /scores/   every sample, engraved by gscore, in every format it writes
 #   /docs/     the markdown in docs/, as pages
 #
-# Pages must be set to "GitHub Actions" as its source, once, in the
-# repository's Settings → Pages.
+# The site is served from its own repository, gscoremusic/website, which
+# owns the domain and builds the site from this one. This workflow is the
+# site's test: every push to main builds it and checks every page and every
+# link in it, and then tells the website to rebuild — which needs a secret
+# here, WEBSITE_TOKEN: a fine-grained token with "Contents: read and write"
+# on gscoremusic/website. Without it the website still rebuilds every night.
 
 name: Pages
 
@@ -20,11 +24,7 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
-# One deployment at a time; a run already under way is left to finish rather
-# than cancelled, so a half-published site is never served.
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -205,38 +205,37 @@ jobs:
             echo "the front page is $size bytes; the engravings have got into it" >&2
             exit 1; }
 
-          # The site is published under a path, not at the root of a domain,
-          # so an asset asked for as "/font.otf" is looked for on the domain
-          # root and is not there. Requests the WebAssembly core answers are
-          # fine absolute — the shim intercepts those before they go out —
-          # but a file the browser loads itself must be relative.
+          # The site has to work under a path as well as at the root of a
+          # domain — gscore.music serves it at the root, a fork's Pages at
+          # /gscore/, a copy on somebody's own server wherever they put it
+          # — so an asset asked for as "/font.otf" is looked for on the
+          # domain root and is not there. Requests the WebAssembly core
+          # answers are fine absolute — the shim intercepts those before
+          # they go out — but a file the browser loads itself must be
+          # relative.
           if grep -nE '(url\(|src=|href=)"?/[a-zA-Z]' \
                web/dist/site.css web/dist/index.html \
                web/dist/app/style.css web/dist/app/index.html; then
-            echo "absolute asset path above: it will 404 under /gscore/" >&2
+            echo "absolute asset path above: it will 404 anywhere but a domain root" >&2
             exit 1
           fi
           echo "editor: $(du -h web/dist/app/gscore.wasm | cut -f1)"
 
-      - uses: actions/configure-pages@v5
-        with:
-          # Turn Pages on if it is not already. Choosing "GitHub Actions" as
-          # the source in Settings does not create the site itself, and the
-          # site is not created until something deploys to it — so without
-          # this the first run has nowhere to go and fails here.
-          enablement: true
-
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: web/dist
-
-  deploy:
+  # The website rebuilds from main. A repository dispatch is how one
+  # repository's workflow starts another's, and it takes a token with
+  # write access to the other repository; GITHUB_TOKEN has none.
+  publish:
     needs: build
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Ask gscoremusic/website to rebuild
+        env:
+          GH_TOKEN: ${{ secrets.WEBSITE_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "no WEBSITE_TOKEN secret: the website will pick this up in its nightly build"
+            exit 0
+          fi
+          gh api repos/gscoremusic/website/dispatches \
+            -f event_type=gscore-updated -f "client_payload[ref]=$GITHUB_SHA"

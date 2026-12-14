@@ -23,7 +23,7 @@ What they share is the header, the offset the payload starts at, the way the
 notes themselves are stored — and the document model, which is the same one
 the `.musx` carries as XML. That last point is the whole reason this is a few
 hundred lines rather than a second program: `build` in
-[`internal/format/enigma/enigma.go`](https://github.com/stricaud/gscore/tree/main/internal/format/enigma/enigma.go)
+[`internal/format/enigma/enigma.go`](https://github.com/gscoremusic/gscore/tree/main/internal/format/enigma/enigma.go)
 turns one Enigma document into a score, and it neither knows nor cares which
 of the three containers that document arrived in.
 
@@ -229,7 +229,7 @@ notes record both what was found and what was refuted along the way — which is
 the more useful half. No code was taken from it; what was taken is facts about
 a file format, and those are nobody's property. The compression is a port of
 Mark Adler's `blast.c`, under the zlib licence. Both are credited in
-[`LICENSE`](https://github.com/stricaud/gscore/tree/main/LICENSE).
+[`LICENSE`](https://github.com/gscoremusic/gscore/tree/main/LICENSE).
 
 ## What this cannot promise
 

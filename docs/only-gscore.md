@@ -43,7 +43,7 @@ no server, no database, no account.
 Which means you can also put a piece of music in *your* page:
 
 ```html
-<iframe src="https://stricaud.github.io/gscore/?player=1&score=tune.abc"
+<iframe src="https://gscore.music/?player=1&score=tune.abc"
         width="100%" height="220" style="border:0"></iframe>
 ```
 

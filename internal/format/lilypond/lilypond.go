@@ -114,7 +114,7 @@ func (e *writer) run() {
 	e.lengths = barLengths(e.s)
 
 	e.line(`\version "%s"`, lilypondVersion)
-	e.line(`%% Written by gscore %s. https://github.com/stricaud/gscore`,
+	e.line(`%% Written by gscore %s. https://github.com/gscoremusic/gscore`,
 		version.Version)
 	e.blank()
 	e.header()

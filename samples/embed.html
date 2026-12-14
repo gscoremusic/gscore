@@ -12,7 +12,7 @@
       python3 -m http.server --directory . 8000
       open http://localhost:8000/samples/embed.html
 
-  Pointing the frames at https://stricaud.github.io/gscore/ instead needs no
+  Pointing the frames at https://gscore.music/ instead needs no
   build at all; `score=` then has to be an absolute URL.
 
   This is what to copy if you have a page about a piece of music — a method
@@ -113,7 +113,7 @@
 <h2>A score, with a play button</h2>
 <!--
   GSCORE is where gscore is published. Point it at your own copy or at
-  https://stricaud.github.io/gscore/ and nothing else changes.
+  https://gscore.music/ and nothing else changes.
 
   player=1   take away the menus, the palette and the inspector
   score=…    the file to open, resolved against the gscore page — which is
@@ -238,7 +238,7 @@
   <button onclick="send('first','mode','page')">Wrapped</button>
 </div>
 
-<pre>&lt;iframe id="score" src="https://stricaud.github.io/gscore/?player=1&amp;score=tune.abc"&gt;&lt;/iframe&gt;
+<pre>&lt;iframe id="score" src="https://gscore.music/?player=1&amp;score=tune.abc"&gt;&lt;/iframe&gt;
 
 &lt;script&gt;
   const frame = document.getElementById("score");

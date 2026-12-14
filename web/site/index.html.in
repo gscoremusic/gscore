@@ -28,7 +28,7 @@
   <nav>
     <a href="scores/">Scores</a>
     <a href="docs/">Docs</a>
-    <a href="https://github.com/stricaud/gscore">Source</a>
+    <a href="https://github.com/gscoremusic/gscore">Source</a>
     <a class="cta" href="app/">Open the editor</a>
   </nav>
 </header>
@@ -183,9 +183,9 @@
   <h2>Get it</h2>
   <p>Version @VERSION@. Each download plays real instruments the first time it opens — the soundfont is inside.</p>
   <div class="downloads">
-    <a class="button" href="https://github.com/stricaud/gscore/releases/latest">macOS <small>.dmg</small></a>
-    <a class="button" href="https://github.com/stricaud/gscore/releases/latest">Windows <small>installer</small></a>
-    <a class="button" href="https://github.com/stricaud/gscore/releases/latest">Linux <small>.tar.gz / .deb</small></a>
+    <a class="button" href="https://github.com/gscoremusic/gscore/releases/latest">macOS <small>.dmg</small></a>
+    <a class="button" href="https://github.com/gscoremusic/gscore/releases/latest">Windows <small>installer</small></a>
+    <a class="button" href="https://github.com/gscoremusic/gscore/releases/latest">Linux <small>.tar.gz / .deb</small></a>
     <a class="button ghost" href="app/">or just use it here</a>
   </div>
   <p class="fine">
@@ -201,7 +201,7 @@
   <p>
     gscore @VERSION@ — written in C and GTK+ from 2001 to 2005, rewritten in Go
     for 2026. MIT licensed.
-    <a href="https://github.com/stricaud/gscore">Source</a> ·
+    <a href="https://github.com/gscoremusic/gscore">Source</a> ·
     <a href="docs/">Documentation</a> ·
     <a href="scores/">Scores</a>
   </p>

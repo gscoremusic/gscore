@@ -34,20 +34,20 @@ function stampOf(scriptSrc) {
   const m = boot.match(/const stamp = \([\s\S]*?\|\| "";/);
   if (!m) throw new Error("boot.js no longer takes a version stamp from its own URL");
   const document = scriptSrc === null ? {} : { currentScript: { src: scriptSrc } };
-  const location = { href: "https://stricaud.github.io/gscore/app/" };
+  const location = { href: "https://gscore.music/app/" };
   return new Function("document", "location", "URL", m[0] + "\nreturn stamp;")(
     document, location, URL);
 }
 
 test("the core is fetched with the version the page was stamped with", () => {
-  assert.equal(stampOf("https://stricaud.github.io/gscore/app/boot.js?v=0.1.6"), "?v=0.1.6");
+  assert.equal(stampOf("https://gscore.music/app/boot.js?v=0.1.6"), "?v=0.1.6");
 });
 
 test("a page with no stamp asks for the core plainly", () => {
   // The desktop build serves the interface itself and has no boot.js at all;
   // a site built without a version is simply unstamped. Neither should end
   // up asking for "gscore.wasm?".
-  assert.equal(stampOf("https://stricaud.github.io/gscore/app/boot.js"), "");
+  assert.equal(stampOf("https://gscore.music/app/boot.js"), "");
   assert.equal(stampOf(null), "");
 });
 

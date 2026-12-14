@@ -4,7 +4,7 @@ Section: sound
 Priority: optional
 Architecture: amd64
 Maintainer: Sebastien Tricaud <toady@gscore.org>
-Homepage: https://github.com/stricaud/gscore
+Homepage: https://github.com/gscoremusic/gscore
 Description: A musical score editor
  gscore writes, reads and plays musical scores. It reads ABC, MusicXML and
  NoteWorthy Composer files and has a format of its own that carries

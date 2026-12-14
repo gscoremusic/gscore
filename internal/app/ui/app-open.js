@@ -1357,7 +1357,7 @@ function setupFileInput() {
   // a score on the toolbar, on the menus, or in the margin beside the music
   // took the editor away to it — and from a page served over https the
   // browser then refused the file:// it had just been sent to: "Security
-  // Error: Content at https://stricaud.github.io/gscore/app/ may not load
+  // Error: Content at https://gscore.music/app/ may not load
   // or link to file:///". The score did not open and the editor was gone.
   //
   // The window takes it instead, so there is nowhere on the page that is
