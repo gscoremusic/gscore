@@ -61,9 +61,13 @@ test("a colour chosen with nothing picked out is not refused", () => {
 
 test("the bar offers a face as well as a size and a colour", () => {
   const bar = lift.source("richFields");
-  for (const what of ["bold", "italic", "font", "size", "colour", "plain"]) {
+  for (const what of ["bold", "italic", "font", "size", "colour", "default"]) {
     assert.ok(bar.includes(`data-rich="${what}"`), `the bar has no control for ${what}`);
   }
+  // Default, not Plain: it goes back to how that kind of text is set,
+  // and an expression's default is italic.
+  assert.ok(/>Default<\/button>/.test(bar) && !/>Plain</.test(bar),
+    "the button that takes the formatting off is not called Default");
   for (const face of ["serif", "sans", "mono"]) {
     assert.ok(bar.includes(`value="${face}"`), `the font list does not offer ${face}`);
   }
@@ -80,7 +84,11 @@ test("a run in a face of its own is formatted, and plain words are not", () => {
 });
 
 test("the face of a piece of text is read from what it looks like", () => {
-  const family = lift("richFamily");
+  // On a machine that has none of the fonts the words came in.
+  const m = /const richFaces = \{([\s\S]*?)\};/.exec(js);
+  const family = new Function(
+    `const richFaces = {${m[1]}};\nconst richNamed = new Map();\n` +
+    `${lift.source("richStack")}\n${lift.source("richFamily")}\nreturn richFamily;`)();
   const box = `"Times New Roman", Times, "Liberation Serif", serif`;
   assert.equal(family(box, box), "", "the box's own face is no family at all");
   assert.equal(family(`Helvetica, Arial, "Liberation Sans", sans-serif`, box), "sans");
@@ -106,4 +114,75 @@ test("the faces the window shows are the ones the page is drawn in", () => {
   for (const face of ["Times", "Helvetica", "Courier"]) {
     assert.ok(m[1].includes(face), `${face} is not among them`);
   }
+});
+
+test("bold and italic are what a run adds to its kind", () => {
+  const runs = (js.match(/function richRuns\(box\) \{[\s\S]*?\n\}/) || [""])[0];
+  assert.ok(/richIsBold\(st\) && !richIsBold\(base\)/.test(runs),
+    "words as bold as the box they are in are written down as bold of their own");
+  assert.ok(/st\.fontStyle === "italic" && base\.fontStyle !== "italic"/.test(runs),
+    "words as italic as the box they are in are written down as italic of their own");
+});
+
+test("any font can be asked for by name, over the score's serif", () => {
+  const m = /const richFaces = \{([\s\S]*?)\};/.exec(js);
+  const stack = new Function(`const richFaces = {${m[1]}};\n${lift.source("richStack")}\nreturn richStack;`)();
+  assert.ok(stack("sans").startsWith("Helvetica"), "one of the three is not its own list of faces");
+  assert.equal(stack("Avenir Next"), `"Avenir Next", "Times New Roman", Times, "Liberation Serif", serif`);
+  // A name is written inside quotes, so it cannot be let to close them.
+  assert.ok(!/"Odd"Name/.test(stack(`Odd"Name`)), "a quote in a font's name ends the name early");
+});
+
+test("a font chosen by name is read back as that font", () => {
+  const m = /const richFaces = \{([\s\S]*?)\};/.exec(js);
+  const family = new Function(
+    `const richFaces = {${m[1]}};\nconst richNamed = new Map([["georgia", "Georgia"]]);\n` +
+    `${lift.source("richStack")}\n${lift.source("richFamily")}\nreturn richFamily;`)();
+  const box = `"Times New Roman", Times, "Liberation Serif", serif`;
+  // As richStack asked for it and a browser reports it, quoted or not.
+  assert.equal(family(`"Avenir Next", "Times New Roman", Times, "Liberation Serif", serif`, box), "Avenir Next");
+  assert.equal(family(`Zapfino, "Times New Roman", Times, "Liberation Serif", serif`, box), "Zapfino");
+  // Arial chosen as Arial is Arial, and not the sans that has Arial in it.
+  assert.equal(family(`Arial, "Times New Roman", Times, "Liberation Serif", serif`, box), "Arial");
+  assert.equal(family(`Helvetica, Arial, "Liberation Sans", sans-serif`, box), "sans");
+  // Pasted in from somewhere else, in a font there is, under the name
+  // the list has it by.
+  assert.equal(family(`georgia, serif`, box), "Georgia");
+  assert.equal(family(box, box), "");
+});
+
+test("the font list is every font there is to choose, and none is copied until used", () => {
+  const fonts = lift.source("richFonts");
+  assert.ok(fonts.includes(`"/api/textfonts"`), "the list of fonts is not asked of the server");
+  for (const group of ["With Gscore", "In this score", "On this computer"]) {
+    assert.ok(fonts.includes(group), `the list has no group for "${group}"`);
+  }
+  const wanted = lift.source("richFontWanted");
+  assert.ok(wanted.includes("/api/textfont?family="), "a font is not fetched for the page to draw in");
+  assert.ok(/richFaces\[family\]/.test(wanted), "one of the three is fetched as if it were a file");
+  assert.ok(/new FontFace\(/.test(wanted) && /document\.fonts\.add/.test(wanted),
+    "the page is not given the font");
+  // The fonts a score carries are asked for when it is opened, or its
+  // words are drawn in whatever the browser has instead.
+  assert.ok(/state\.info\.textFonts[\s\S]{0,40}richFontWanted/.test(js),
+    "the fonts a score carries are not loaded with the score");
+  assert.ok(/richFontWanted\(r\.font\)/.test(lift.source("richSet")),
+    "words opened again are not drawn in their font");
+});
+
+test("the controls show how the words are set, and Default puts them back", () => {
+  const show = lift.source("richShow");
+  for (const what of ["colour", "font", "size", "bold", "italic"]) {
+    assert.ok(show.includes(`"${what}"`), `richShow does not set the control for ${what}`);
+  }
+  // The swatch stayed red after Default had made the words black again.
+  const apply = lift.source("richApply");
+  const def = apply.slice(apply.indexOf(`what === "default"`), apply.indexOf("const now ="));
+  assert.ok(/richShow\(box, /.test(def), "Default leaves the controls on what was chosen before");
+  assert.ok(/richShow\(box, kept\)/.test(apply), "a choice is not shown once it is made");
+  assert.ok(/richShow\(box, range\)/.test(lift.source("richWatch")),
+    "moving through the words does not show how each is set");
+  // The placeholder is no font, so it is not the serif chosen.
+  assert.ok(lift.source("richFields").includes(`<option value="">Font</option>`),
+    "the font list's own label stands for a font");
 });

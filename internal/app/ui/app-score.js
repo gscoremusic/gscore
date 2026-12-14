@@ -983,6 +983,8 @@ async function selectTune(i) {
 async function loadInfo() {
   const res = await fetch("/api/info");
   state.info = await res.json();
+  // The fonts this score carries, for the words on the page to be drawn in.
+  for (const f of state.info.textFonts || []) richFontWanted(f);
   // A locked file the shell was handed waits here for its password: the
   // Finder opened it and had nobody to ask. See info.AskPassword.
   if (state.info.askPassword && !askingPassword) {

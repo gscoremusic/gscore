@@ -226,6 +226,22 @@ func write(w io.Writer, scores []*model.Score, symbols *symbol.Registry, names [
 		}
 	}
 
+	// The fonts the scores carry, each file once however many movements
+	// are set in it.
+	fonts := map[string]bool{}
+	for _, s := range scores {
+		for _, f := range s.Fonts {
+			entry := fontEntry(f)
+			if fonts[entry] {
+				continue
+			}
+			fonts[entry] = true
+			if err := put(entry, f.Data); err != nil {
+				return err
+			}
+		}
+	}
+
 	if symbols != nil && len(names) > 0 {
 		index := make([]symbolEntry, 0, len(names))
 		for _, name := range names {
@@ -430,7 +446,27 @@ func ReadAllWithPassword(r io.Reader, password string) ([]*model.Score, *symbol.
 		if err := json.Unmarshal(b, &doc); err != nil {
 			return nil, fmt.Errorf("gscore: bad %s: %w", name, err)
 		}
-		return decodeScore(&doc)
+		s, err := decodeScore(&doc)
+		if err != nil {
+			return nil, err
+		}
+		// The fonts the score carries. One that is not there, or cannot be
+		// read, is left out and the words set in it fall back to the
+		// score's own face: the music is worth more than the type.
+		for _, fd := range doc.Fonts {
+			f, ok := files[fd.File]
+			if !ok || fd.Family == "" {
+				continue
+			}
+			data, err := readAll(f)
+			if err != nil || len(data) == 0 {
+				continue
+			}
+			s.Fonts = append(s.Fonts, &model.FontFace{
+				Family: fd.Family, Bold: fd.Bold, Italic: fd.Italic, Data: data,
+			})
+		}
+		return s, nil
 	}
 	if _, ok := files["score.json"]; !ok {
 		return nil, nil, errors.New("gscore: the container holds no score.json")

@@ -2776,6 +2776,21 @@ func (a *App) handleHeader(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 
+	// The fonts the title and the credits are set in come into the score
+	// with them, and the ones nothing is set in any more go. Said first so
+	// that it is done last, after the lock below is let go: carrying a
+	// font takes the lock for itself.
+	var fonts []struct {
+		runs         []model.Span
+		bold, italic bool
+	}
+	defer func() {
+		for _, f := range fonts {
+			a.carryFonts(f.runs, f.bold, f.italic)
+		}
+		a.dropUnusedFonts()
+	}()
+
 	a.lock()
 	defer a.mu.Unlock()
 	// Only what was sent is changed, so a dialog can set one field alone.
@@ -2834,7 +2849,12 @@ func (a *App) handleHeader(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		*f.into = runs
+		fonts = append(fonts, struct {
+			runs         []model.Span
+			bold, italic bool
+		}{runs, f.name == "title", f.name == "subtitle"})
 	}
+
 	// Tags come as one line, the way somebody types them, and are split
 	// here rather than in the editor: a shelf built from the files has to
 	// agree with the window about where one tag ends and the next begins,
@@ -5158,7 +5178,16 @@ func (a *App) handleText(w http.ResponseWriter, r *http.Request) {
 				http.StatusBadRequest)
 			return
 		}
+		// A font from this machine comes into the score with the words
+		// set in it: see carryFonts.
+		look := model.TextMark{Style: style}.Look()
+		if err := a.carryFonts(runs, look.Bold || q.Get("bold") == "1",
+			look.Italic || q.Get("italic") == "1"); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 	}
+	defer a.dropUnusedFonts()
 
 	// Taking away words the note does not have is a mistake about which
 	// note was meant, and is said: cleared regardless, it took away the

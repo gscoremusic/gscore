@@ -11,7 +11,9 @@
 package gscore
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -91,6 +93,8 @@ type scoreDoc struct {
 	// which every file before there was a choice is in.
 	MusicFont string `json:"musicFont,omitempty"`
 	ChordFont string `json:"chordFont,omitempty"`
+	// Fonts is the fonts the score carries, each a file in the container.
+	Fonts []fontDoc `json:"fonts,omitempty"`
 
 	// Page is the paper the score is printed on. Omitted where nothing
 	// was chosen, which is every score written before there was a page
@@ -796,6 +800,11 @@ func encodeScore(s *model.Score) *scoreDoc {
 	}
 	doc.EngravingProfile = s.EngravingProfile
 	doc.MusicFont, doc.ChordFont = s.MusicFont, s.ChordFont
+	for _, f := range s.Fonts {
+		doc.Fonts = append(doc.Fonts, fontDoc{
+			Family: f.Family, Bold: f.Bold, Italic: f.Italic, File: fontEntry(f),
+		})
+	}
 	if len(s.Engraving) > 0 {
 		doc.Engraving = make(map[string]float64, len(s.Engraving))
 		for k, v := range s.Engraving {
@@ -1679,6 +1688,27 @@ func cursorToDoc(c *model.Cursor) *cursorDoc {
 //
 // Its own shape rather than the model's, for the reason everything else here
 // has one: the file is a promise and the struct is not.
+// fontDoc is one font a score carries: which face of which family, and the
+// entry of the container the font file is kept in.
+type fontDoc struct {
+	Family string `json:"family"`
+	Bold   bool   `json:"bold,omitempty"`
+	Italic bool   `json:"italic,omitempty"`
+	File   string `json:"file"`
+}
+
+// fontEntry is where a font is kept in the container: named for what is
+// in it, so that two movements set in the same font keep one copy of it,
+// and a font saved twice is the same entry both times.
+func fontEntry(f *model.FontFace) string {
+	sum := sha256.Sum256(f.Data)
+	ext := ".ttf"
+	if len(f.Data) >= 4 && string(f.Data[:4]) == "OTTO" {
+		ext = ".otf"
+	}
+	return "fonts/" + hex.EncodeToString(sum[:10]) + ext
+}
+
 type spanDoc struct {
 	Text   string  `json:"text"`
 	Bold   bool    `json:"bold,omitempty"`

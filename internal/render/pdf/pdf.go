@@ -1025,7 +1025,27 @@ func (r *renderer) faceIn(family string, bold, italic bool) *pdf.Font {
 		case italic:
 			name = pdf.CourierOblique
 		}
+	case "":
+		return r.face(bold, italic)
 	default:
+		// A font the page carries: one a score brought with it, or one
+		// gscore brings. Embedded once, however many words are set in it.
+		if f := r.lay.Face(family, bold, italic); f != nil {
+			key := f.Family
+			if f.Bold {
+				key += " Bold"
+			}
+			if f.Italic {
+				key += " Italic"
+			}
+			if font, err := r.doc.Embed(key, f.Data); err == nil {
+				return font
+			}
+		}
+		// The chord symbols' face is carried by the layout on its own.
+		if r.chord != nil && r.lay.ChordFace != nil && strings.EqualFold(r.lay.ChordFace.Family, family) {
+			return r.chord
+		}
 		return r.face(bold, italic)
 	}
 	return r.doc.Standard(name)
@@ -1036,13 +1056,8 @@ func (r *renderer) drawTexts(top, bottom float64) {
 		if !visible(t.Y, top, bottom) {
 			continue
 		}
+		// Words measured in a face of their own are printed in it.
 		f := r.faceIn(t.Face, t.Bold, t.Italic)
-		// Words measured in a face of their own are printed in it: a
-		// chord symbol's, which the file carries, as against one of the
-		// families every reader has.
-		if t.Face != "" && t.Face != model.FontSans && t.Face != model.FontMono && r.chord != nil {
-			f = r.chord
-		}
 		size := pdf.Point(t.Size) * r.s
 		// A line set in more than one style is laid out here rather than
 		// by the engraver, because this is where the real widths are: the

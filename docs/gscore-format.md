@@ -10,6 +10,7 @@ score.json               the music
 movements/02.json        the second movement, where there is one, and so on
 symbols/index.json       the hand-drawn symbols' metrics
 symbols/*.xpm            the symbols themselves
+fonts/*.ttf, *.otf       the fonts its words are set in, where it carries any
 ```
 
 ## Why there is a format at all
@@ -215,6 +216,34 @@ keep in version control.
 
 Only the symbols a score actually uses are written, so a file does not carry a
 whole library around for the sake of one mark.
+
+## The fonts
+
+A run of words can name a font: `"font": "sans"` or `"mono"` for the two
+families every reader of a PDF has besides the score's serif, the name of a
+face gscore brings itself, or the family name of any other font.
+
+The last kind is the only one a file has to do anything about. The machine
+the score was written on had that font and the next one may not, so the font
+is copied into the file when words are first set in it and taken out again
+when none are any more. `score.json` lists what is there:
+
+```json
+"fonts": [
+  { "family": "Avenir Next", "file": "fonts/3f9a…c2.ttf" },
+  { "family": "Avenir Next", "bold": true, "file": "fonts/81d0…7e.ttf" }
+]
+```
+
+One entry is one face of a family — upright, bold, italic or both — and the
+file is that one font, TrueType or OpenType, copied out of its collection
+where it came from one. Files are named by what is in them, so the same font
+under two entries is in the file once. A score that uses only the three
+families and gscore's own faces has no `fonts` and is no bigger for any of
+this; a font whose licence forbids carrying it in a document is never copied.
+
+A reader that has no entry for a font a run names sets those words in the
+score's own face.
 
 ## Symbol packs
 

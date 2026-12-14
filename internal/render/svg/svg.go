@@ -409,6 +409,21 @@ func writeStyle(b *strings.Builder, lay *engrave.Layout, opt Options, s float64)
 			fmt.Fprintf(b, `@font-face{font-family:"%s";src:url("data:font/otf;base64,%s") format("opentype");}`+"\n",
 				lay.ChordFace.Family, base64.StdEncoding.EncodeToString(lay.ChordFace.Data()))
 		}
+		// And the fonts its words are set in, each as the face of its
+		// family it is, so that bold words are drawn in the family's bold
+		// and not in a regular a browser has thickened.
+		if lay != nil {
+			for _, f := range lay.Faces {
+				kind, format := "font/ttf", "truetype"
+				if len(f.Data) >= 4 && string(f.Data[:4]) == "OTTO" {
+					kind, format = "font/otf", "opentype"
+				}
+				fmt.Fprintf(b, `@font-face{font-family:"%s";font-weight:%s;font-style:%s;src:url("data:%s;base64,%s") format("%s");}`+"\n",
+					html.EscapeString(f.Family), ifElse(f.Bold, "bold", "normal"),
+					ifElse(f.Italic, "italic", "normal"), kind,
+					base64.StdEncoding.EncodeToString(f.Data), format)
+			}
+		}
 	}
 	// What the rules hang from. Unscoped they are the whole page's, which
 	// is what a drawing that is a file on its own wants and is exactly

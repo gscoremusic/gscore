@@ -19,7 +19,6 @@ import (
 
 	"github.com/stricaud/gscore/internal/model"
 	"github.com/stricaud/gscore/internal/smufl"
-	"github.com/stricaud/gscore/internal/textmetric"
 )
 
 // placed is one element with its position worked out, held until the whole
@@ -3800,14 +3799,11 @@ func markLines(t model.TextMark) [][]model.Span {
 }
 
 // spanLineWidth is how wide one line of runs comes to.
-func spanLineWidth(line []model.Span, size float64, look model.TextLook) float64 {
+func (e *engraver) spanLineWidth(line []model.Span, size float64, look model.TextLook) float64 {
 	w := 0.0
 	for _, r := range line {
-		w += textmetric.Width(r.Text, size*r.Scale(), textmetric.Style{
-			Bold:   look.Bold || r.Bold,
-			Italic: look.Italic || r.Italic,
-			Family: r.Family(),
-		})
+		w += e.textWidth(r.Text, size*r.Scale(),
+			look.Bold || r.Bold, look.Italic || r.Italic, r.Family())
 	}
 	return w
 }
@@ -3830,7 +3826,7 @@ func (e *engraver) writeSpanLine(line []model.Span, x, y, size float64, look mod
 		out.Italic = look.Italic || r.Italic
 		out.Bold = look.Bold || r.Bold
 		out.Colour = r.Colour
-		out.Face = r.Family()
+		out.Face = e.family(r.Family(), out.Bold, out.Italic)
 	} else {
 		for _, r := range line {
 			out.S += r.Text
@@ -3839,7 +3835,7 @@ func (e *engraver) writeSpanLine(line []model.Span, x, y, size float64, look mod
 				Italic: look.Italic || r.Italic,
 				Bold:   look.Bold || r.Bold,
 				Colour: r.Colour,
-				Face:   r.Family(),
+				Face:   e.family(r.Family(), look.Bold || r.Bold, look.Italic || r.Italic),
 			})
 		}
 	}
@@ -3884,7 +3880,7 @@ func (e *engraver) drawTexts(m *model.Marks, p *placed, measure int) {
 
 		widest := 0.0
 		for _, line := range lines {
-			if w := spanLineWidth(line, textSize, look); w > widest {
+			if w := e.spanLineWidth(line, textSize, look); w > widest {
 				widest = w
 			}
 		}
@@ -4958,7 +4954,7 @@ func (e *engraver) placeSystemTexts() {
 	for _, p := range e.systemTexts {
 		widest := 0.0
 		for _, line := range p.lines {
-			if w := spanLineWidth(line, p.look.Size, p.look); w > widest {
+			if w := e.spanLineWidth(line, p.look.Size, p.look); w > widest {
 				widest = w
 			}
 		}
@@ -5001,7 +4997,7 @@ func (e *engraver) writeSystemText(p pendingSystemText, y, height float64) {
 	top := y - height + p.look.Size
 	widest := 0.0
 	for _, line := range p.lines {
-		if w := spanLineWidth(line, p.look.Size, p.look); w > widest {
+		if w := e.spanLineWidth(line, p.look.Size, p.look); w > widest {
 			widest = w
 		}
 	}
@@ -5045,8 +5041,8 @@ func (e *engraver) drawTextDashes(t model.TextMark, lines [][]model.Span,
 	if t.Dashes <= 0 || len(lines) == 0 {
 		return
 	}
-	x0 := x + spanLineWidth(lines[len(lines)-1], look.Size, look) + 0.6
-	x1 := x + spanLineWidth(lines[len(lines)-1], look.Size, look) + textDashReach(t)
+	x0 := x + e.spanLineWidth(lines[len(lines)-1], look.Size, look) + 0.6
+	x1 := x + e.spanLineWidth(lines[len(lines)-1], look.Size, look) + textDashReach(t)
 	mid := y - look.Size*0.3
 	e.lay.Lines = append(e.lay.Lines, Line{
 		X1: x0, Y1: mid, X2: x1, Y2: mid,

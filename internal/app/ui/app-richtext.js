@@ -99,7 +99,7 @@ function richFields() {
       `<button type="button" data-rich="bold" title="Bold"><b>B</b></button>` +
       `<button type="button" data-rich="italic" title="Italic"><i>I</i></button>` +
       `<select data-rich="font" title="Font" aria-label="Font">` +
-      `<option value="serif">Font</option>` +
+      `<option value="">Font</option>` +
       `<option value="serif" style="font-family:${richFaces.serif}">Serif</option>` +
       `<option value="sans" style="font-family:${richFaces.sans}">Sans</option>` +
       `<option value="mono" style="font-family:${richFaces.mono}">Mono</option>` +
@@ -114,7 +114,7 @@ function richFields() {
       `<option value="2">Largest</option>` +
       `</select>` +
       `<input type="color" data-rich="colour" value="#000000" title="Colour" aria-label="Colour">` +
-      `<button type="button" data-rich="plain" title="Take the formatting off">Plain</button>` +
+      `<button type="button" data-rich="default" title="Back to how this kind of text is set">Default</button>` +
       `</span></div>` +
       `<div class="rich-box" id="${id}" contenteditable="true" role="textbox" ` +
       `aria-multiline="true" aria-label="${field.dataset.label}"></div>`;
@@ -142,6 +142,7 @@ function richFields() {
     }
   }
   richWatch();
+  richFonts();
 }
 
 // richFaces are the families a run can be set in, as the page asks a
@@ -152,6 +153,127 @@ const richFaces = {
   sans: `Helvetica, Arial, "Liberation Sans", sans-serif`,
   mono: `"Courier New", Courier, "Liberation Mono", monospace`,
 };
+
+// richStack is what a page is asked for to get a run's font: one of the
+// three, or a font by name with the score's serif behind it for the day the
+// font is not to be had — which is what the engraving falls back to as well.
+function richStack(font) {
+  if (richFaces[font]) return richFaces[font];
+  return `"${String(font).replace(/["\\]/g, "")}", ${richFaces.serif}`;
+}
+
+// richNamed are the fonts there are to choose besides the three, by their
+// names in small letters: gscore's own, the ones this score carries, and
+// the ones installed on the machine gscore is running on.
+const richNamed = new Map();
+
+// richFonts fills the font lists with what there is to choose from.
+//
+// Asked for each time a window with words in it opens and not once, because
+// one of the groups is the fonts this score carries and that changes with
+// the score. A font from the machine is copied into the score when words
+// are set in it, so the list is of everything installed and nobody has to
+// think about which of them the next reader has.
+async function richFonts() {
+  let list;
+  try {
+    const res = await fetch("/api/textfonts");
+    if (!res.ok) return;
+    list = await res.json();
+  } catch (e) {
+    return;
+  }
+  const carried = [...new Set((list.score || []).map((f) => f.family))];
+  const groups = [
+    ["With Gscore", list.shipped || []],
+    ["In this score", carried],
+    ["On this computer", list.system || []],
+  ];
+  richNamed.clear();
+  for (const [, names] of groups) {
+    for (const n of names) richNamed.set(n.toLowerCase(), n);
+  }
+  for (const pick of $$('select[data-rich="font"]')) {
+    const was = pick.value;
+    for (const g of pick.querySelectorAll("optgroup")) g.remove();
+    for (const [label, names] of groups) {
+      if (!names.length) continue;
+      const g = document.createElement("optgroup");
+      g.label = label;
+      for (const n of names) {
+        const o = document.createElement("option");
+        o.value = n;
+        o.textContent = n;
+        g.appendChild(o);
+      }
+      pick.appendChild(g);
+    }
+    pick.value = was;
+    if (pick.selectedIndex < 0) pick.selectedIndex = 0;
+  }
+}
+
+// richFontWanted sees to it that the page can draw a font that is not one
+// of the three: the score's copy of it, gscore's own, or the machine's,
+// whichever the server has — the same file the PDF is made with, so what
+// is on screen is what is printed even where the browser has a different
+// cut under the same name, or is on another machine altogether.
+//
+// Four faces are named and none is fetched until words are drawn in it.
+const richLoaded = new Set();
+function richFontWanted(family) {
+  if (!family || richFaces[family] || richLoaded.has(family)) return;
+  if (typeof FontFace === "undefined" || !document.fonts) return;
+  richLoaded.add(family);
+  for (const bold of [false, true]) {
+    for (const italic of [false, true]) {
+      const url = "/api/textfont?family=" + encodeURIComponent(family) +
+        (bold ? "&bold=1" : "") + (italic ? "&italic=1" : "");
+      document.fonts.add(new FontFace(family, `url("${url}")`, {
+        weight: bold ? "bold" : "normal",
+        style: italic ? "italic" : "normal",
+      }));
+    }
+  }
+}
+
+// richShow sets a box's controls to how the words at the caret are set.
+//
+// Without it they showed the last thing chosen: the swatch stayed red after
+// Default had made the words black again, and went on saying red beside
+// words that were not, which is a control telling a lie. A control that
+// shows what is there needs no remembering, and after Default it shows the
+// kind's own setting because that is what is there.
+function richShow(box, range) {
+  const bar = box.parentElement && box.parentElement.querySelector(".rich-bar");
+  if (!bar) return;
+  const base = getComputedStyle(box);
+  const st = range ? getComputedStyle(richFirst(box, range)) : base;
+  const control = (what) => bar.querySelector(`[data-rich="${what}"]`);
+  const press = (what, on) => {
+    const b = control(what);
+    if (b) b.setAttribute("aria-pressed", on ? "true" : "false");
+  };
+  press("bold", richIsBold(st));
+  press("italic", st.fontStyle === "italic");
+  const colour = control("colour");
+  if (colour) colour.value = richHex(st.color);
+  const font = control("font");
+  if (font) {
+    font.value = richFamily(st.fontFamily, base.fontFamily);
+    if (font.selectedIndex < 0) font.selectedIndex = 0;
+  }
+  const size = control("size");
+  if (size) {
+    const at = parseFloat(st.fontSize) / parseFloat(base.fontSize);
+    size.selectedIndex = 0;
+    if (Math.abs(at - 1) > 0.01) {
+      [...size.options].forEach((o, i) => {
+        if (i && Math.abs(Number(o.value) - at) <= 0.01) size.selectedIndex = i;
+      });
+    }
+  }
+}
 
 // richWatch remembers what was last picked out in each box.
 //
@@ -171,6 +293,7 @@ function richWatch() {
     for (const box of Object.values(richBoxes)) {
       if (box.contains(range.commonAncestorContainer)) {
         box.richPicked = range.cloneRange();
+        richShow(box, range);
       }
     }
   });
@@ -200,11 +323,24 @@ function richApply(box, what, value) {
     range.selectNodeContents(box);
     whole = true;
   }
-  if (what === "plain") {
+  // Default is the way this kind of writing is set, which is what the box
+  // itself shows: italic for an expression, bold for a tempo. It used to be
+  // called Plain, which is not what it gives — the words go back to their
+  // kind, and a kind is seldom plain.
+  if (what === "default") {
     const text = range.toString();
     range.deleteContents();
     range.insertNode(document.createTextNode(text));
     richNormalise(box);
+    // The words were written out again, so the caret that was in them is
+    // nowhere. It goes to the end, and the controls say what is there now.
+    const end = document.createRange();
+    end.selectNodeContents(box);
+    end.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(end);
+    box.richPicked = end.cloneRange();
+    richShow(box, end);
     return;
   }
   const now = getComputedStyle(richFirst(box, range));
@@ -222,8 +358,9 @@ function richApply(box, what, value) {
     case "font":
       // The score's own serif is what the box is set in, so asking for
       // it is asking for what the box has.
-      set.fontFamily = richFaces[value] && value !== "serif"
-        ? richFaces[value] : getComputedStyle(box).fontFamily;
+      set.fontFamily = value && value !== "serif"
+        ? richStack(value) : getComputedStyle(box).fontFamily;
+      richFontWanted(value);
       break;
     case "size": {
       // The size asked for is a multiple of the box's own, and the span
@@ -282,6 +419,7 @@ function richApply(box, what, value) {
   sel.removeAllRanges();
   sel.addRange(kept);
   box.richPicked = kept.cloneRange();
+  richShow(box, kept);
 }
 
 // richBare is text without the spaces of no width that hold an empty span
@@ -342,8 +480,12 @@ function richRuns(box) {
     if (!text) return;
     const st = el ? getComputedStyle(el) : base;
     const run = { text: text };
-    if (richIsBold(st)) run.bold = true;
-    if (st.fontStyle === "italic") run.italic = true;
+    // Bold and italic are what a run adds to its kind, so words that are
+    // only as bold as the box they are in add nothing: a tempo is bold
+    // already, and writing that down on every run of one would keep it
+    // bold after somebody made it an expression instead.
+    if (richIsBold(st) && !richIsBold(base)) run.bold = true;
+    if (st.fontStyle === "italic" && base.fontStyle !== "italic") run.italic = true;
     if (st.color !== baseColour) run.colour = richHex(st.color);
     const size = parseFloat(st.fontSize) / baseSize;
     if (Math.abs(size - 1) > 0.01) run.size = Math.round(size * 100) / 100;
@@ -379,17 +521,31 @@ function richRuns(box) {
   return out;
 }
 
-// richFamily is which of the families a piece of text is in, from the list
-// of faces a browser says it is set in: "sans", "mono", or nothing for the
-// score's own serif.
+// richFamily is the font a piece of text is in, from the list of faces a
+// browser says it is set in: "sans", "mono", the name of a font, or nothing
+// for the score's own serif.
 //
 // Read from what the text looks like and not from what was asked for, the
 // way the rest of a run is, so that words pasted in from somewhere else
-// come out in the nearest of the three rather than in none. The box's own
-// face is the serif, so whatever matches the box is no family at all.
+// come out in a font there is — theirs where this machine has it, and the
+// nearest of the three where it has not. The box's own face is the serif,
+// so whatever matches the box is no font at all.
 function richFamily(family, base) {
   if (!family || family === base) return "";
-  const f = family.toLowerCase();
+  const flat = (v) => String(v).replace(/["']/g, "").replace(/\s*,\s*/g, ",")
+    .trim().toLowerCase();
+  const f = flat(family);
+  for (const [name, stack] of Object.entries(richFaces)) {
+    if (f === flat(stack)) return name === "serif" ? "" : name;
+  }
+  const first = String(family).split(",")[0].replace(/["']/g, "").trim();
+  // A font by name over the score's serif is what richStack asks for, so
+  // it is a font somebody chose here, whether or not the list of them has
+  // arrived yet.
+  if (first && f === flat(richStack(first))) {
+    return richNamed.get(first.toLowerCase()) || first;
+  }
+  if (richNamed.has(first.toLowerCase())) return richNamed.get(first.toLowerCase());
   if (/mono|courier|menlo|consolas/.test(f)) return "mono";
   if (/sans|helvetica|arial|verdana|tahoma|system-ui|-apple-system|segoe|roboto/.test(f)) return "sans";
   return "";
@@ -419,7 +575,10 @@ function richSet(box, runs, text) {
       if (r.bold) span.style.fontWeight = "bold";
       if (r.italic) span.style.fontStyle = "italic";
       if (r.colour) span.style.color = r.colour;
-      if (r.font && richFaces[r.font]) span.style.fontFamily = richFaces[r.font];
+      if (r.font) {
+        span.style.fontFamily = richStack(r.font);
+        richFontWanted(r.font);
+      }
       if (r.size && Math.abs(r.size - 1) >= 0.01) {
         span.style.fontSize = r.size + "em";
       }
@@ -427,6 +586,7 @@ function richSet(box, runs, text) {
       box.appendChild(span);
     });
   }
+  richShow(box, null);
 }
 
 // richHex turns whatever colour a browser reports into the #rrggbb a file
@@ -445,6 +605,10 @@ async function setHeaderDialog() {
   const i = state.info || {};
   const field = (id, v) => { $("#score-about-" + id).value = v || ""; };
   richFields();
+  // Each box in the face its field is printed in: the title bold, the
+  // subtitle italic. Default in either goes back to that.
+  richBoxes.title.style.fontWeight = "bold";
+  richBoxes.subtitle.style.fontStyle = "italic";
   richSet(richBoxes.title, i.titleRuns, i.title);
   richSet(richBoxes.subtitle, i.subtitleRuns, i.subtitle);
   richSet(richBoxes.composer, i.composerRuns, i.composer);
@@ -1705,10 +1869,27 @@ function chordAt(sel) {
   return { name: el.chord || "", frets: el.chordFrets || "" };
 }
 
-// textDialog writes words beside the selected note.
+// textPlace is where words go: beside what is picked up, or where the
+// cursor is in a bar where nothing is.
+//
+// It used to need a note picked up, and said "Click a note first". A new
+// score is one empty bar with the cursor in it, and that is exactly where
+// somebody wants to write "Intro" or a note to themselves — before there
+// is a note to click. The bar's rest holds words as well as a note does.
+//
+// The cursor stands after an element, so with nothing picked up the words
+// go on the one it stands after; standing before the first, on the first.
+function textPlace() {
+  const sel = state.selection;
+  if (!sel || sel.part === undefined || sel.measure === undefined) return null;
+  if (hasSelection()) return sel;
+  return { ...sel, at: sel.at > 0 ? sel.at : 1 };
+}
+
+// textDialog writes words beside the selected note, or where the cursor is.
 async function textDialog() {
-  if (!hasSelection()) {
-    status("Click a note first — the words go beside it");
+  if (!textPlace()) {
+    status("Click in a bar first — the words go where the cursor is");
     return;
   }
   const dlg = $("#textmark");
@@ -1750,6 +1931,13 @@ async function textDialog() {
     const how = [s.italic ? "italic" : "", s.bold ? "bold" : ""]
       .filter(Boolean).join(" and ");
     $("#tm-look").textContent = how ? `${where}, ${how}.` : `${where}.`;
+    // And the box is set that way, so that what is typed looks the way
+    // this kind is printed and Default has something to go back to.
+    const box = richBoxes["tm-words"];
+    box.style.fontStyle = s.italic ? "italic" : "normal";
+    box.style.fontWeight = s.bold ? "bold" : "normal";
+    const at = box.richPicked;
+    richShow(box, at && box.contains(at.commonAncestorContainer) ? at : null);
   };
   pick.oninput = describe;
   $("#tm-place").oninput = describe;
@@ -1770,7 +1958,8 @@ async function textDialog() {
     return;
   }
 
-  const sel = state.selection;
+  const sel = textPlace();
+  if (!sel) return;
   const runs = richRuns(richBoxes["tm-words"]);
   const words = answer === "remove" ? "" : runs.map((r) => r.text).join("");
   if (answer !== "remove") lastTextStyle = pick.value;

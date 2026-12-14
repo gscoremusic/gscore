@@ -110,7 +110,14 @@ func (r *renderer) split(line string, f *pdf.Font, size pdf.Point) []run {
 	for _, c := range line {
 		name, ok := musicSign(c)
 		if !ok {
-			plain = append(plain, plainly(c))
+			// A curly quote or a long dash is printed as itself where the
+			// font has one — any font a score carries does — and as its
+			// plain cousin in a standard font, which is drawn through an
+			// encoding that has neither.
+			if !f.Has(c) {
+				c = plainly(c)
+			}
+			plain = append(plain, c)
 			continue
 		}
 		g, have := smufl.Glyph(name)

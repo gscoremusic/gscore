@@ -601,6 +601,8 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/timesig.svg", a.handleTimeSigSVG)
 	mux.HandleFunc("/print", a.handlePrint)
 	mux.HandleFunc("/api/pdf", a.handlePDF)
+	mux.HandleFunc("/api/textfonts", a.handleTextFonts)
+	mux.HandleFunc("/api/textfont", a.handleTextFont)
 	mux.HandleFunc("/api/page", a.handlePage)
 	mux.HandleFunc("/api/midi", a.handleMIDI)
 	mux.HandleFunc("/api/convert", a.handleConvert)
@@ -1093,6 +1095,9 @@ type info struct {
 	// for the defaults. The Fonts window opens on them.
 	MusicFont string `json:"musicFont,omitempty"`
 	ChordFont string `json:"chordFont,omitempty"`
+	// TextFonts are the fonts the score carries for its words, by family:
+	// the page asks for each so that it draws them as the PDF will.
+	TextFonts []string `json:"textFonts,omitempty"`
 	// Protected says the score is locked under a password, which saving
 	// uses; AskPassword names a file waiting to be opened once the
 	// interface has asked for its password.
@@ -1294,6 +1299,7 @@ func (a *App) handleInfo(w http.ResponseWriter, r *http.Request) {
 		Pristine:       a.pristineLocked(),
 		MusicFont:      a.score.MusicFont,
 		ChordFont:      a.score.ChordFont,
+		TextFonts:      a.score.FontFamilies(),
 		Protected:      a.password != "",
 		AskPassword:    a.askPassword,
 		CanUndo:        len(a.undoStack) > 0,

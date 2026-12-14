@@ -390,32 +390,98 @@ type Span struct {
 	// stays in proportion when the title size changes. Zero means one.
 	Size float64 `json:"size,omitempty"`
 	// Font is the family the run is set in, where it is not the one the
-	// words of the score are set in: FontSans or FontMono. Empty is the
-	// score's own, which is a serif.
+	// words of the score are set in. Empty is the score's own, which is a
+	// serif.
 	//
-	// A family and not a font by name, because the page is drawn twice —
-	// on the screen and in a PDF — and has to come out the same in both.
-	// These three are the ones every PDF reader carries and every screen
-	// has an equal of, so a word set in one is the same width wherever it
-	// is drawn and costs the file nothing.
+	// FontSans and FontMono are families every PDF reader carries and
+	// every screen has an equal of, so a word set in one is the same width
+	// wherever it is drawn and costs the file nothing. Any other name is a
+	// font by its family — "Avenir Next" — and the font itself travels in
+	// the score, in Score.Fonts, because a page drawn in a font the next
+	// machine has not got is a different page there.
 	Font string `json:"font,omitempty"`
 }
 
-// The families a run may be set in besides the score's own serif.
+// The families a run may be set in that are not carried in the score.
 const (
 	FontSans = "sans" // Helvetica, and whatever a screen has for it
 	FontMono = "mono" // Courier
 )
 
-// Family is Font with anything that is not a family read as the score's
-// own: a file written by a later gscore, with a face this one has not got,
-// is set in the serif rather than refused.
+// Family is the family a run asks for, tidied: nothing for the score's
+// own serif.
 func (s Span) Family() string {
-	switch s.Font {
-	case FontSans, FontMono:
-		return s.Font
+	f := strings.TrimSpace(s.Font)
+	if strings.EqualFold(f, "serif") {
+		return ""
 	}
-	return ""
+	return f
+}
+
+// StandardFont says a family is one of the three every reader has, which
+// are never carried in a score: the serif, FontSans and FontMono.
+func StandardFont(family string) bool {
+	switch family {
+	case "", FontSans, FontMono:
+		return true
+	}
+	return false
+}
+
+// FontFace is a font carried in a score: one face of a family, as the file
+// it came from.
+//
+// A family is up to four of these — the regular, the bold, the italic and
+// the bold italic — and a score carries only the ones its words are set
+// in. The bytes are a whole font file and are never changed, so copies of
+// a score share them.
+type FontFace struct {
+	Family       string
+	Bold, Italic bool
+	Data         []byte
+}
+
+// FontFor is the carried face nearest to what a run asks for: the one of
+// that family with that weight and slant, or the family's nearest where it
+// has not got it, or nil where the score does not carry the family at all.
+func (s *Score) FontFor(family string, bold, italic bool) *FontFace {
+	var best *FontFace
+	score := -1
+	for _, f := range s.Fonts {
+		if !strings.EqualFold(f.Family, family) {
+			continue
+		}
+		n := 0
+		if f.Italic == italic {
+			n += 2
+		}
+		if f.Bold == bold {
+			n++
+		}
+		if n > score {
+			best, score = f, n
+		}
+	}
+	return best
+}
+
+// HasFont says the score carries exactly that face.
+func (s *Score) HasFont(family string, bold, italic bool) bool {
+	f := s.FontFor(family, bold, italic)
+	return f != nil && f.Bold == bold && f.Italic == italic
+}
+
+// FontFamilies is the families the score carries, each once, in order.
+func (s *Score) FontFamilies() []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, f := range s.Fonts {
+		if k := strings.ToLower(f.Family); !seen[k] {
+			seen[k] = true
+			out = append(out, f.Family)
+		}
+	}
+	return out
 }
 
 // Scale is Size with its zero read as the one it means.
@@ -1416,6 +1482,11 @@ type Score struct {
 	// Script", the hand that goes with Petaluma. Empty is the score's own
 	// text face.
 	ChordFont string `json:",omitempty"`
+
+	// Fonts is the fonts the score carries: the ones its words are set in
+	// that are neither the three every reader has nor the ones gscore
+	// brings itself. See FontFace.
+	Fonts []*FontFace `json:"-"`
 
 	// Page is the paper this score is printed on: its size, which way up,
 	// and its margins. See Page, which has the reasoning.

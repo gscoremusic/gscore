@@ -111,13 +111,26 @@ func (d *Doc) Embed(name string, data []byte) (*Font, error) {
 // needs. A /W array listing three and a half thousand widths would be most of
 // the file; listing the hundred or so that are actually drawn is nothing.
 func (d *Doc) finish(f *Font) {
-	ps := f.f.PostScriptName
-	file := d.addStream(fmt.Sprintf("/Subtype /OpenType"), f.f.Data)
+	ps := sanitise(f.f.PostScriptName)
+	// A font is one of two kinds inside, and a PDF describes each its own
+	// way. One with PostScript outlines goes in as an OpenType file and is
+	// a CID font of type 0, which is what the music font is. One with
+	// TrueType outlines — most of the fonts on anybody's machine — goes in
+	// as the TrueType file it is and is a CID font of type 2, which needs
+	// telling that a character's number is its glyph's.
+	fileKey, subtype, extra := "FontFile3", "CIDFontType0", ""
+	var file int
+	if f.f.IsCFF {
+		file = d.addStream("/Subtype /OpenType", f.f.Data)
+	} else {
+		fileKey, subtype, extra = "FontFile2", "CIDFontType2", " /CIDToGIDMap /Identity"
+		file = d.addStream(fmt.Sprintf("/Length1 %d", len(f.f.Data)), f.f.Data)
+	}
 
 	flags := 4 // symbolic: the font does not use the standard Latin set
 	descriptor := d.add("<< /Type /FontDescriptor /FontName /%s /Flags %d "+
 		"/FontBBox [%d %d %d %d] /ItalicAngle %.1f /Ascent %d /Descent %d "+
-		"/CapHeight %d /StemV 80 /FontFile3 %d 0 R >>",
+		"/CapHeight %d /StemV 80 /"+fileKey+" %d 0 R >>",
 		ps, flags,
 		f.f.Scale(f.f.XMin), f.f.Scale(f.f.YMin),
 		f.f.Scale(f.f.XMax), f.f.Scale(f.f.YMax),
@@ -145,6 +158,10 @@ func (d *Doc) finish(f *Font) {
 		}
 		fmt.Fprintf(&widths, " %d [", ids[i])
 		for k := i; k <= j; k++ {
+			// In thousandths of the type size, which is what Advance
+			// gives whatever grid the font is drawn on: a thousand to
+			// the em for the music font, two thousand and forty-eight
+			// for most others.
 			fmt.Fprintf(&widths, " %d", f.f.Advance(uint16(ids[k])))
 		}
 		widths.WriteString(" ]")
@@ -154,9 +171,9 @@ func (d *Doc) finish(f *Font) {
 
 	// CIDToGIDMap is /Identity for a CIDFontType0 by definition: the CID is
 	// the glyph id, which is why the text is encoded as glyph ids.
-	cid := d.add("<< /Type /Font /Subtype /CIDFontType0 /BaseFont /%s "+
+	cid := d.add("<< /Type /Font /Subtype /"+subtype+" /BaseFont /%s "+
 		"/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> "+
-		"/FontDescriptor %d 0 R /DW 0 /W %s >>",
+		"/FontDescriptor %d 0 R /DW 0 /W %s"+extra+" >>",
 		ps, descriptor, widths.String())
 
 	toUni := d.addStream("", []byte(f.toUnicode()))
@@ -257,6 +274,19 @@ func (f *Font) width(s string) float64 {
 		total += widthOf(f.std, r)
 	}
 	return float64(total)
+}
+
+// Has says the font can draw a character: an embedded font where it has a
+// glyph for it, a standard one where the character is in the one-byte
+// encoding the standard fonts are drawn through.
+func (f *Font) Has(r rune) bool {
+	if f == nil {
+		return false
+	}
+	if f.embedded {
+		return f.f.GlyphIndex(r) != 0
+	}
+	return r < 256
 }
 
 func sanitise(s string) string {

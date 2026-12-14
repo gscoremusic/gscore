@@ -278,6 +278,10 @@ type Layout struct {
 	// symbols were measured in, nil for the score's own text face.
 	Font      *smufl.Font     `json:"-"`
 	ChordFace *smufl.TextFace `json:"-"`
+	// Faces is the fonts words on the page are set in that no reader can
+	// be counted on to have, each as the file it is, for whatever draws
+	// the page to carry. See Face.
+	Faces []*Face `json:"-"`
 
 	// gaps is, for each system by its first bar, how far apart that
 	// system's staves turned out to need to be — measured from what was
@@ -3036,7 +3040,7 @@ func (e *engraver) creditLines(runs []model.Span, st creditStyle) {
 			text.Bold = st.Bold || r.Bold
 			text.Italic = st.Italic || r.Italic
 			text.Colour = r.Colour
-			text.Face = r.Family()
+			text.Face = e.family(r.Family(), text.Bold, text.Italic)
 		} else {
 			for _, r := range line {
 				text.S += r.Text
@@ -3046,7 +3050,7 @@ func (e *engraver) creditLines(runs []model.Span, st creditStyle) {
 					Bold:   st.Bold || r.Bold,
 					Italic: st.Italic || r.Italic,
 					Colour: r.Colour,
-					Face:   r.Family(),
+					Face:   e.family(r.Family(), st.Bold || r.Bold, st.Italic || r.Italic),
 				})
 			}
 		}

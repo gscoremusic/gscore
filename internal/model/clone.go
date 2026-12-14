@@ -66,6 +66,10 @@ func (s *Score) Clone() *Score {
 	out.Comments = append([]Comment(nil), s.Comments...)
 	out.Scripts = append([]Script(nil), s.Scripts...)
 	out.Tags = append([]string(nil), s.Tags...)
+	// The fonts are files that are never written to, so the list is
+	// copied and the files are shared: megabytes copied on every edit for
+	// the sake of undo would be megabytes nobody changed.
+	out.Fonts = append([]*FontFace(nil), s.Fonts...)
 	// And the parts, each of which carries lists of its own.
 	out.Sheets = nil
 	for _, sh := range s.Sheets {

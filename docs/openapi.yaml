@@ -2375,6 +2375,77 @@ paths:
                         everybody, rather than over the staff it is
                         attached to.
 
+  /api/textfonts:
+    get:
+      tags: [marks]
+      summary: The fonts words can be set in
+      description: >-
+        A run of words names its font: one of three families every reader
+        of a PDF has, a face gscore brings itself, or any font installed
+        on the machine gscore runs on. One of the last kind is copied
+        into the score when words are set in it and dropped when none are
+        any more, so the score looks the same wherever it is opened; the
+        others are never copied. Fonts whose licence forbids carrying them
+        in a document are left off the list.
+      responses:
+        "200":
+          description: What there is to choose from.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  standard:
+                    type: array
+                    items: { type: string }
+                    description: serif, sans and mono, which cost a score nothing.
+                  shipped:
+                    type: array
+                    items: { type: string }
+                    description: The faces gscore brings.
+                  score:
+                    type: array
+                    description: The faces this score carries.
+                    items:
+                      type: object
+                      properties:
+                        family: { type: string }
+                        bold: { type: boolean }
+                        italic: { type: boolean }
+                  system:
+                    type: array
+                    items: { type: string }
+                    description: The families installed on the machine gscore runs on, in order.
+
+  /api/textfont:
+    get:
+      tags: [marks]
+      summary: One font, as the file it is
+      description: >-
+        For a page to draw words in the same font the PDF is made with: the
+        score's own copy where it carries one, else gscore's, else the
+        machine's. A family that has no such face answers with the nearest
+        it has.
+      parameters:
+        - name: family
+          in: query
+          required: true
+          schema: { type: string }
+        - name: bold
+          in: query
+          schema: { type: string, enum: ["1"] }
+        - name: italic
+          in: query
+          schema: { type: string, enum: ["1"] }
+      responses:
+        "200":
+          description: The font, TrueType or OpenType.
+          content:
+            font/ttf: { schema: { type: string, format: binary } }
+            font/otf: { schema: { type: string, format: binary } }
+        "404":
+          description: No font of that family is to be had.
+
   /api/crossstaff:
     post:
       tags: [marks]
