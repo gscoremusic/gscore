@@ -491,9 +491,14 @@ score…</span> does the same.
 - **Shapes:** freehand, line, joined lines (click each corner, double-click to
   finish), arrow, arc (drag its ends, then move to bend it and click),
   rectangle, ellipse and wedge.
-- **Line:** thin or thick; whole, dashed, dotted or wavy; an arrowhead at
-  either end; any colour.
-- **Fill** (rectangles and ellipses): a colour, lines, crossed lines or dots,
+- **Line:** thin or thick; whole, dashed, dotted or wavy, or none at all
+  for a shape that is only its fill; an arrowhead at either end; any colour.
+- **Along the line:** even, growing, fading or swelling. A whole line is
+  drawn as a pen stroke, narrow at the point and wide where it grows — the
+  thick tapered curve over a phrase. A wavy line swings wider and with longer
+  waves as it grows: the vibrato that opens out, the trill that dies away.
+- **Fill** (rectangles, ellipses and wedges — a filled wedge is a solid
+  triangle): a colour, lines, crossed lines or dots,
   in a colour of its own, and as see-through as you like. A fill is drawn
   under the notes, so a see-through one works as a highlighter.
 - The **pointer**, first in the row, draws nothing: click a drawing with it

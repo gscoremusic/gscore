@@ -3674,7 +3674,7 @@ paths:
         `add` puts the drawing in the body on the bar; its points are in bars
         from the start of that bar across and staff spaces down from the top
         line. `style` changes how one drawing is drawn — any of `stroke`,
-        `thick`, `arrowStart`, `arrowEnd`, `fill`, `fillColour`,
+        `taper`, `thick`, `arrowStart`, `arrowEnd`, `fill`, `fillColour`,
         `transparency`, `colour` in the body — and never its shape or points.
         `move` moves every point of one drawing `dx` bars across and `dy`
         staff spaces down. `remove` takes one drawing off a bar by its place
@@ -3699,7 +3699,8 @@ paths:
                 points:
                   type: array
                   items: { type: object, properties: { x: { type: number }, y: { type: number } } }
-                stroke: { type: string, enum: ["", dashed, dotted, wavy] }
+                stroke: { type: string, enum: ["", dashed, dotted, wavy, none] }
+                taper: { type: string, enum: ["", grow, fade, swell] }
                 thick: { type: boolean }
                 arrowStart: { type: boolean }
                 arrowEnd: { type: boolean }

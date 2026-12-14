@@ -41,6 +41,7 @@ const drawMode = {
   tool: "freehand",
   thick: false,
   stroke: "",
+  taper: "",
   arrowStart: false,
   arrowEnd: false,
   colour: "#000000",
@@ -100,6 +101,17 @@ const DRAW_STROKES = [
   ["dashed", "Dashed line", '<path d="M3 10.5h15" stroke-dasharray="3.5 2.5"/>'],
   ["dotted", "Dotted line", '<path d="M3 10.5h15" stroke-dasharray="0 3" stroke-linecap="round" stroke-width="2"/>'],
   ["wavy", "Wavy line", '<path d="M3 10.5q1.9-3 3.75 0t3.75 0 3.75 0 3.75 0"/>'],
+  ["none", "No line — only the fill", '<rect x="3.5" y="5.5" width="14" height="10" fill="currentColor" ' +
+    'stroke="none" opacity=".45"/>'],
+];
+
+// How the line changes along its length: a pen pressed harder and lighter,
+// a wave opening out or dying away.
+const DRAW_TAPERS = [
+  ["", "Even", '<path d="M3 10.5h15" stroke-width="2.4"/>'],
+  ["grow", "Growing", '<path d="M3 10.5 18 7.5v6z" fill="currentColor" stroke="none"/>'],
+  ["fade", "Fading", '<path d="M18 10.5 3 7.5v6z" fill="currentColor" stroke="none"/>'],
+  ["swell", "Swelling", '<path d="M3 10.5Q10.5 5 18 10.5 10.5 16 3 10.5z" fill="currentColor" stroke="none"/>'],
 ];
 
 const DRAW_FILLS = [
@@ -122,7 +134,7 @@ const DRAW_HINTS = {
   arc: "Drag from one end to the other, then move to bend it and click. Shift bends it evenly.",
   rect: "Drag from corner to corner. Shift for a square, Alt to draw it out from the middle.",
   ellipse: "Drag across it. Shift for a circle, Alt to draw it out from the middle.",
-  wedge: "Drag from the point to the mouth. Shift keeps it straight.",
+  wedge: "Drag from the point to the mouth. Shift keeps it straight; a fill closes it.",
   glasses: "Click over or under the bar where everybody has to look.",
   eraser: "Click a drawing, or hold the button down and rub over several.",
 };
@@ -134,6 +146,9 @@ const drawIcon = (inner) =>
 // The shapes that close on themselves, which are the ones a fill is for, and
 // the ones that do not, which are the ones an arrowhead is for.
 const drawClosed = (tool) => tool === "rect" || tool === "ellipse";
+// And the ones a fill can be given: a wedge is two lines until it is
+// filled, and then it is the triangle between them.
+const drawFillable = (tool) => drawClosed(tool) || tool === "wedge";
 const drawFromMiddle = (tool) => ["rect", "ellipse", "line", "arrow"].includes(tool);
 
 const said = (s) => (typeof t === "function" ? t(s) : s);
@@ -152,6 +167,7 @@ function setupScoreDrawing() {
   buttons($("#draw-tool-list"), DRAW_TOOLS, "tool");
   buttons($("#draw-pen-list"), DRAW_PENS, "pen");
   buttons($("#draw-stroke-list"), DRAW_STROKES, "stroke");
+  buttons($("#draw-taper-list"), DRAW_TAPERS, "taper");
   buttons($("#draw-fill-list"), DRAW_FILLS, "fill");
 
   try {
@@ -170,6 +186,10 @@ function setupScoreDrawing() {
         closeDrawTools();
         return;
       }
+      // Another tool is the end of what was just drawn: it is put down,
+      // so that setting the panel up for the next shape does not change
+      // the last one.
+      if (drawMode.picked) pickDrawing(null);
       drawMode.tool = b.dataset.tool;
       drawMode.live = null;
       if (!drawMode.on) openDrawTools();
@@ -177,6 +197,9 @@ function setupScoreDrawing() {
     } else if (b.dataset.stroke !== undefined) {
       drawMode.stroke = b.dataset.stroke;
       void restylePicked({ stroke: drawMode.stroke });
+    } else if (b.dataset.taper !== undefined) {
+      drawMode.taper = b.dataset.taper;
+      void restylePicked({ taper: drawMode.taper });
     } else if (b.dataset.fill !== undefined) {
       drawMode.fill = b.dataset.fill;
       void restylePicked(drawMode.fill
@@ -394,6 +417,7 @@ function showDrawTools() {
   });
   on("[data-tool]", (b) => drawMode.on && b.dataset.tool === drawMode.tool);
   on("[data-stroke]", (b) => b.dataset.stroke === drawMode.stroke);
+  on("[data-taper]", (b) => b.dataset.taper === drawMode.taper);
   on("[data-fill]", (b) => b.dataset.fill === drawMode.fill);
   on("[data-pen]", (b) => ({
     thin: !drawMode.thick, thick: drawMode.thick,
@@ -759,15 +783,15 @@ function drawingOf(live) {
     }),
   };
   if (drawMode.stroke) d.stroke = drawMode.stroke;
+  if (drawMode.taper && !drawClosed(tool)) d.taper = drawMode.taper;
   if (drawMode.thick) d.thick = true;
   if (drawMode.colour && drawMode.colour.toLowerCase() !== "#000000") d.colour = drawMode.colour;
-  if (drawClosed(tool)) {
-    if (drawMode.fill) {
-      d.fill = drawMode.fill;
-      d.fillColour = drawMode.fillColour;
-      if (drawMode.transparency > 0) d.transparency = drawMode.transparency;
-    }
-  } else if (tool !== "wedge") {
+  if (drawFillable(tool) && drawMode.fill) {
+    d.fill = drawMode.fill;
+    d.fillColour = drawMode.fillColour;
+    if (drawMode.transparency > 0) d.transparency = drawMode.transparency;
+  }
+  if (!drawFillable(tool)) {
     if (drawMode.arrowStart) d.arrowStart = true;
     if (drawMode.arrowEnd || tool === "arrow") d.arrowEnd = true;
   }
@@ -849,6 +873,7 @@ async function showLookOf(id) {
   if (!res.ok || drawMode.picked !== id) return;
   const d = await res.json();
   drawMode.stroke = d.stroke || "";
+  drawMode.taper = d.taper || "";
   drawMode.thick = !!d.thick;
   drawMode.arrowStart = !!d.arrowStart;
   drawMode.arrowEnd = !!d.arrowEnd;
@@ -1202,7 +1227,8 @@ function drawPreview() {
     const l = Math.hypot(dx, dy) || 1;
     const h = Math.max(0.45, Math.min(1.5, l * 0.12));
     const n = { x: (-dy / l) * h, y: (dx / l) * h };
-    shape = `<polyline points="${P({ x: b.x + n.x, y: b.y + n.y })} ${P(a)} ${P({ x: b.x - n.x, y: b.y - n.y })}"`;
+    const tag = drawMode.fill ? "polygon" : "polyline";
+    shape = `<${tag} points="${P({ x: b.x + n.x, y: b.y + n.y })} ${P(a)} ${P({ x: b.x - n.x, y: b.y - n.y })}"`;
   } else if (tool === "freehand" || tool === "polyline") {
     shape = `<polyline points="${pts.map(P).join(" ")}"`;
   } else {
@@ -1211,7 +1237,7 @@ function drawPreview() {
   const pen = (drawMode.thick ? 0.32 : 0.14) * z;
   const dash = drawMode.stroke === "dashed" ? ` stroke-dasharray="${0.7 * z} ${0.5 * z}"`
     : drawMode.stroke === "dotted" ? ` stroke-dasharray="0 ${pen * 2.6}" stroke-linecap="round"` : "";
-  const fill = drawClosed(tool) && drawMode.fill
+  const fill = drawFillable(tool) && drawMode.fill
     ? `fill="${escapeHTML(drawMode.fillColour)}" fill-opacity="${(1 - drawMode.transparency) * 0.6}"`
     : `fill="none"`;
   g.innerHTML = `${shape} ${fill} stroke="${escapeHTML(drawMode.colour)}" stroke-width="${pen}"${dash} ` +

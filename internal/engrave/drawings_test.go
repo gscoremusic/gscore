@@ -190,3 +190,62 @@ func TestADrawingRunsOnIntoTheBlankBar(t *testing.T) {
 		t.Errorf("the end is at %.2f, want %.2f, the middle of the blank bar", lay.Shapes[0].X[1], want)
 	}
 }
+
+// A filled wedge is the triangle between its lines, and with no line it is
+// only that: the soft grey wedge of a swell.
+func TestAFilledWedgeIsATriangle(t *testing.T) {
+	s := twoBars(model.Drawing{Shape: model.DrawWedge, Fill: model.FillSolid, FillColour: "#999999",
+		Stroke: model.StrokeNone, Points: []model.DrawPoint{{X: 0.1, Y: 2}, {X: 0.9, Y: 2}}})
+	lay := Engrave(s, DefaultOptions())
+	if len(lay.Shapes) != 1 {
+		t.Fatalf("%d shapes, want the fill alone", len(lay.Shapes))
+	}
+	if sh := lay.Shapes[0]; !sh.Closed || len(sh.X) != 3 || sh.Fill != "#999999" || sh.Thickness != 0 {
+		t.Errorf("the wedge is %+v", sh)
+	}
+}
+
+// A whole line that swells is drawn as a pen draws one: a shape filled in
+// the ink, narrow at both ends and wide in the middle.
+func TestASwellingLineIsAPenStroke(t *testing.T) {
+	s := twoBars(model.Drawing{Shape: model.DrawLine, Taper: model.TaperSwell, Thick: true,
+		Points: []model.DrawPoint{{X: 0, Y: 2}, {X: 1, Y: 2}}})
+	lay := Engrave(s, DefaultOptions())
+	if len(lay.Shapes) != 1 {
+		t.Fatalf("%d shapes", len(lay.Shapes))
+	}
+	sh := lay.Shapes[0]
+	if !sh.Closed || sh.Fill == "" || sh.Thickness != 0 {
+		t.Fatalf("the stroke is %+v", sh)
+	}
+	// The line is level, so how wide it is at each end and in the middle is
+	// how far apart the two sides are there.
+	n := len(sh.Y) / 2
+	width := func(i int) float64 { return math.Abs(sh.Y[i] - sh.Y[len(sh.Y)-1-i]) }
+	if w0, wm := width(0), width(n/2); w0 > 0.1 || wm < 0.7 {
+		t.Errorf("%.2f wide at the end and %.2f in the middle", w0, wm)
+	}
+}
+
+// A wave that grows swings further at its end than at its start.
+func TestAGrowingWaveOpensOut(t *testing.T) {
+	s := twoBars(model.Drawing{Shape: model.DrawLine, Stroke: model.StrokeWavy, Taper: model.TaperGrow,
+		Points: []model.DrawPoint{{X: 0, Y: 2}, {X: 2, Y: 2}}})
+	lay := Engrave(s, DefaultOptions())
+	if len(lay.Shapes) != 1 {
+		t.Fatalf("%d shapes", len(lay.Shapes))
+	}
+	sh := lay.Shapes[0]
+	mid := sh.Y[0]
+	swing := func(from, to int) float64 {
+		m := 0.0
+		for _, y := range sh.Y[from:to] {
+			m = math.Max(m, math.Abs(y-mid))
+		}
+		return m
+	}
+	n := len(sh.Y)
+	if a, b := swing(0, n/5), swing(4*n/5, n); b < 3*a || b < 0.4 {
+		t.Errorf("swings %.2f at the start and %.2f at the end", a, b)
+	}
+}

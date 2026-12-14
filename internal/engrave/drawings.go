@@ -34,6 +34,16 @@ const (
 	drawHatch = 0.55 // how far apart the hatching is
 	drawDots  = 0.5  // and the dots
 	drawDot   = 0.09 // how large a dot is, from its middle
+
+	// A line that changes along its length: as wide as this at its widest,
+	// for the thin pen and the thick one, and this narrow at its point.
+	drawBrushThin  = 0.45
+	drawBrushThick = 0.75
+	drawBrushPoint = 0.03
+	// A wave that changes swings this far each side at its widest and this
+	// far at its narrowest, its waves longer as they are wider.
+	drawSwingWide   = 0.6
+	drawSwingNarrow = 0.05
 )
 
 // drawDrawings draws every bar's drawings, each on the system its bar was
@@ -139,8 +149,9 @@ func (e *engraver) drawOne(d model.Drawing, place func(model.DrawPoint) (float64
 	if len(path) < 2 {
 		return
 	}
+	closed = closed || d.Closed()
 	if d.Stroke == model.StrokeWavy {
-		path = wave(path, closed)
+		path = wave(path, closed, d.Taper, d.Thick)
 	}
 	pen := drawThin
 	if d.Thick {
@@ -150,6 +161,11 @@ func (e *engraver) drawOne(d model.Drawing, place func(model.DrawPoint) (float64
 	// The inside first, so the outline is drawn over its edge.
 	if closed && d.Fill != model.FillNone {
 		e.fill(d, path, id)
+	}
+
+	// No line: the fill is the whole of it.
+	if d.Stroke == model.StrokeNone {
+		return
 	}
 
 	// The heads before the line, which stops where each head begins: run
@@ -162,6 +178,19 @@ func (e *engraver) drawOne(d model.Drawing, place func(model.DrawPoint) (float64
 		}
 		if d.ArrowStart {
 			path[0] = e.arrowHead(path, true, pen, d.Colour, id)
+		}
+	}
+
+	// A whole line that changes along its length is drawn as a pen draws
+	// one, a shape filled in the ink, rather than as a line of one weight.
+	if d.Taper != model.TaperEven && d.Stroke == model.StrokeSolid && !closed {
+		brush := drawBrushThin
+		if d.Thick {
+			brush = drawBrushThick
+		}
+		if outline := brushStroke(path, d.Taper, brush); outline != nil {
+			e.addShape(outline, true, 0, d.Colour, inkOr(d.Colour), id)
+			return
 		}
 	}
 
@@ -243,13 +272,44 @@ func outline(shape model.DrawShape, p [][2]float64) ([][2]float64, bool) {
 	return p, false
 }
 
-// wave turns a run of points into a line that swings either side of it.
-func wave(path [][2]float64, closed bool) [][2]float64 {
+// taperAt is how much of its full width a line that changes has, so far
+// along it: t runs from 0 at its start to 1 at its end.
+func taperAt(taper model.DrawTaper, t float64) float64 {
+	switch taper {
+	case model.TaperGrow:
+		return t
+	case model.TaperFade:
+		return 1 - t
+	case model.TaperSwell:
+		// Raised to a power so it leaves its points slowly, the way a pen
+		// is pressed down into a stroke rather than dropped onto the page.
+		return math.Pow(math.Sin(math.Pi*t), 1.5)
+	}
+	return 1
+}
+
+// pathLength is how long a run of points is.
+func pathLength(path [][2]float64) float64 {
+	l := 0.0
+	for i := 0; i+1 < len(path); i++ {
+		l += math.Hypot(path[i+1][0]-path[i][0], path[i+1][1]-path[i][1])
+	}
+	return l
+}
+
+// wave turns a run of points into a line that swings either side of it:
+// evenly, or wider and with longer waves where a taper makes it wider.
+func wave(path [][2]float64, closed bool, taper model.DrawTaper, thick bool) [][2]float64 {
 	if closed {
 		path = append(path[:len(path):len(path)], path[0])
 	}
+	total := pathLength(path)
+	wide := drawSwingWide
+	if thick {
+		wide *= 1.3
+	}
 	var out [][2]float64
-	along := 0.0
+	along, phase := 0.0, 0.0
 	for i := 0; i+1 < len(path); i++ {
 		a, b := path[i], path[i+1]
 		dx, dy := b[0]-a[0], b[1]-a[1]
@@ -258,11 +318,18 @@ func wave(path [][2]float64, closed bool) [][2]float64 {
 			continue
 		}
 		nx, ny := -dy/l, dx/l
-		steps := int(math.Ceil(l / (drawWave / 12)))
+		steps := int(math.Ceil(l / (drawWave / 16)))
 		for s := 0; s < steps; s++ {
 			t := float64(s) / float64(steps)
-			off := drawSwing * math.Sin(2*math.Pi*(along+t*l)/drawWave)
+			swing, length := drawSwing, drawWave
+			if taper != model.TaperEven && total > 0 {
+				k := taperAt(taper, (along+t*l)/total)
+				swing = drawSwingNarrow + (wide-drawSwingNarrow)*k
+				length = drawWave * (0.5 + k)
+			}
+			off := swing * math.Sin(2*math.Pi*phase)
 			out = append(out, [2]float64{a[0] + dx*t + nx*off, a[1] + dy*t + ny*off})
+			phase += (l / float64(steps)) / length
 		}
 		along += l
 	}
@@ -309,6 +376,56 @@ func (e *engraver) fill(d model.Drawing, path [][2]float64, id string) {
 			under(e.addShape(dot, true, 0, "", colour, id))
 		}
 	}
+}
+
+// brushStroke is the outline of a line drawn wider and narrower along
+// its length, at most wide across: the run of points walked out along
+// one side and back along the other.
+func brushStroke(path [][2]float64, taper model.DrawTaper, wide float64) [][2]float64 {
+	total := pathLength(path)
+	if total == 0 {
+		return nil
+	}
+	// Evenly along it, so the width changes smoothly however far apart the
+	// points were put.
+	const step = 0.1
+	var even [][2]float64
+	along := 0.0
+	next := 0.0
+	for i := 0; i+1 < len(path); i++ {
+		a, b := path[i], path[i+1]
+		l := math.Hypot(b[0]-a[0], b[1]-a[1])
+		for next <= along+l && l > 0 {
+			t := (next - along) / l
+			even = append(even, [2]float64{a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t})
+			next += step
+		}
+		along += l
+	}
+	if last := path[len(path)-1]; len(even) == 0 || even[len(even)-1] != last {
+		even = append(even, last)
+	}
+	if len(even) < 2 {
+		return nil
+	}
+	left := make([][2]float64, len(even))
+	right := make([][2]float64, len(even))
+	for i, p := range even {
+		a, b := even[max(i-1, 0)], even[min(i+1, len(even)-1)]
+		dx, dy := b[0]-a[0], b[1]-a[1]
+		l := math.Hypot(dx, dy)
+		if l == 0 {
+			l = 1
+		}
+		w := (drawBrushPoint + (wide-drawBrushPoint)*taperAt(taper, float64(i)/float64(len(even)-1))) / 2
+		left[i] = [2]float64{p[0] - dy/l*w, p[1] + dx/l*w}
+		right[i] = [2]float64{p[0] + dy/l*w, p[1] - dx/l*w}
+	}
+	out := append([][2]float64(nil), left...)
+	for i := len(right) - 1; i >= 0; i-- {
+		out = append(out, right[i])
+	}
+	return out
 }
 
 // hatch is the strokes that fill a closed run of points with parallel

@@ -34,8 +34,14 @@ type Drawing struct {
 	// of a wedge.
 	Points []DrawPoint `json:"points"`
 
-	// Stroke is how the line is drawn: whole, dashed, dotted or waved.
+	// Stroke is how the line is drawn: whole, dashed, dotted or waved, or
+	// not at all — a filled shape with no outline round it.
 	Stroke DrawStroke `json:"stroke,omitempty"`
+	// Taper is how the line changes along its length: growing from a point,
+	// fading to one, or swelling in the middle. A whole line is drawn as a
+	// pen stroke is, wider and narrower; a wavy one swings wider and
+	// narrower — the vibrato that opens out, the trill that dies away.
+	Taper DrawTaper `json:"taper,omitempty"`
 	// Thick is the heavier of the two pens.
 	Thick bool `json:"thick,omitempty"`
 	// ArrowStart and ArrowEnd put a head on the first or the last point.
@@ -94,6 +100,18 @@ const (
 	StrokeDashed DrawStroke = "dashed"
 	StrokeDotted DrawStroke = "dotted"
 	StrokeWavy   DrawStroke = "wavy"
+	// StrokeNone draws no line at all: what is left is the fill.
+	StrokeNone DrawStroke = "none"
+)
+
+// DrawTaper is how a drawing's line changes from one end to the other.
+type DrawTaper string
+
+const (
+	TaperEven  DrawTaper = ""
+	TaperGrow  DrawTaper = "grow"
+	TaperFade  DrawTaper = "fade"
+	TaperSwell DrawTaper = "swell"
 )
 
 // DrawFill is what a closed drawing is filled with.
@@ -127,7 +145,12 @@ func (d Drawing) Valid() bool {
 		return false
 	}
 	switch d.Stroke {
-	case StrokeSolid, StrokeDashed, StrokeDotted, StrokeWavy:
+	case StrokeSolid, StrokeDashed, StrokeDotted, StrokeWavy, StrokeNone:
+	default:
+		return false
+	}
+	switch d.Taper {
+	case TaperEven, TaperGrow, TaperFade, TaperSwell:
 	default:
 		return false
 	}
@@ -139,9 +162,12 @@ func (d Drawing) Valid() bool {
 	return d.Transparency >= 0 && d.Transparency <= 1
 }
 
-// Closed says the shape has an inside, which is what a fill needs.
+// Closed says the shape has an inside, which is what a fill needs. A
+// wedge is two lines from a point until it is filled, and then it is the
+// triangle between them.
 func (d Drawing) Closed() bool {
-	return d.Shape == DrawRect || d.Shape == DrawEllipse
+	return d.Shape == DrawRect || d.Shape == DrawEllipse ||
+		(d.Shape == DrawWedge && d.Fill != FillNone)
 }
 
 // Clone returns a copy that shares nothing with the original.

@@ -203,7 +203,7 @@ func (a *App) drawingAt(part, measure int, index string) (*model.Drawing, error)
 // drawingLook is what may be changed about a drawing after it is drawn:
 // how it is drawn, and never what or where — that is drawing it again.
 var drawingLook = map[string]bool{
-	"stroke": true, "thick": true, "arrowStart": true, "arrowEnd": true,
+	"stroke": true, "taper": true, "thick": true, "arrowStart": true, "arrowEnd": true,
 	"fill": true, "fillColour": true, "transparency": true, "colour": true,
 }
 
