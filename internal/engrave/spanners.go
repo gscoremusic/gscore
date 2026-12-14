@@ -325,6 +325,17 @@ func (e *engraver) breakSpansOf(open *openSpans, right float64) {
 		e.drawOctave(open.octave, right, false)
 		open.octave.x = -1
 	}
+	// A pedal held over the line break, drawn to the margin and taken up
+	// again on the next line. Left open, it was drawn nowhere on the line
+	// it began on and from a place on the line before on the next.
+	if open.pedal != nil {
+		if !open.pedal.hidden {
+			e.drawPedal(open.pedal, right, open.notches, false)
+		}
+		open.pedal.x = -1
+		open.pedal.carried = true
+		open.notches = nil
+	}
 	if open.trill != nil {
 		e.drawTrill(open.trill, right, false)
 		open.trill.x = -1
@@ -396,6 +407,9 @@ func (e *engraver) resumeSpans(part int, left float64) {
 func (e *engraver) resumeSpansOf(open *openSpans, left float64) {
 	if open.hairpin != nil && open.hairpin.x < 0 {
 		open.hairpin.x = left
+	}
+	if open.pedal != nil && open.pedal.x < 0 {
+		open.pedal.x = left
 	}
 	if open.octave != nil && open.octave.x < 0 {
 		open.octave.x = left

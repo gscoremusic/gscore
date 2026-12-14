@@ -77,7 +77,12 @@ func boolToInt(b bool) int {
 // because a great deal of printed music has it and a program that cannot
 // show it cannot show that music.
 //
-// notches are where the pedal is changed along the way.
+// notches are where the pedal is changed along the way. complete is false
+// for the part of a pedal that runs on past the end of a system, and
+// sp.carried says this part took it up from the one before: each is drawn
+// without the end it does not have — no star and no closing hook where the
+// pedal is still down, no "Ped." and no opening hook where it went down
+// earlier.
 func (e *engraver) drawPedal(sp *openSpan, to float64, notches []float64, complete bool) {
 	y := e.y + e.staffH() + pedalBelow
 	// Under whatever is already below the staff here — a low run, a
@@ -89,10 +94,13 @@ func (e *engraver) drawPedal(sp *openSpan, to float64, notches []float64, comple
 	}
 
 	if sp.above { // the old form: Ped. … *
-		e.lay.Glyphs = append(e.lay.Glyphs,
-			Glyph{Name: "keyboardPedalPed", X: sp.x, Y: y},
-			Glyph{Name: "keyboardPedalUp", X: to, Y: y})
-		if sp.amount == 1 {
+		if !sp.carried {
+			e.lay.Glyphs = append(e.lay.Glyphs, Glyph{Name: "keyboardPedalPed", X: sp.x, Y: y})
+		}
+		if complete {
+			e.lay.Glyphs = append(e.lay.Glyphs, Glyph{Name: "keyboardPedalUp", X: to, Y: y})
+		}
+		if sp.amount == 1 && !sp.carried {
 			e.lay.Texts = append(e.lay.Texts, Text{
 				S: "1/2", X: sp.x, Y: y + pedalHalfSize,
 				Size: pedalHalfSize, Anchor: "middle",
@@ -102,13 +110,17 @@ func (e *engraver) drawPedal(sp *openSpan, to float64, notches []float64, comple
 		return
 	}
 
-	// The line, with a hook turned up at each end.
+	// The line, with a hook turned up at each end it has.
 	e.lay.Lines = append(e.lay.Lines,
-		Line{X1: sp.x, Y1: y, X2: to, Y2: y, Thickness: pedalThickness},
-		Line{X1: sp.x, Y1: y, X2: sp.x, Y2: y - pedalUprightDepth,
-			Thickness: pedalThickness},
-		Line{X1: to, Y1: y, X2: to, Y2: y - pedalUprightDepth,
+		Line{X1: sp.x, Y1: y, X2: to, Y2: y, Thickness: pedalThickness})
+	if !sp.carried {
+		e.lay.Lines = append(e.lay.Lines, Line{X1: sp.x, Y1: y, X2: sp.x, Y2: y - pedalUprightDepth,
 			Thickness: pedalThickness})
+	}
+	if complete {
+		e.lay.Lines = append(e.lay.Lines, Line{X1: to, Y1: y, X2: to, Y2: y - pedalUprightDepth,
+			Thickness: pedalThickness})
+	}
 
 	// And a V at each change: up to the line's own level and back down,
 	// which is how a pianist is told to change the pedal on a beat.
@@ -122,7 +134,7 @@ func (e *engraver) drawPedal(sp *openSpan, to float64, notches []float64, comple
 			Line{X1: at, Y1: y - pedalNotchDepth, X2: at + pedalNotchHalfWidth, Y2: y,
 				Thickness: pedalThickness})
 	}
-	if sp.amount == 1 {
+	if sp.amount == 1 && !sp.carried {
 		e.lay.Texts = append(e.lay.Texts, Text{
 			S: "1/2", X: sp.x, Y: y + pedalHalfSize + pedalTextGap,
 			Size: pedalHalfSize, Anchor: "start",

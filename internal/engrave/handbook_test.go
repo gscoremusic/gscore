@@ -817,3 +817,57 @@ func TestASlideRunsBetweenItsTwoNotes(t *testing.T) {
 		}
 	}
 }
+
+// A pedal held over a line break is drawn on both lines: "Ped." where it
+// goes down and a star where it comes up, once each, and the line under
+// the staff carried from the margin of one to the margin of the next.
+func TestAPedalHeldOverALineBreakIsDrawnOnBothLines(t *testing.T) {
+	for _, words := range []bool{true, false} {
+		h := model.Duration{Num: 1, Den: 2}
+		a := &model.Note{Pitch: model.Pitch{Step: model.StepC, Octave: 4}, Dur: h}
+		b := &model.Note{Pitch: model.Pitch{Step: model.StepE, Octave: 4}, Dur: h}
+		c := &model.Note{Pitch: model.Pitch{Step: model.StepG, Octave: 4}, Dur: h}
+		d := &model.Note{Pitch: model.Pitch{Step: model.StepC, Octave: 5}, Dur: h}
+		a.Marks.Pedal = &model.PedalMark{Start: true, Text: words}
+		d.Marks.Pedal = &model.PedalMark{Stop: true, Text: words}
+		s := model.NewScore()
+		s.Parts[0].Measures = []*model.Measure{
+			{Voices: []*model.Voice{{Elements: []model.Element{a, b}}}},
+			{Voices: []*model.Voice{{Elements: []model.Element{c, d}}}, SystemBreak: true},
+		}
+		lay := Engrave(s, DefaultOptions())
+		if len(lay.Systems) != 2 {
+			t.Fatalf("%d systems, want the break between the two bars", len(lay.Systems))
+		}
+		if words {
+			var ped, up []float64
+			for _, g := range lay.Glyphs {
+				switch g.Name {
+				case "keyboardPedalPed":
+					ped = append(ped, g.Y)
+				case "keyboardPedalUp":
+					up = append(up, g.Y)
+				}
+			}
+			if len(ped) != 1 || len(up) != 1 || ped[0] >= up[0] {
+				t.Errorf("Ped. at %v and the star at %v: want one of each, the star on the second line", ped, up)
+			}
+			continue
+		}
+		// The line form: a line under each system, and two hooks in all.
+		var lines, hooks int
+		for _, l := range lay.Lines {
+			if l.Thickness != pedalThickness {
+				continue
+			}
+			if l.Y1 == l.Y2 {
+				lines++
+			} else if l.X1 == l.X2 {
+				hooks++
+			}
+		}
+		if lines != 2 || hooks != 2 {
+			t.Errorf("%d lines and %d hooks: want a line on each system and a hook at each end of the pedal", lines, hooks)
+		}
+	}
+}

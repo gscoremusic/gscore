@@ -48,6 +48,7 @@ import (
 	_ "github.com/stricaud/gscore/internal/format/guido"
 	_ "github.com/stricaud/gscore/internal/format/guitarpro"
 	_ "github.com/stricaud/gscore/internal/format/lilypond"
+	_ "github.com/stricaud/gscore/internal/format/maestro"
 	_ "github.com/stricaud/gscore/internal/format/musescore"
 	_ "github.com/stricaud/gscore/internal/format/musicxml"
 	_ "github.com/stricaud/gscore/internal/format/nwc"
