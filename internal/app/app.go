@@ -436,7 +436,14 @@ func (a *App) Serve(addr string, native bool) (string, error) {
 	a.native = native
 	a.local = host == "127.0.0.1" || host == "::1"
 	opened := a.filename
+	local := a.local
 	a.mu.Unlock()
+	// Copies of unsaved work, kept on this machine for this machine's
+	// person. A server others reach keeps nothing of theirs. See
+	// autosave.go.
+	if local {
+		a.server.startAutosave()
+	}
 	// The file named on the command line counts as opened, and until now
 	// there was no "this machine" to count it on: a.local is what makes the
 	// recent list mean anything, and it is settled here.
@@ -496,6 +503,9 @@ func (a *App) Run(addr string, mode UIMode) error {
 				return err
 			}
 		}
+		// Every score was asked about: what was saved is on disk and what
+		// was not was let go, so no copy of it is to be offered back.
+		a.server.forgetCopies()
 		return nil
 	case Browser:
 		launch(url)

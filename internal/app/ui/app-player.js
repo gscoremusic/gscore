@@ -249,6 +249,11 @@ async function main() {
   const n = (state.info?.tunes || []).length;
   status(n > 1 ? `${n} tunes in this file` : "Ready");
 
+  // Work an earlier gscore was stopped without saving, offered back. Not
+  // to a page showing one score it was handed, which is somebody else's
+  // reading of somebody else's music. See offerRecovery.
+  if (!opt.score && !opt.isPlayer) void offerRecovery();
+
   // Instruments kept from a previous visit are loaded now, so that the first
   // time play is pressed there is nothing to wait for. Not awaited: it takes
   // a second to parse thirty megabytes of samples and the score is already

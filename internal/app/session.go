@@ -111,6 +111,10 @@ type Server struct {
 	idle time.Duration
 	// most is how many sessions may exist at once. Zero is no limit.
 	most int
+
+	// autosave keeps copies of the scores with unsaved changes, where this
+	// is a gscore on this machine; nil otherwise. See autosave.go.
+	autosave *autosaver
 }
 
 // session is one open document and what the server knows about it.
@@ -195,6 +199,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case "/api/sessions":
 		s.handleSessions(w, r)
+		return
+	case "/api/recovery":
+		s.handleRecovery(w, r)
 		return
 	}
 

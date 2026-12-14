@@ -811,6 +811,17 @@ you would rather not pay for it on every save.
 
 For putting music in a web page, see [embedding](embedding.md).
 
+### Work that was not saved
+
+While a score has changes that are not saved, Gscore keeps a copy of it every
+few seconds in a folder of its own beside its settings — never over your file,
+which changes only when you save. If Gscore stops before you have saved — a
+crash, a power cut, the application quit — it offers the work back the next
+time it starts: open it, to save where it came from, or throw it away. A copy
+goes as soon as the score is saved, its tab is closed, or you answer Gscore's
+question about it on the way out. A locked score's copy is locked with the
+same password.
+
 ## Analysis
 
 Eight windows that read the music back to you: **Harmonics**, **Range**,

@@ -1161,6 +1161,81 @@ async function openWithPassword(attempt) {
   }
 }
 
+/* ---------- work left unsaved ---------- */
+
+// offerRecovery offers back what gscore was stopped without saving: a crash,
+// the power, the application quit without being asked. The core kept a copy
+// of each score as it changed (see autosave.go); here, once, as gscore
+// starts, the person is asked what to do with them.
+//
+// Asked by the first score's editor and no other, so that ten tabs coming up
+// ask once rather than ten times.
+async function offerRecovery() {
+  if (tabSession) return;
+  let list = [];
+  try {
+    const res = await fetch("/api/recovery");
+    if (!res.ok) return; // a page, with no disk to have kept anything on
+    list = (await res.json()).scores || [];
+  } catch (_) {
+    return;
+  }
+  if (!list.length) return;
+
+  const one = list.length === 1;
+  const name = (s) => s.title || (s.filename ? s.filename.split("/").pop() : t("an untitled score"));
+  const when = (s) => {
+    const d = new Date(s.saved);
+    return isNaN(d) ? "" : " — " + d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  };
+  const answer = await ask({
+    title: t("Unsaved work"),
+    label: t("What to do with it"),
+    note: t(one ? "Gscore stopped before this score was saved:" : "Gscore stopped before these scores were saved:") +
+      " " + list.map((s) => name(s) + when(s)).join("; "),
+    options: [
+      { value: "open", label: t(one ? "Open it" : "Open them") },
+      { value: "discard", label: t(one ? "Throw it away" : "Throw them away") },
+      { value: "later", label: t("Decide next time") },
+    ],
+  });
+
+  if (answer === "discard") {
+    for (const s of list) {
+      await fetch("/api/recovery?discard=" + encodeURIComponent(s.id), { method: "POST" }).catch(() => {});
+    }
+    status(t(one ? "The unsaved score was thrown away" : "The unsaved scores were thrown away"));
+    return;
+  }
+  if (answer !== "open") return;
+
+  // The first goes into the empty score gscore opened on, where it is
+  // still empty, rather than a tab beside a blank one nobody wants.
+  let here = !!state.info?.pristine;
+  let opened = 0, intoThis = false;
+  for (const s of list) {
+    const into = here ? "&into=default" : "";
+    const res = await openWithPassword((password) =>
+      fetch("/api/recovery?open=" + encodeURIComponent(s.id) + into, {
+        method: "POST", headers: passwordHeader(password),
+      }));
+    if (!res) continue; // its password was not given: it is offered again next time
+    if (!res.ok) {
+      await couldNotOpen((await res.text()).trim());
+      continue;
+    }
+    const d = await res.json().catch(() => ({}));
+    if (d.session === "default") intoThis = true;
+    here = false;
+    opened++;
+  }
+  if (intoThis) await reopen();
+  await tabsHost?.sync?.();
+  if (opened) {
+    status(t(opened === 1 ? "Recovered: save it to keep it" : "Recovered: save them to keep them"));
+  }
+}
+
 // offerToSave asks what to do with unsaved changes before the score is
 // replaced: save them first, throw them away, or stay. Answers true when it
 // is all right to go on — nothing unsaved, saved now, or let go on purpose.
