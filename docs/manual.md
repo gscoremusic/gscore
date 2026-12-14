@@ -475,6 +475,64 @@ numbering…</span> has <b>Not over a bar with a symbol on it</b> for scores
 where the symbol is what the reader is looking at. It is off by default,
 because in a score being rehearsed the number is the thing.</p>
 
+### Drawing on the score
+
+Pencil on a part: a circle round the passage that keeps going wrong, an arrow
+to where the eye goes next, shading over the bars that belong together, and
+the **glasses** over the bar where everybody has to look up. The glasses are
+also in the symbol palette, in every score, without anybody drawing them.
+
+The **Draw** section of the panel on the right, under the staves,
+starts folded; click its title to open it, and it stays the way you leave it.
+Pick a tool to start drawing; pick it again, or press <kbd>Esc</kbd>, to
+stop. <span class="menu-path">Insert → Draw on the
+score…</span> does the same.
+
+- **Shapes:** freehand, line, joined lines (click each corner, double-click to
+  finish), arrow, arc (drag its ends, then move to bend it and click),
+  rectangle, ellipse and wedge.
+- **Line:** thin or thick; whole, dashed, dotted or wavy; an arrowhead at
+  either end; any colour.
+- **Fill** (rectangles and ellipses): a colour, lines, crossed lines or dots,
+  in a colour of its own, and as see-through as you like. A fill is drawn
+  under the notes, so a see-through one works as a highlighter.
+- The **pointer**, first in the row, draws nothing: click a drawing with it
+  to pick the drawing up. With the pencil put away, clicking a drawing's line
+  picks it up too (a click on a note still picks up the note). While a
+  drawing is picked up the panel shows how it is drawn, and changing the
+  panel changes the drawing: fill it, colour it, make it see-through, thicken
+  it, put an arrowhead on it. The arrow keys move it a quarter of a staff
+  space at a time, a whole space with <kbd>Shift</kbd>; however many presses
+  it takes, <kbd>⌘Z</kbd> puts it back in one. <kbd>Delete</kbd> or
+  <kbd>Backspace</kbd> takes it away, <kbd>Esc</kbd> puts it down. A shape you have just drawn
+  stays picked up, so a fill or a colour chosen straight after drawing it is
+  given to it; starting the next drawing puts it down.
+- The **eraser** takes away what you click or rub over. **Clear bars** takes
+  every drawing off the bars picked up.
+
+A grid is laid over the bar you are drawing on, ruled in beats across and half
+spaces down, and points snap to it. With **Guides** on, a point that comes
+into line with a notehead, a barline, a staff line or another drawing snaps
+into line, and a dashed line shows what it lined up with. The keys are the
+ones drawing programs use:
+
+| Key | While drawing |
+|---|---|
+| <kbd>Shift</kbd> | a straight line (every 45°), a square, a circle, an even bend |
+| <kbd>Alt</kbd> | draw a line, rectangle or ellipse out from its middle |
+| <kbd>⌘</kbd> / <kbd>Ctrl</kbd> held | put the point anywhere, off the grid and the guides |
+| <kbd>⌘</kbd> / <kbd>Ctrl</kbd>-click | pick a bar up, to lay the grid over it |
+
+<span class="menu-path">View → Drawing grid</span> lays the grid over the whole
+score, drawing or not, and <span class="menu-path">View → Rulers</span> puts
+rulers along the top and the side: bars and beats across, staff spaces down
+from the top line of the staff under the pointer.
+
+A drawing belongs to the bar it was started in. It is measured from that bar,
+so it stays on the same music when the bars are spaced differently, is saved
+in the `.gscore` file, prints in the PDF, and comes back with
+<kbd>⌘Z</kbd> like any other change.
+
 ## Staves and parts
 
 <span class="menu-path">Score → Score setup…</span> is the fast start: pick

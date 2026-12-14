@@ -479,6 +479,9 @@
            tablature. They were here, which left the subject split across
            two menus for no reason either of them could tell you. -->
 
+      <!-- Pencil on the part: circles, arrows, shading and the glasses
+           over the bar where everybody looks up. See app-draw.js. -->
+      <button data-action="draw-on-score"><span>Draw on the score…</span></button>
       <div class="submenu">
         <button class="submenu-title"><span>Symbol</span><kbd>▸</kbd></button>
         <div class="menu-items">
@@ -701,6 +704,10 @@
       <hr>
       <button data-action="view-names"><span>Staff names</span><kbd id="names-tick"></kbd></button>
       <button data-action="view-numbers"><span>Bar numbers</span><kbd id="numbers-tick"></kbd></button>
+      <!-- What helps a hand draw straight: the grid over every bar, and
+           rulers in beats and in staff spaces. See app-draw.js. -->
+      <button data-action="view-draw-grid"><span>Drawing grid</span><kbd id="drawgrid-tick"></kbd></button>
+      <button data-action="view-rulers"><span>Rulers</span><kbd id="rulers-tick"></kbd></button>
       <!-- Bars of rest counted rather than drawn one by one. Off while
            writing: a bar that is not drawn is a bar there is nowhere to
            click in. It is here so that what will be printed can be looked
@@ -912,6 +919,10 @@
          over the top staff have scrolled out of it: see drawBarNumbers. -->
     <div id="bar-numbers" aria-hidden="true" hidden></div>
     <div id="canvas"></div>
+    <!-- The rulers, from View ▸ Rulers: in beats across and staff spaces
+         down, held at the edges of the view. See app-draw.js. -->
+    <div id="ruler-top" class="ruler" aria-hidden="true" hidden></div>
+    <div id="ruler-left" class="ruler" aria-hidden="true" hidden></div>
     <div id="empty-hint" hidden>
       <p>A new score.</p>
       <p class="small">Start one from File ▸ New score, open a score from the
@@ -953,10 +964,50 @@
       <div class="insp-label">Notes</div>
       <div class="small" id="comment-list"></div>
     </div>
-    <div class="insp-group">
-      <div class="insp-label">Staves</div>
-      <div id="part-info"></div>
-    </div>
+    <!-- Folds, as the sections of the palette do: a score of thirty staves
+         is a long list, and what is under it should not be a scroll away.
+         See setupFolds. -->
+    <section class="pal fold" id="staves-group" data-fold="staves">
+      <button type="button" class="pal-head"><span class="pal-arrow">▾</span>Staves</button>
+      <div class="fold-body">
+        <div id="part-info"></div>
+      </div>
+    </section>
+    <!-- The pencil: what to draw with, and how. A section that folds, as
+         the palette's on the left do, so it is there when wanted and out of
+         the way when not: folded until it is opened, and under the staves
+         rather than above them, because a score is drawn on now and then
+         and its staves are looked at all the time. Picking a tool starts
+         drawing. See app-draw.js. -->
+    <section class="pal fold closed" id="draw-tools" data-fold="draw" role="toolbar" aria-label="Drawing">
+      <button type="button" class="pal-head"><span class="pal-arrow">▾</span>Draw</button>
+      <div class="fold-body draw-body">
+        <div class="draw-grid" id="draw-tool-list"></div>
+        <div class="draw-label">Line</div>
+        <div class="draw-grid" id="draw-pen-list">
+          <label class="pal-item draw-swatch" title="Colour of the line">
+            <input type="color" id="draw-colour" value="#000000" aria-label="Colour of the line"></label>
+        </div>
+        <div class="draw-grid" id="draw-stroke-list"></div>
+        <div class="draw-label">Fill <span class="small">(rectangles and ellipses)</span></div>
+        <div class="draw-grid" id="draw-fill-list"></div>
+        <div class="draw-row">
+          <label class="pal-item draw-swatch" title="Colour of the fill">
+            <input type="color" id="draw-fill-colour" value="#ffd400" aria-label="Colour of the fill"></label>
+          <label for="draw-transparency" class="small">See-through</label>
+          <input type="range" id="draw-transparency" min="0" max="95" step="5" value="0">
+          <span class="small" id="draw-transparency-value">0%</span>
+        </div>
+        <div class="draw-row small">
+          <label><input type="checkbox" id="draw-snap" checked> Snap to the grid</label>
+          <label><input type="checkbox" id="draw-guides" checked> Guides</label>
+        </div>
+        <div class="draw-row">
+          <button type="button" id="draw-clear" title="Take every drawing off the bars picked up">Clear bars</button>
+        </div>
+        <p class="small" id="draw-hint"></p>
+      </div>
+    </section>
     <div class="insp-group" id="fingering-group" hidden>
       <div class="insp-label">Fingering</div>
       <div id="fingering"></div>
@@ -3352,6 +3403,7 @@
 <script src="app-editing.js"></script>
 <script src="app-pianoentry.js"></script>
 <script src="app-symbols.js"></script>
+<script src="app-draw.js"></script>
 <script src="app-review.js"></script>
 <script src="app-layout.js"></script>
 <script src="app-engraving.js"></script>

@@ -118,11 +118,16 @@ const (
 	// FromFolder is one read out of the symbols folder, which belongs to
 	// the person and is there in every score they open.
 	FromFolder
+	// Builtin is one the program carries. See builtin.go.
+	Builtin
 )
 
 func (s Source) String() string {
-	if s == FromFolder {
+	switch s {
+	case FromFolder:
 		return "folder"
+	case Builtin:
+		return "builtin"
 	}
 	return "score"
 }
@@ -255,11 +260,15 @@ func (r *Registry) Add(s *Symbol) error {
 	return nil
 }
 
-// Lookup finds a symbol by name.
+// Lookup finds a symbol by name: one added to the registry, or else one of
+// the symbols the program carries.
 func (r *Registry) Lookup(name string) (*Symbol, bool) {
 	r.mu.RLock()
-	defer r.mu.RUnlock()
 	s, ok := r.byName[name]
+	r.mu.RUnlock()
+	if !ok {
+		s, ok = builtins[name]
+	}
 	return s, ok
 }
 

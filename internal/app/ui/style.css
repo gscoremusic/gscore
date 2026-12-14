@@ -3767,3 +3767,61 @@ dialog .templates-card:hover, dialog .templates-card:focus-visible {
 .templates-page svg { width: 100%; height: auto; display: block; }
 .templates-name { font-size: 0.85em; line-height: 1.2; }
 .templates-folder { padding: 6px 20px 12px; margin: 0; color: var(--muted); }
+
+/* Drawing on the score. See app-draw.js. The section is one of the panel's
+   own, folded and unfolded the way the palette's are, and its buttons are
+   the palette's. */
+/* The sections of the right-hand panel that fold. See setupFolds. */
+#inspector .fold { border-bottom: 0; margin: 0 0 12px; }
+#inspector .fold > .pal-head { padding: 0 0 6px; }
+#inspector .fold.closed > .fold-body { display: none; }
+#draw-tools .draw-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+  padding: 0 4px 4px;
+}
+#draw-tools #draw-tool-list { grid-template-columns: repeat(6, 1fr); }
+#draw-tools .draw-btn { font-family: inherit; }
+#draw-tools .draw-btn svg { width: 72%; height: 72%; }
+#draw-tools .draw-label {
+  margin: 6px 4px 3px;
+  color: var(--muted);
+  font-size: calc(11px * var(--ui-scale));
+}
+#draw-tools .draw-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 4px;
+}
+#draw-tools .draw-swatch { position: relative; }
+#draw-tools .draw-swatch input {
+  position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px);
+  padding: 0; border: 0; background: none; cursor: pointer;
+}
+#draw-tools .draw-row .draw-swatch { width: calc(34px * var(--ui-scale)); }
+#draw-tools #draw-transparency { flex: 1; min-width: 60px; }
+#draw-tools #draw-hint { margin: 6px 4px 0; color: var(--muted); }
+.draw-overlay { pointer-events: none; }
+.draw-grid .cell { fill: rgba(47,111,159,.05); stroke: none; }
+.draw-grid line { stroke: var(--accent); stroke-width: .5; }
+.draw-grid line.beat { opacity: .55; }
+.draw-grid line.space { opacity: .35; }
+.draw-grid line.half { opacity: .15; }
+.draw-guides .guide { stroke: #e0218a; stroke-width: 1; stroke-dasharray: 4 3; }
+.draw-guides .guide-at { fill: none; stroke: #e0218a; stroke-width: 1.5; }
+.draw-picked .picked-box { fill: rgba(47,111,159,.08); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 3; }
+.ruler {
+  position: fixed;
+  z-index: 30;
+  pointer-events: none;
+  background: var(--panel);
+  opacity: .94;
+  overflow: hidden;
+}
+#ruler-top { border-bottom: 1px solid var(--line); }
+#ruler-left { border-right: 1px solid var(--line); }
+.ruler svg { display: block; }
+.ruler line { stroke: var(--muted); stroke-width: 1; }
+.ruler line.bar { stroke: var(--ink); }
+.ruler line.here { stroke: var(--accent); stroke-width: 1.5; }
+.ruler rect.staff { fill: var(--accent-soft); }
+.ruler text { fill: var(--muted); font-size: calc(9px * var(--ui-scale)); }

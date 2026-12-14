@@ -168,6 +168,12 @@ func (m *Measure) Clone() *Measure {
 		j := *m.Jump
 		out.Jump = &j
 	}
+	if m.Drawings != nil {
+		out.Drawings = make([]Drawing, len(m.Drawings))
+		for i, d := range m.Drawings {
+			out.Drawings[i] = d.Clone()
+		}
+	}
 	out.Voices = make([]*Voice, len(m.Voices))
 	for i, v := range m.Voices {
 		out.Voices[i] = v.Clone()

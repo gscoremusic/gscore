@@ -33,6 +33,8 @@ import (
 	"compress/zlib"
 	"fmt"
 	"io"
+	"math"
+	"sort"
 	"strings"
 )
 
@@ -116,6 +118,9 @@ type Page struct {
 	// not declare a font it never uses.
 	usedFonts  map[string]bool
 	usedImages map[string]bool
+	// alphas are the levels of opacity this page draws at, by the name of
+	// the graphics state that sets each.
+	alphas map[string]float64
 	// state
 	gray     float64
 	lineWide float64
@@ -144,6 +149,18 @@ func (p *Page) Close() {
 			if p.usedFonts[key] {
 				fmt.Fprintf(&res, " /%s %d 0 R", key, p.doc.fonts[key].obj)
 			}
+		}
+		res.WriteString(" >>")
+	}
+	if len(p.alphas) > 0 {
+		names := make([]string, 0, len(p.alphas))
+		for n := range p.alphas {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		res.WriteString(" /ExtGState <<")
+		for _, n := range names {
+			fmt.Fprintf(&res, " /%s << /Type /ExtGState /ca %.2f /CA %.2f >>", n, p.alphas[n], p.alphas[n])
 		}
 		res.WriteString(" >>")
 	}
@@ -327,6 +344,33 @@ func (p *Page) CurveTo(c1x, c1y, c2x, c2y, x, y Point) {
 // the state is restored: the tip of a slur is a corner of a degree or two,
 // and mitred it is a spike several times the length of the line's weight.
 func (p *Page) RoundJoins() { p.buf.WriteString("1 j\n") }
+
+// Alpha draws what follows partly see-through, 1 being solid, until the
+// state is restored.
+//
+// PDF has no operator for it: opacity is a graphics state, named in the
+// page's resources and switched to by name. One per level used, in
+// hundredths, so a page with a dozen highlights at the same strength
+// declares the one.
+func (p *Page) Alpha(a float64) {
+	a = math.Round(math.Max(0, math.Min(1, a))*100) / 100
+	name := fmt.Sprintf("GA%03d", int(a*100))
+	if p.alphas == nil {
+		p.alphas = map[string]float64{}
+	}
+	p.alphas[name] = a
+	fmt.Fprintf(&p.buf, "/%s gs\n", name)
+}
+
+// RoundCaps makes the ends of lines drawn from here on round, until the
+// state is restored.
+func (p *Page) RoundCaps() { p.buf.WriteString("1 J\n") }
+
+// Dots turns the line into round dots gap apart, until the state is
+// restored: dashes of no length, which a round cap draws as dots.
+func (p *Page) Dots(gap Point) {
+	fmt.Fprintf(&p.buf, "1 J [0 %.2f] 0 d\n", gap)
+}
 
 // ClosePath joins the end of the outline back to where it started.
 func (p *Page) ClosePath() { p.buf.WriteString(" h") }

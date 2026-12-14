@@ -388,6 +388,14 @@ const MENU_DRAWINGS = {
     '<rect x="13.5" y="3.5" width="7.5" height="7.5" rx="1.5"/>' +
     '<rect x="3" y="13" width="7.5" height="7.5" rx="1.5"/>' +
     '<rect x="13.5" y="13" width="7.5" height="7.5" rx="1.5"/>',
+  // A circle drawn round something, with the pencil that drew it.
+  "draw-on-score": '<path d="M3 13a7 5 0 1 0 14 0a7 5 0 1 0-14 0"/>' +
+    '<path d="M20.5 3.5 14 10l-1.5.5.5-1.5L19.5 2.5z"/>',
+  // A grid, and a ruler with its marks.
+  "view-draw-grid": '<rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/>' +
+    '<path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/>',
+  "view-rulers": '<rect x="2.5" y="8" width="19" height="8" rx="1"/>' +
+    '<path d="M6 8v3M9.5 8v4.5M13 8v3M16.5 8v4.5"/>',
   "draw-symbol": '<path d="M19.5 4.5a2.1 2.1 0 0 1 0 3L9 18l-4 1 1-4L16.5 4.5a2.1 2.1 0 0 1 3 0z"/>' +
     '<path d="M14.5 6.5 17.5 9.5"/>',
   "import-symbols": '<path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>' +

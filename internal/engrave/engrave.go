@@ -180,6 +180,34 @@ type Circle struct {
 	Thickness float64
 }
 
+// Shape is a run of points joined by straight strokes: what a drawing made
+// by hand over the music comes out as, every curve of it already broken
+// into short lines. See drawings.go.
+type Shape struct {
+	X, Y []float64
+	// Closed joins the last point back to the first.
+	Closed bool
+	// Thickness is the weight of the outline, nothing for a shape that is
+	// only filled.
+	Thickness float64
+	// Dash is the length of the dashes, nothing for a whole line. Dotted
+	// draws the line as round dots a little apart instead.
+	Dash   float64
+	Dotted bool
+	// Fill is the CSS colour of the inside, empty for nothing; Colour the
+	// outline's, empty for the ink.
+	Fill   string
+	Colour string
+	// Transparency is how much shows through it, 0 for none of it.
+	Transparency float64
+	// Beneath draws it under the music rather than over: a fill, and the
+	// lines and dots a fill is made of.
+	Beneath bool
+	// ID names the drawing this is part of — "part:measure:index" — so the
+	// editor can point at it.
+	ID string
+}
+
 // Curve is a slur or a tie, drawn as a quadratic arc.
 type Curve struct {
 	X1, Y1, CX, CY, X2, Y2 float64
@@ -265,6 +293,8 @@ type Layout struct {
 	// cannot do that — its caps are square to the line, so a sloping beam
 	// came out pointed at both ends and overhanging the first and last stem.
 	Quads []Quad
+	// Shapes are the drawings made over the music by hand.
+	Shapes []Shape `json:"-"`
 	// Refs maps an element's Ref to where its notehead landed, so the editor
 	// can put a playback cursor on it without re-deriving the layout.
 	Refs map[int]RefPos
@@ -748,6 +778,9 @@ type Hit struct {
 	// different number — and the written one is what the player in front of
 	// you is reading, so it is what a picker should open showing.
 	Fifths int `json:"fifths"`
+	// Beats is how many beats the meter in force gives the bar, which is
+	// what the grid laid over a bar to draw on is ruled by.
+	Beats int `json:"beats,omitempty"`
 	// Full says the bar already holds as much time as its meter allows.
 	//
 	// A click in the empty part of a full bar is not a click at the end of
@@ -1860,6 +1893,9 @@ func (e *engraver) run() {
 		e.y += e.overhang()
 	}
 	e.layout()
+	// After every bar is placed, because a drawing is measured from the
+	// bars it crosses and not only the one it belongs to.
+	e.drawDrawings()
 
 	e.lay.Height = e.y + sp.marginY()
 	// Whatever hangs below the last staff belongs on the page too. The
@@ -1952,6 +1988,11 @@ func (e *engraver) lowestInk() float64 {
 	for _, q := range e.lay.Quads {
 		for _, y := range q.Y {
 			at(y)
+		}
+	}
+	for _, sh := range e.lay.Shapes {
+		for _, y := range sh.Y {
+			at(y + sh.Thickness)
 		}
 	}
 	return low

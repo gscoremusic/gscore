@@ -15,12 +15,14 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"html"
 	"image"
 	"image/color"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -103,6 +105,13 @@ func (a *App) handleSymbols(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, info)
 	}
+	// And the ones the program carries, unless something of the same name
+	// has taken their place.
+	for _, b := range symbol.Builtins() {
+		if s, _ := a.symbols.Lookup(b.Name); s == b {
+			out = append(out, symbolInfo{Name: b.Name, Kind: b.Kind.String(), Source: b.Source.String()})
+		}
+	}
 	writeJSON(w, out)
 }
 
@@ -179,6 +188,25 @@ func (a *App) handleSymbolPNG(w http.ResponseWriter, r *http.Request) {
 	a.mu.RLock()
 	s, ok := a.symbols.Lookup(name)
 	a.mu.RUnlock()
+	// An outline is shown as one: a drawing in staff spaces, framed by the
+	// box it fills. The palette takes the answer as a picture whatever it
+	// is, so the name of the address does not have to be true of it.
+	if ok && s.Kind == symbol.FromVector && s.Path != "" {
+		path, err := symbol.ParsePath(s.Path)
+		if err != nil || len(path) == 0 {
+			http.NotFound(w, r)
+			return
+		}
+		x0, y0, x1, y1 := path.Bounds()
+		pad := 0.1 * math.Max(x1-x0, y1-y0)
+		w.Header().Set("Content-Type", "image/svg+xml")
+		w.Header().Set("Cache-Control", "no-store")
+		fmt.Fprintf(w, `<svg xmlns="http://www.w3.org/2000/svg" width="%.0f" height="%.0f" viewBox="%.3f %.3f %.3f %.3f">`+
+			`<path d="%s" fill="#000"/></svg>`,
+			(x1-x0+2*pad)*16, (y1-y0+2*pad)*16, x0-pad, y0-pad, x1-x0+2*pad, y1-y0+2*pad,
+			html.EscapeString(s.Path))
+		return
+	}
 	if !ok || s.Pixels == nil {
 		http.NotFound(w, r)
 		return

@@ -795,6 +795,7 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 		"/api/insertsymbol":     a.handleInsertSymbol,
 		"/api/removesymbol":     a.handleRemoveSymbol,
 		"/api/movesymbol":       a.handleMoveSymbol,
+		"/api/drawing":          a.handleDrawing,
 	} {
 		mux.HandleFunc(path, a.undoable(h))
 	}

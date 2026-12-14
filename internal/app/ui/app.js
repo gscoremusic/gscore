@@ -136,6 +136,36 @@ let importLog = [];
 
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
+// setupFolds makes the sections of the panel on the right that carry
+// data-fold open and close by their titles, the way the palette's do, and
+// remembers each one's way in this browser. How a section starts, before
+// anybody has touched it, is said in the markup: folded or not.
+function setupFolds() {
+  for (const box of $$("[data-fold]")) {
+    try {
+      const saved = localStorage.getItem("pal:" + box.dataset.fold);
+      if (saved !== null) box.classList.toggle("closed", saved === "0");
+    } catch (_) {
+      /* a private window may refuse; the markup's way stands */
+    }
+    const head = box.querySelector(".pal-head");
+    head?.addEventListener("click", () => setFolded(box, !box.classList.contains("closed"), true));
+  }
+}
+
+// setFolded folds a section or opens it, and remembers that when it was
+// somebody's choice rather than the program's.
+function setFolded(box, folded, remember = false) {
+  box.classList.toggle("closed", folded);
+  box.querySelector(".pal-head")?.setAttribute("aria-expanded", String(!folded));
+  if (!remember) return;
+  try {
+    localStorage.setItem("pal:" + box.dataset.fold, folded ? "0" : "1");
+  } catch (_) {
+    /* still folds, only not remembered */
+  }
+}
+
 // currentSVG is the drawing being worked on.
 //
 // When a whole book is on screen the canvas holds one drawing per tune, and
@@ -2016,6 +2046,8 @@ async function action(name) {
 
     case "view-names": await setView("names", !state.view.names); break;
     case "view-numbers": await setView("numbers", !state.view.numbers); break;
+    case "view-draw-grid": toggleDrawView("grid"); break;
+    case "view-rulers": toggleDrawView("rulers"); break;
     case "view-multirest": await setView("multirest", !state.view.multirest); break;
     case "view-tempomark": await setView("tempomark", !state.view.tempomark); break;
     case "view-beatmarks": await setView("beatmarks", !state.view.beatmarks); break;
@@ -2062,6 +2094,10 @@ async function action(name) {
       break;
     case "symbol-palette":
       await openPalette();
+      break;
+    case "draw-on-score":
+      if (drawMode.on) closeDrawTools();
+      else openDrawTools();
       break;
     case "report-bug":
       window.open("https://github.com/gscoremusic/gscore/issues", "_blank");

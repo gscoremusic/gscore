@@ -133,6 +133,8 @@ async function main() {
   setupPanning();
   setupMarquee();
   setupSymbolDragging();
+  setupFolds();
+  setupScoreDrawing();
   setupFollowRelease();
   setupFullscreen();
   setupCanvasClicks();

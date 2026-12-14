@@ -1,0 +1,192 @@
+/*
+ * drawings_test.go
+ * gscore - a musical score editor
+ *
+ * (C) Copyright 2026 Sebastien Tricaud
+ *
+ * Permission is hereby granted, free of charge, under the terms of the MIT
+ * licence; see the LICENSE file at the root of this repository.
+ */
+
+package engrave
+
+import (
+	"math"
+	"testing"
+
+	"github.com/stricaud/gscore/internal/model"
+)
+
+func twoBars(d ...model.Drawing) *model.Score {
+	q := model.Duration{Num: 1, Den: 1}
+	s := model.NewScore()
+	bar := func() *model.Measure {
+		n := &model.Note{Pitch: model.Pitch{Step: model.StepC, Octave: 5}, Dur: q}
+		return &model.Measure{Voices: []*model.Voice{{Elements: []model.Element{n}}}}
+	}
+	s.Parts[0].Measures = []*model.Measure{bar(), bar()}
+	s.Parts[0].Measures[0].Drawings = d
+	return s
+}
+
+func hitOf(lay *Layout, m int) Hit {
+	for _, h := range lay.Hits {
+		if h.Part == 0 && h.Measure == m {
+			return h
+		}
+	}
+	return Hit{}
+}
+
+// A line drawn from the middle of one bar to the middle of the next joins
+// those two places, read off the bars where they landed.
+func TestALineIsMeasuredFromTheBars(t *testing.T) {
+	s := twoBars(model.Drawing{Shape: model.DrawLine,
+		Points: []model.DrawPoint{{X: 0.5, Y: -2}, {X: 1.5, Y: 6}}})
+	lay := Engrave(s, DefaultOptions())
+	if len(lay.Shapes) != 1 {
+		t.Fatalf("%d shapes, want 1", len(lay.Shapes))
+	}
+	sh := lay.Shapes[0]
+	one, two := hitOf(lay, 0), hitOf(lay, 1)
+	// The second bar runs from the barline the first ends with.
+	want := []float64{(one.XMin + one.XMax) / 2, (one.XMax + two.XMax) / 2}
+	for i, x := range want {
+		if math.Abs(sh.X[i]-x) > 1e-9 {
+			t.Errorf("point %d at x %.2f, want %.2f", i, sh.X[i], x)
+		}
+	}
+	if sh.Y[0] != one.StaffTop-2 || sh.Y[1] != one.StaffTop+6 || sh.ID != "0:0:0" {
+		t.Errorf("y %v, id %q", sh.Y, sh.ID)
+	}
+}
+
+// An arrow is a line and a filled head; the line stops short of the tip so
+// a heavy pen does not show either side of the point.
+func TestAnArrowHasAHead(t *testing.T) {
+	s := twoBars(model.Drawing{Shape: model.DrawLine, ArrowEnd: true, Thick: true,
+		Points: []model.DrawPoint{{X: 0.1, Y: -2}, {X: 0.9, Y: -2}}})
+	lay := Engrave(s, DefaultOptions())
+	if len(lay.Shapes) != 2 {
+		t.Fatalf("%d shapes, want the head and the line", len(lay.Shapes))
+	}
+	head, line := lay.Shapes[0], lay.Shapes[1]
+	if head.Fill == "" || head.Thickness != 0 || !head.Closed {
+		t.Errorf("the head is %+v", head)
+	}
+	if line.X[1] >= head.X[0] {
+		t.Errorf("the line runs to %.2f, past the head's base, the tip being at %.2f", line.X[1], head.X[0])
+	}
+}
+
+// A hatched ellipse is its outline and lines inside it, every one of them
+// inside the box the ellipse was drawn in.
+func TestHatchingStaysInside(t *testing.T) {
+	s := twoBars(model.Drawing{Shape: model.DrawEllipse, Fill: model.FillHatched,
+		Points: []model.DrawPoint{{X: 0, Y: -1}, {X: 1, Y: 5}}})
+	lay := Engrave(s, DefaultOptions())
+	one := hitOf(lay, 0)
+	hatches := 0
+	for _, sh := range lay.Shapes {
+		if !sh.Closed {
+			hatches++
+			for i := range sh.X {
+				if sh.X[i] < one.XMin-1e-6 || sh.X[i] > one.XMax+1e-6 ||
+					sh.Y[i] < one.StaffTop-1-1e-6 || sh.Y[i] > one.StaffTop+5+1e-6 {
+					t.Fatalf("a hatching line reaches (%.2f, %.2f), outside the ellipse's box", sh.X[i], sh.Y[i])
+				}
+			}
+		}
+	}
+	if hatches < 3 {
+		t.Errorf("%d hatching lines", hatches)
+	}
+}
+
+// A drawing that runs off the end of the line is carried on past the last
+// bar on it at its own bar's width, rather than reaching back to the start
+// of the next line.
+func TestAPointPastTheLineIsCarriedOn(t *testing.T) {
+	home := Hit{Part: 0, Measure: 0, XMin: 10, XMax: 30, StaffTop: 5}
+	bars := map[[2]int]Hit{{0, 0}: home, {0, 1}: {XMin: 32, XMax: 40, StaffTop: 5},
+		{0, 2}: {XMin: 2, XMax: 20, StaffTop: 40}}
+	for _, c := range []struct{ x, want float64 }{
+		{0.5, 20}, {1.5, 35}, {2, 40}, {2.5, 50}, {-0.5, 0},
+	} {
+		if got := barX(bars, home, 0, 0, c.x); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("at %.1f bars: %.2f, want %.2f", c.x, got, c.want)
+		}
+	}
+}
+
+// A shape this version does not know is left out, not drawn as another.
+func TestAnUnknownShapeIsNotDrawn(t *testing.T) {
+	s := twoBars(model.Drawing{Shape: "spiral", Points: []model.DrawPoint{{X: 0}, {X: 1}}})
+	if lay := Engrave(s, DefaultOptions()); len(lay.Shapes) != 0 {
+		t.Errorf("%d shapes drawn", len(lay.Shapes))
+	}
+}
+
+// Every kind of fill stays inside its shape, goes under the music, and is
+// as see-through as it was asked to be.
+func TestEveryFillStaysInside(t *testing.T) {
+	for _, f := range []model.DrawFill{model.FillSolid, model.FillHatched, model.FillCrossed, model.FillDotted} {
+		s := twoBars(model.Drawing{Shape: model.DrawRect, Fill: f, FillColour: "#ffcc00", Transparency: 0.6,
+			Points: []model.DrawPoint{{X: 0.1, Y: -1}, {X: 0.9, Y: 5}}})
+		lay := Engrave(s, DefaultOptions())
+		one := hitOf(lay, 0)
+		x0, x1 := one.XMin+0.1*(one.XMax-one.XMin), one.XMin+0.9*(one.XMax-one.XMin)
+		under := 0
+		for _, sh := range lay.Shapes {
+			if !sh.Beneath {
+				if sh.Transparency != 0 {
+					t.Errorf("%s: the outline is see-through", f)
+				}
+				continue
+			}
+			under++
+			if sh.Transparency != 0.6 || (sh.Fill != "#ffcc00" && sh.Colour != "#ffcc00") {
+				t.Errorf("%s: a piece of the fill is %+v", f, sh)
+			}
+			for i := range sh.X {
+				if sh.X[i] < x0-0.1 || sh.X[i] > x1+0.1 || sh.Y[i] < one.StaffTop-1.1 || sh.Y[i] > one.StaffTop+5.1 {
+					t.Fatalf("%s reaches (%.2f, %.2f), outside the rectangle", f, sh.X[i], sh.Y[i])
+				}
+			}
+		}
+		if under == 0 || (f != model.FillSolid && under < 4) {
+			t.Errorf("%s: %d pieces of fill", f, under)
+		}
+	}
+}
+
+// A drawing run on past the last bar into the blank one the editor draws
+// after it is measured by that blank bar, as it was drawn over it.
+func TestADrawingRunsOnIntoTheBlankBar(t *testing.T) {
+	q := model.Duration{Num: 1, Den: 1}
+	s := model.NewScore()
+	n := &model.Note{Pitch: model.Pitch{Step: model.StepC, Octave: 5}, Dur: q}
+	s.Parts[0].Measures = []*model.Measure{{Voices: []*model.Voice{{Elements: []model.Element{n}}}}}
+	s.Parts[0].Measures[0].Drawings = []model.Drawing{{Shape: model.DrawLine,
+		Points: []model.DrawPoint{{X: 0.5, Y: -2}, {X: 1.5, Y: -2}}}}
+	opt := DefaultOptions()
+	opt.Mode = Strip
+	lay := Engrave(s, opt)
+	var one, blank Hit
+	for _, h := range lay.Hits {
+		if h.Ahead {
+			blank = h
+		} else if h.Measure == 0 {
+			one = h
+		}
+	}
+	if !blank.Ahead {
+		t.Fatal("no blank bar was drawn")
+	}
+	if len(lay.Shapes) != 1 {
+		t.Fatalf("%d shapes", len(lay.Shapes))
+	}
+	if want := (one.XMax + blank.XMax) / 2; math.Abs(lay.Shapes[0].X[1]-want) > 1e-9 {
+		t.Errorf("the end is at %.2f, want %.2f, the middle of the blank bar", lay.Shapes[0].X[1], want)
+	}
+}

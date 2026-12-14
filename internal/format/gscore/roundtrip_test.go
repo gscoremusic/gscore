@@ -3,6 +3,7 @@ package gscore
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -1143,5 +1144,19 @@ func TestTheReferenceSurvivesARoundTrip(t *testing.T) {
 	}
 	if bytes.Contains(b.Bytes(), []byte("\"reference\"")) {
 		t.Error("a score with no reference wrote one anyway")
+	}
+}
+
+// What was drawn over a bar comes back as it was drawn.
+func TestADrawingSurvivesARoundTrip(t *testing.T) {
+	s := model.NewScore()
+	d := model.Drawing{Shape: model.DrawArc, Stroke: model.StrokeWavy, Thick: true,
+		ArrowEnd: true, Colour: "#c00",
+		Points: []model.DrawPoint{{X: 0.25, Y: -3}, {X: 0.75, Y: -4.5}, {X: 1.5, Y: -3}}}
+	s.Parts[0].Measures[0].Drawings = []model.Drawing{d, {Shape: "spiral", Points: []model.DrawPoint{{}, {}}}}
+	back := roundTrip(t, s)
+	got := back.Parts[0].Measures[0].Drawings
+	if len(got) != 1 || !reflect.DeepEqual(got[0], d) {
+		t.Errorf("came back as %+v", got)
 	}
 }

@@ -2192,6 +2192,9 @@ async function refreshScore() {
   await loadHits();
   await loadInfo();
   markSelection();
+  // The grid and the rest laid over the score went with the drawing the
+  // score replaced.
+  drawRefreshed();
 }
 
 // markSelection draws what is selected.

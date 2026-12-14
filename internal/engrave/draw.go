@@ -446,6 +446,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 			XMin: start, XMax: x, StaffTop: e.y, StaffHeight: e.staffH(),
 			Clef:   e.clef.String(),
 			Fifths: part.KeyAt(b.index).Fifths,
+			Beats:  part.TimeAt(b.index).Beats,
 			Full:   barIsFull(part, b),
 			Repeat: b.m.Repeat,
 		})
@@ -569,6 +570,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 		KeyChange:   b.m.Key != nil,
 		TimeChange:  b.m.Time != nil,
 		Fifths:      part.KeyAt(b.index).Fifths,
+		Beats:       part.TimeAt(b.index).Beats,
 		Full:        barIsFull(part, b),
 		FullVoices:  fullVoicesOf(part, b),
 		Ahead:       b.ahead,

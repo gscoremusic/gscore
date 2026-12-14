@@ -3666,6 +3666,72 @@ paths:
                 properties: { moved: { type: boolean } }
         "400": { $ref: "#/components/responses/Error" }
 
+  /api/drawing:
+    post:
+      tags: [marks]
+      summary: Draw over a bar by hand, restyle a drawing, or take drawings away
+      description: |
+        `add` puts the drawing in the body on the bar; its points are in bars
+        from the start of that bar across and staff spaces down from the top
+        line. `style` changes how one drawing is drawn — any of `stroke`,
+        `thick`, `arrowStart`, `arrowEnd`, `fill`, `fillColour`,
+        `transparency`, `colour` in the body — and never its shape or points.
+        `move` moves every point of one drawing `dx` bars across and `dy`
+        staff spaces down. `remove` takes one drawing off a bar by its place
+        in the bar's list.
+        `clear` takes every drawing off the bars named.
+      parameters:
+        - { name: op, in: query, required: true, schema: { type: string, enum: [add, style, move, remove, clear] } }
+        - { name: dx, in: query, description: "Bars across, for `move`.", schema: { type: number } }
+        - { name: dy, in: query, description: "Staff spaces down, for `move`.", schema: { type: number } }
+        - $ref: "#/components/parameters/part"
+        - $ref: "#/components/parameters/measure"
+        - { name: index, in: query, description: "Which drawing, for `style`, `move` and `remove`.", schema: { type: integer } }
+        - { name: bars, in: query, description: "`part:measure,…`, for `clear`.", schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shape, points]
+              properties:
+                shape: { type: string, enum: [freehand, line, polyline, arc, rect, ellipse, wedge] }
+                points:
+                  type: array
+                  items: { type: object, properties: { x: { type: number }, y: { type: number } } }
+                stroke: { type: string, enum: ["", dashed, dotted, wavy] }
+                thick: { type: boolean }
+                arrowStart: { type: boolean }
+                arrowEnd: { type: boolean }
+                fill: { type: string, enum: ["", solid, hatched, crossed, dotted] }
+                fillColour: { type: string, description: "#rgb or #rrggbb." }
+                transparency: { type: number, minimum: 0, maximum: 1 }
+                colour: { type: string, description: "#rgb or #rrggbb." }
+      responses:
+        "200":
+          description: Where the drawing went, or how many were taken away.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { index: { type: integer }, removed: { type: integer } }
+        "400": { $ref: "#/components/responses/Error" }
+    get:
+      tags: [marks]
+      summary: One drawing, as it is kept
+      parameters:
+        - { name: op, in: query, required: true, schema: { type: string, enum: [get] } }
+        - $ref: "#/components/parameters/part"
+        - $ref: "#/components/parameters/measure"
+        - { name: index, in: query, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: The drawing, in the same form `add` takes.
+          content:
+            application/json:
+              schema: { type: object }
+        "400": { $ref: "#/components/responses/Error" }
+
   # ── the shape of the piece ────────────────────────────────────────────────
 
   /api/addmeasure:

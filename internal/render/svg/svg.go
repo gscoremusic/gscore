@@ -195,6 +195,10 @@ func Render(w io.Writer, lay *engrave.Layout, opt Options) error {
 		win = opt.Crop
 	}
 
+	// What is only filled goes under the music, the way a highlighter
+	// does: a passage shaded grey still has to be read through the grey.
+	writeShapes(&b, lay, opt, win, true)
+
 	for _, ln := range lay.Lines {
 		if !win.touches(ln.X1, ln.Y1, ln.X2, ln.Y2) {
 			continue
@@ -263,6 +267,8 @@ func Render(w io.Writer, lay *engrave.Layout, opt Options) error {
 		fmt.Fprintf(&b, `<path class="curve" d="M %.2f %.2f C %.2f %.2f %.2f %.2f %.2f %.2f" stroke-width="%.2f"/>`+"\n",
 			c.X1*s, c.Y1*s, ax*s, ay*s, bx*s, by*s, c.X2*s, c.Y2*s, c.Thickness*s)
 	}
+
+	writeShapes(&b, lay, opt, win, false)
 
 	for _, g := range lay.Glyphs {
 		if !win.touches(g.X-glyphSlack, g.Y-glyphSlack, g.X+glyphSlack, g.Y+glyphSlack) {
@@ -460,6 +466,76 @@ func writeStyle(b *strings.Builder, lay *engrave.Layout, opt Options, s float64)
 	b.WriteString("</style>\n")
 }
 
+// writeShapes writes the drawings made by hand: the fills, which go under
+// the music, when fills is set, and everything else otherwise.
+//
+// In the editor each outline also carries a wide stroke nobody can see,
+// so that a line a seventh of a space wide can be pointed at, and names
+// the drawing it belongs to.
+func writeShapes(b *strings.Builder, lay *engrave.Layout, opt Options, win *Box, fills bool) {
+	s := opt.StaffSpace
+	for _, sh := range lay.Shapes {
+		if sh.Beneath != fills || len(sh.X) < 2 {
+			continue
+		}
+		if !win.touches(spread(sh.X, sh.Y)) {
+			continue
+		}
+		var d strings.Builder
+		for i := range sh.X {
+			if i == 0 {
+				d.WriteString("M")
+			} else {
+				d.WriteString(" L")
+			}
+			fmt.Fprintf(&d, "%.2f %.2f", sh.X[i]*s, sh.Y[i]*s)
+		}
+		if sh.Closed {
+			d.WriteString(" Z")
+		}
+		fill := "none"
+		if sh.Fill != "" {
+			fill = html.EscapeString(sh.Fill)
+		}
+		stroke := ""
+		if sh.Thickness > 0 {
+			stroke = fmt.Sprintf(` stroke="%s" stroke-width="%.2f" stroke-linejoin="round"`,
+				html.EscapeString(inkOr(sh.Colour)), sh.Thickness*s)
+			switch {
+			case sh.Dotted:
+				stroke += fmt.Sprintf(` stroke-linecap="round" stroke-dasharray="0 %.2f"`, sh.Thickness*2.6*s)
+			case sh.Dash > 0:
+				stroke += fmt.Sprintf(` stroke-dasharray="%.2f %.2f"`, sh.Dash*s, sh.Dash*0.7*s)
+			default:
+				stroke += ` stroke-linecap="round"`
+			}
+		}
+		if sh.Transparency > 0 {
+			stroke += fmt.Sprintf(` opacity="%.2f"`, 1-sh.Transparency)
+		}
+		attr := ""
+		if opt.Interactive && sh.ID != "" {
+			attr = fmt.Sprintf(` data-drawing="%s"`, html.EscapeString(sh.ID))
+		}
+		class := "drawn"
+		if sh.Beneath {
+			class = "drawn fill"
+		}
+		fmt.Fprintf(b, `<path class="%s" d="%s" fill="%s"%s%s/>`+"\n", class, d.String(), fill, stroke, attr)
+		if opt.Interactive && sh.ID != "" && sh.Thickness > 0 {
+			fmt.Fprintf(b, `<path class="drawn-hit" d="%s" fill="none" stroke="transparent" stroke-width="%.2f"%s/>`+"\n",
+				d.String(), 0.9*s, attr)
+		}
+	}
+}
+
+func inkOr(c string) string {
+	if c == "" {
+		return "#000"
+	}
+	return c
+}
+
 // spread is the box a run of points covers.
 func spread(xs, ys []float64) (x0, y0, x1, y1 float64) {
 	if len(xs) == 0 || len(ys) == 0 {
@@ -509,8 +585,16 @@ func drawVectorSymbol(b *strings.Builder, opt Options, g engrave.Glyph,
 	// small when a symbol is used many times. How large this placement is
 	// drawn goes into the same transform, after the move, so the drawing
 	// grows about the point it is pinned to.
-	fmt.Fprintf(b, `<path d="%s" fill="currentColor" transform="translate(%.2f,%.2f) scale(%.4f)"%s/>`+"\n",
-		html.EscapeString(sym.Path), g.X*s, g.Y*s, s*k, attr)
+	// In the ink of the page, as every glyph is. It was the colour of
+	// whatever the drawing was put inside, which in the editor is the
+	// muted grey of the window around the score: an outline symbol came
+	// out faint on the screen and black on paper.
+	fill := "#000"
+	if g.Colour != "" {
+		fill = html.EscapeString(g.Colour)
+	}
+	fmt.Fprintf(b, `<path d="%s" fill="%s" transform="translate(%.2f,%.2f) scale(%.4f)"%s/>`+"\n",
+		html.EscapeString(sym.Path), fill, g.X*s, g.Y*s, s*k, attr)
 	return nil
 }
 

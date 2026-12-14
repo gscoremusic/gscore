@@ -388,6 +388,7 @@ function drawPalette(query) {
         <img src="${s.pic}" alt="">
         <span>${escapeHTML(s.name)}</span>
         ${s.source === "folder" ? '<span class="from">folder</span>' : ""}
+        ${s.source === "builtin" ? '<span class="from">built in</span>' : ""}
       </button>`
     )
     .join("");

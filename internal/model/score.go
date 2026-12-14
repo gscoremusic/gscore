@@ -717,6 +717,10 @@ type Measure struct {
 	// goes back at the same bar. The editor writes it on every part, and
 	// playback reads it from whichever has it.
 	Jump *Jump
+
+	// Drawings are what somebody drew over this bar of this staff by hand.
+	// See Drawing.
+	Drawings []Drawing `json:",omitempty"`
 }
 
 // Ending is one bracket of a repeated passage — the "1." and "2." written over

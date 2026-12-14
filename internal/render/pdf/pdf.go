@@ -725,10 +725,14 @@ func visible(v, top, bottom float64) bool {
 }
 
 func (r *renderer) draw(top, bottom float64) {
+	// What is only filled goes under the music and outlines over it, as
+	// on the screen. See svg.writeShapes.
+	r.drawShapes(top, bottom, true)
 	r.drawLines(top, bottom)
 	r.drawQuads(top, bottom)
 	r.drawCircles(top, bottom)
 	r.drawCurves(top, bottom)
+	r.drawShapes(top, bottom, false)
 	r.drawGlyphs(top, bottom)
 	r.drawTexts(top, bottom)
 }
@@ -793,6 +797,56 @@ func (r *renderer) drawQuads(top, bottom float64) {
 			pts = append(pts, r.x(q.X[i]), r.y(q.Y[i]))
 		}
 		r.page.Polygon(pts...)
+	}
+}
+
+// drawShapes draws the drawings made by hand: the fills, which go under the
+// music, when fills is set, and everything else otherwise.
+func (r *renderer) drawShapes(top, bottom float64, fills bool) {
+	for _, sh := range r.lay.Shapes {
+		if sh.Beneath != fills || len(sh.X) < 2 {
+			continue
+		}
+		shown := false
+		for _, y := range sh.Y {
+			shown = shown || visible(y, top, bottom)
+		}
+		if !shown {
+			continue
+		}
+		r.page.Save()
+		r.page.RoundJoins()
+		if sh.Transparency > 0 {
+			r.page.Alpha(1 - sh.Transparency)
+		}
+		fill := sh.Fill != ""
+		if fill {
+			cr, cg, cb, _ := engrave.RGB(sh.Fill)
+			r.page.SetFillRGB(cr, cg, cb)
+		}
+		stroke := sh.Thickness > 0
+		if stroke {
+			cr, cg, cb, _ := engrave.RGB(sh.Colour)
+			r.page.SetStrokeRGB(cr, cg, cb)
+			r.page.SetLineWidth(float64(pdf.Point(sh.Thickness) * r.s))
+			switch {
+			case sh.Dotted:
+				r.page.Dots(pdf.Point(sh.Thickness*2.6) * r.s)
+			case sh.Dash > 0:
+				r.page.Dash(pdf.Point(sh.Dash)*r.s, pdf.Point(sh.Dash*0.7)*r.s)
+			default:
+				r.page.RoundCaps()
+			}
+		}
+		r.page.Begin(r.x(sh.X[0]), r.y(sh.Y[0]))
+		for i := 1; i < len(sh.X); i++ {
+			r.page.LineTo(r.x(sh.X[i]), r.y(sh.Y[i]))
+		}
+		if sh.Closed {
+			r.page.ClosePath()
+		}
+		r.page.Paint(fill, stroke)
+		r.page.Restore()
 	}
 }
 

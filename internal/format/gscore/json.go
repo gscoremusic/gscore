@@ -332,6 +332,10 @@ type measureDoc struct {
 	Jump string `json:"jump,omitempty"`
 	// SignAtEnd sets the sign at the end of its bar rather than its head.
 	SignAtEnd bool `json:"signAtEnd,omitempty"`
+
+	// Drawings are what was drawn over the bar by hand, as the model holds
+	// them: every field of one is already named for the file.
+	Drawings []model.Drawing `json:"drawings,omitempty"`
 }
 
 type endingDoc struct {
@@ -881,6 +885,9 @@ func encodeScore(s *model.Score) *scoreDoc {
 			}
 			md.Marker, md.Repeat = m.Marker, m.Repeat
 			md.Review = m.Review
+			for _, d := range m.Drawings {
+				md.Drawings = append(md.Drawings, d.Clone())
+			}
 			md.MarkerAuto = m.MarkerAuto
 			md.NumberFrom = m.NumberFrom
 			md.SystemBreak = m.SystemBreak
@@ -1347,6 +1354,13 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 				m.Review = md.Review
 			}
 			m.MarkerAuto = md.MarkerAuto
+			// Like a review mark: a shape a later version drew is left out
+			// rather than drawn as something else.
+			for _, d := range md.Drawings {
+				if d.Valid() {
+					m.Drawings = append(m.Drawings, d.Clone())
+				}
+			}
 			m.NumberFrom = md.NumberFrom
 			m.SystemBreak = md.SystemBreak
 			if sign, ok := model.SignFromName(md.Sign); ok {
