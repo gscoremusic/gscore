@@ -3921,6 +3921,14 @@ func (e *engraver) drawTexts(m *model.Marks, p *placed, measure int) {
 		// whichever staff somebody happened to type it on — and a "rit."
 		// printed over the third horn is a "rit." most of the players
 		// will not see.
+		//
+		// Once, from the staff that holds the music: a tab drawn from the
+		// staff above it reads the same marks, and queued from both the
+		// words came out twice, one line over the other, at the top of
+		// the system. The chord names skip the mirror for the same reason.
+		if look.System && e.staffMirrors {
+			continue
+		}
 		if look.System && e.systemTop < e.y {
 			// Kept back rather than drawn here. It goes above the top
 			// staff, which is not the staff being drawn — and anything

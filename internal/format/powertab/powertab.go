@@ -18,7 +18,9 @@
  * own and placed by system and position.
  *
  * gscore has bars and parts instead, so this reads each system bar by bar
- * and gives each staff of a score a part of its own. A file holds two
+ * and gives each staff of a score a part of its own, with the rhythm slashes
+ * on one more over them (see slashes.go) and the words placed freely on the
+ * page put on the bars they stand over (see texts.go). A file holds two
  * scores, the guitars' and the bass's; the bass score's staves come after
  * the guitars' when it has any music in it.
  *
@@ -91,6 +93,9 @@ func Import(r io.Reader) (*model.Score, error) {
 type builder struct {
 	doc    *document
 	missed map[string]int
+	// slashAt is the staff the rhythm slashes of the score being read are
+	// on, or -1 where it has none.
+	slashAt int
 }
 
 // miss counts something the model has no place for, named in the singular
@@ -131,7 +136,7 @@ func (b *builder) build() *model.Score {
 	first := true
 	for i := range b.doc.scores {
 		sc := &b.doc.scores[i]
-		if !hasMusic(sc) {
+		if !hasMusic(sc) && !hasSlashes(sc) {
 			continue
 		}
 		parts := b.score(sc, s, first)
@@ -193,6 +198,10 @@ type bar struct {
 // staffState is what carries from bar to bar on one staff.
 type staffState struct {
 	part *model.Part
+	// byChange says more than one set of guitars plays on the staff, so
+	// that each is named where it comes in; slashes that it is the rhythm
+	// slashes' staff.
+	byChange, slashes bool
 	// last is the note last struck on each string, for a tie to reach back
 	// to; pending a note sliding into the next one on its string, waiting
 	// to learn which way.
@@ -208,19 +217,22 @@ type staffState struct {
 // The first score that has music carries what belongs to the piece rather
 // than to a staff: the tempo, the repeats, the endings and the signs.
 func (b *builder) score(sc *score, s *model.Score, main bool) []*model.Part {
-	for i := 0; i < sc.texts; i++ {
-		b.miss("text placed freely on the page", "texts placed freely on the page")
-	}
-	bars := b.bars(sc)
 	staves := 0
 	for _, sy := range sc.systems {
 		staves = max(staves, len(sy.staves))
 	}
+	b.slashAt = b.addSlashStaff(sc, staves)
+	bars := b.bars(sc)
 
 	var parts []*model.Part
 	var states []*staffState
 	for i := 0; i < staves; i++ {
-		st := b.staffPart(sc, i)
+		st := b.staffPart(sc, i, false)
+		parts = append(parts, st.part)
+		states = append(states, st)
+	}
+	if b.slashAt >= 0 {
+		st := b.staffPart(sc, b.slashAt, true)
 		parts = append(parts, st.part)
 		states = append(states, st)
 	}
@@ -282,6 +294,8 @@ func (b *builder) score(sc *score, s *model.Score, main bool) []*model.Part {
 	}
 	b.chords(sc, bars, parts, lead)
 	b.dynamics(sc, bars, parts)
+	b.texts(sc, bars, parts, lead)
+	b.guitarTexts(sc, bars, parts, states)
 	for _, st := range states {
 		closeOctave(st)
 		if n := len(st.part.Measures); n > 0 && st.part.Measures[n-1].RightBarline == model.BarSingle {
@@ -291,9 +305,14 @@ func (b *builder) score(sc *score, s *model.Score, main bool) []*model.Part {
 	// A staff that never plays a note is a second staff the transcriber
 	// set up and did not use: printed, it was a line of whole rests under
 	// the whole song.
+	//
+	// The slashes are drawn over the other staves, and come first.
 	var kept []*model.Part
+	if b.slashAt >= 0 {
+		kept = append(kept, parts[b.slashAt])
+	}
 	for i, p := range parts {
-		if i == lead || hasNotes(p) {
+		if i != b.slashAt && (i == lead || hasNotes(p)) {
 			kept = append(kept, p)
 		}
 	}
@@ -379,10 +398,12 @@ func multibar(sy *system, bb bar) int {
 	return n
 }
 
-// staffPart is the part one staff of a score is read into: named and tuned
-// for the guitar that first plays on it.
-func (b *builder) staffPart(sc *score, staff int) *staffState {
-	g := b.guitarOn(sc, staff)
+// staffPart is the part one staff of a score is read into: tuned for the
+// guitar that first plays on it, and named for it where no other guitar
+// ever does. A staff that different guitars take turns on is named for
+// its place, and the guitars where each comes in.
+func (b *builder) staffPart(sc *score, staff int, slashes bool) *staffState {
+	g := b.guitarOn(sc, staff, slashes)
 	p := &model.Part{Name: strings.TrimSpace(g.name)}
 	// "Untitled" is the name Power Tab gives a guitar nobody named.
 	if p.Name == "" || strings.EqualFold(p.Name, "Untitled") {
@@ -390,6 +411,17 @@ func (b *builder) staffPart(sc *score, staff int) *staffState {
 		if len(g.tuning) > 0 && g.tuning[len(g.tuning)-1] <= bassLimit {
 			p.Name = "Bass"
 		}
+	}
+	sets := map[int]bool{}
+	for _, gi := range guitarChanges(sc, staff, slashes) {
+		sets[guitarsOf(gi, slashes)] = true
+	}
+	byChange := len(sets) > 1
+	if byChange {
+		p.Name = fmt.Sprintf("Gtr. %d", staff+1)
+	}
+	if slashes && (byChange || len(sets) == 0) {
+		p.Name = "Rhythm"
 	}
 	p.Instrument = model.Instrument(g.preset)
 	p.Sound = soundOf(g.preset)
@@ -410,7 +442,7 @@ func (b *builder) staffPart(sc *score, staff int) *staffState {
 	}
 	return &staffState{
 		part: p, last: map[int]*model.Note{}, pending: map[int]*model.Note{},
-		tuning: g.tuning, capo: g.capo,
+		tuning: g.tuning, capo: g.capo, byChange: byChange, slashes: slashes,
 	}
 }
 
@@ -418,17 +450,11 @@ func (b *builder) staffPart(sc *score, staff int) *staffState {
 // guitar's bottom E is 40, a bass's top G is 43.
 const bassLimit = 34
 
-// guitarOn is the guitar first set to play on a staff. A guitar that comes
-// in later on the same staff is played on the first one's strings, and said
-// so. With no guitar set at all, the staff is the guitar of its number.
-func (b *builder) guitarOn(sc *score, staff int) guitar {
-	ins := append([]guitarIn{}, sc.guitarIns...)
-	sort.SliceStable(ins, func(i, j int) bool {
-		if ins[i].system != ins[j].system {
-			return ins[i].system < ins[j].system
-		}
-		return ins[i].position < ins[j].position
-	})
+// guitarOn is the guitar first set to play on a staff, or on the slashes.
+// A guitar that comes in later on the same staff is played on the first
+// one's strings, and said so. With no guitar set at all, the staff is the
+// guitar of its number.
+func (b *builder) guitarOn(sc *score, staff int, slashes bool) guitar {
 	byNumber := func(n int) (guitar, bool) {
 		for _, g := range sc.guitars {
 			if g.number == n {
@@ -439,12 +465,10 @@ func (b *builder) guitarOn(sc *score, staff int) guitar {
 	}
 	first := -1
 	var g guitar
-	for _, gi := range ins {
-		if gi.staff != staff || gi.guitars == 0 {
-			continue
-		}
+	for _, gi := range guitarChanges(sc, staff, slashes) {
+		set := guitarsOf(gi, slashes)
 		for n := 0; n < 8; n++ {
-			if gi.guitars&(1<<n) == 0 {
+			if set&(1<<n) == 0 {
 				continue
 			}
 			if first < 0 {
@@ -459,7 +483,7 @@ func (b *builder) guitarOn(sc *score, staff int) guitar {
 			break
 		}
 	}
-	if first < 0 {
+	if first < 0 && !slashes {
 		first = staff
 	}
 	if found, ok := byNumber(first); ok {
@@ -619,9 +643,20 @@ func (b *builder) measure(st *staffState, sy *system, staff int, bb *bar, flat b
 		}
 		m.Voices = append(m.Voices, v)
 	}
+	whole := timeOf(bb.left.time).BarDuration()
 	if len(m.Voices[0].Elements) == 0 {
 		// A bar the file left empty is a bar of rest.
-		m.Voices[0].Elements = []model.Element{&model.Rest{Dur: timeOf(bb.left.time).BarDuration()}}
+		m.Voices[0].Elements = []model.Element{&model.Rest{Dur: whole}}
+	}
+	// A whole rest alone in a bar is the bar's rest, whatever its meter:
+	// that is how it is written in three-four as much as in four-four.
+	for _, v := range m.Voices {
+		if len(v.Elements) != 1 {
+			continue
+		}
+		if r, ok := v.Elements[0].(*model.Rest); ok && r.Dur.Cmp(model.Duration{Num: 1, Den: 1}) == 0 && r.Marks.Tuplet == nil {
+			r.Dur = whole
+		}
 	}
 	if st.capo > 0 && !st.capoSaid {
 		if mk := firstMarks(m); mk != nil {
@@ -698,7 +733,12 @@ func (b *builder) voice(st *staffState, v *model.Voice, positions []position, bb
 
 		var el model.Element
 		var mk *model.Marks
-		if p.data&posRest != 0 || len(p.notes) == 0 {
+		if p.slash && p.data&posRest == 0 {
+			// A beat of a chord with no notes known for it: rhythm, on the
+			// middle line, and not played.
+			n := &model.Note{Dur: sounding, Pitch: middleLine(st.part.Clef), Head: model.HeadSlash}
+			el, mk = n, &n.Marks
+		} else if p.data&posRest != 0 || len(p.notes) == 0 {
 			r := &model.Rest{Dur: sounding}
 			el, mk = r, &r.Marks
 		} else {
@@ -1043,7 +1083,8 @@ func (b *builder) pieceMarks(sc *score, s *model.Score, bars []bar, parts []*mod
 		// A change of pace, and a swing with no speed to it, are words over
 		// the staff: Power Tab keeps them as tempo marks without a speed.
 		if words := paceOf(t); words != "" {
-			el := elementAt(&sc.systems[t.system], lead, bb, first.Measures[bb.measures[0]], t.position)
+			on := b.over(&sc.systems[t.system], bb, lead)
+			el := elementAt(&sc.systems[t.system], on, bb, parts[on].Measures[bb.measures[0]], t.position)
 			if mk := marksOf(el); mk != nil {
 				mk.Texts = append(mk.Texts, model.TextMark{Text: words, Style: model.TextTempo})
 			}
@@ -1300,16 +1341,14 @@ func (b *builder) chords(sc *score, bars []bar, parts []*model.Part, lead int) {
 			if bb == nil {
 				continue
 			}
-			el := elementAt(sy, lead, bb, parts[lead].Measures[bb.measures[0]], c.position)
+			on := b.over(sy, bb, lead)
+			el := elementAt(sy, on, bb, parts[on].Measures[bb.measures[0]], c.position)
 			mk := marksOf(el)
 			if mk == nil {
 				b.miss("chord name", "chord names")
 				continue
 			}
 			mk.Chord = chordSymbol(c.name)
-		}
-		for i := 0; i < sy.slashes; i++ {
-			b.miss("rhythm slash", "rhythm slashes")
 		}
 	}
 }

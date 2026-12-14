@@ -195,8 +195,30 @@ type chordName struct {
 type guitarIn struct {
 	system, staff, position int
 	// guitars is the guitars that play on the staff from here, a bit for
-	// each guitar's number.
-	guitars int
+	// each guitar's number; slashes the ones that play the system's rhythm
+	// slashes.
+	guitars, slashes int
+}
+
+// diagram is a chord diagram: the chord's name and the fret each string is
+// stopped at, highest string first, with fretMuted for a string not played.
+type diagram struct {
+	name  chordName
+	frets []int
+}
+
+const (
+	fretMuted  = 0xfe
+	fretUnused = 0xff
+)
+
+// rect is a rectangle on the page, in Power Tab's drawing units.
+type rect struct{ left, top, right, bottom int }
+
+// floating is words placed freely on the page, by where they are drawn.
+type floating struct {
+	text string
+	at   rect
 }
 
 type tempoMarker struct {
@@ -216,10 +238,9 @@ type ending struct {
 }
 
 type score struct {
-	// texts is how many words the score has placed freely on the page,
-	// which are not read.
-	texts     int
+	texts     []floating
 	guitars   []guitar
+	diagrams  []diagram
 	guitarIns []guitarIn
 	tempos    []tempoMarker
 	dynamics  []dynamic
@@ -258,12 +279,23 @@ type chordText struct {
 }
 
 type system struct {
+	at rect
+	// spacing is the distance between two positions, in drawing units.
+	spacing    int
 	start, end barline
 	directions []direction
 	chords     []chordText
-	slashes    int
+	slashes    []slash
 	staves     []staff
 	bars       []barline
+}
+
+// slash is a rhythm slash: a beat of the chord named above it, drawn over
+// the staves, or a single note where its data says so.
+type slash struct {
+	position int
+	beaming  int    // the triplet in the top three bits
+	data     uint32 // the flags, the duration's power of two in bits 21-23, a single note's string and fret on top
 }
 
 type staff struct {
@@ -277,6 +309,9 @@ type position struct {
 	data     uint32 // the flags in the low 24 bits, the duration on top
 	multibar int    // bars of rest, where this is a multibar rest
 	notes    []note
+	// slash is a rhythm slash with no notes known for it: a beat to play
+	// the chord on, written as a slash. See slashes.go.
+	slash bool
 }
 
 type note struct {
@@ -393,21 +428,24 @@ func readScore(s *stream) score {
 		}
 		sc.guitars = append(sc.guitars, g)
 	})
-	s.list(func() { // chord diagrams
-		readChordName(s)
-		s.skip(1) // the top fret
-		s.skip(s.u8())
+	s.list(func() {
+		d := diagram{name: readChordName(s)}
+		s.skip(1) // the top fret, which only says where the drawing starts
+		n := s.u8()
+		for i := 0; i < n; i++ {
+			d.frets = append(d.frets, s.u8())
+		}
+		sc.diagrams = append(sc.diagrams, d)
 	})
-	s.list(func() { // floating text
-		sc.texts++
-		s.str()
-		s.skip(16) // its rectangle
-		s.skip(1)
+	s.list(func() {
+		f := floating{text: s.str(), at: readRect(s)}
+		s.skip(1) // the alignment and the border
 		readFont(s)
+		sc.texts = append(sc.texts, f)
 	})
 	s.list(func() {
 		gi := guitarIn{system: s.u16(), staff: s.u8(), position: s.u8()}
-		s.skip(1) // the guitars on the rhythm slashes
+		gi.slashes = s.u8()
 		gi.guitars = s.u8()
 		sc.guitarIns = append(sc.guitarIns, gi)
 	})
@@ -449,11 +487,16 @@ func readBarline(s *stream) barline {
 	return b
 }
 
+func readRect(s *stream) rect {
+	return rect{left: s.i32(), top: s.i32(), right: s.i32(), bottom: s.i32()}
+}
+
 func readSystem(s *stream) system {
 	var sy system
-	s.skip(16) // the rectangle
+	sy.at = readRect(s)
 	end := s.u8()
-	s.skip(4) // spacing
+	sy.spacing = s.u8()
+	s.skip(3) // the room above and below the slashes, and any more asked for
 	sy.end = barline{kind: end >> 5, repeats: end & 0x1f}
 	sy.start = readBarline(s)
 	s.list(func() {
@@ -469,9 +512,8 @@ func readSystem(s *stream) system {
 		c.name = readChordName(s)
 		sy.chords = append(sy.chords, c)
 	})
-	s.list(func() { // rhythm slashes
-		s.skip(6)
-		sy.slashes++
+	s.list(func() {
+		sy.slashes = append(sy.slashes, slash{position: s.u8(), beaming: s.u8(), data: s.u32()})
 	})
 	s.list(func() {
 		st := staff{data: s.u8()}
