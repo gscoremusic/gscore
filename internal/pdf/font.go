@@ -44,6 +44,16 @@ type Font struct {
 	f        *sfnt.Font
 	glyphs   map[rune]uint16
 	embedded bool
+
+	// For an outlined font: the characters are drawn from their outlines,
+	// in Type 3 fonts of up to 255 characters each — see outlined.go.
+	outlined bool
+	codes    map[rune]outCode
+	subs     []*Font
+	// For one of those Type 3 fonts: the characters it draws, the first
+	// being code 1, and the font they are drawn from.
+	runes  []rune
+	parent *Font
 }
 
 // StandardFont names one of the fourteen faces every reader has.
@@ -234,9 +244,9 @@ func (f *Font) encode(s string) string {
 		var b strings.Builder
 		b.WriteByte('(')
 		for _, r := range s {
-			c := byte('?')
-			if r < 256 {
-				c = byte(r)
+			c, ok := winAnsi(r)
+			if !ok {
+				c = '?'
 			}
 			switch c {
 			case '(', ')', '\\':
@@ -267,6 +277,10 @@ func (f *Font) encode(s string) string {
 func (f *Font) width(s string) float64 {
 	total := 0
 	for _, r := range s {
+		if f.outlined {
+			total += f.outlineAdvance(r)
+			continue
+		}
 		if f.embedded {
 			total += f.f.Advance(f.f.GlyphIndex(r))
 			continue
@@ -283,10 +297,11 @@ func (f *Font) Has(r rune) bool {
 	if f == nil {
 		return false
 	}
-	if f.embedded {
+	if f.embedded || f.outlined {
 		return f.f.GlyphIndex(r) != 0
 	}
-	return r < 256
+	_, ok := winAnsi(r)
+	return ok
 }
 
 func sanitise(s string) string {

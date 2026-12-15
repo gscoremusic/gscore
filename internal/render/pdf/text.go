@@ -11,6 +11,8 @@
 package pdf
 
 import (
+	"unicode"
+
 	"github.com/stricaud/gscore/internal/engrave"
 	"github.com/stricaud/gscore/internal/pdf"
 	"github.com/stricaud/gscore/internal/smufl"
@@ -29,9 +31,10 @@ import (
 // music needs it. A line is cut into runs — words in the text face, symbols
 // in the music face — and each run is measured and drawn in its own.
 //
-// Only the three signs that turn up in words are mapped. This is not a
-// general fallback for every character the standard faces lack: a Cyrillic
-// title is a different problem and wants a different font, not Bravura.
+// Only the three signs that turn up in words are mapped. A character the
+// standard faces lack that is not a music sign — a Cyrillic title, a
+// Japanese verse — is drawn from an installed font that has it: see
+// fallback.go.
 
 // plainly turns a character the reading faces cannot set into the nearest
 // one they can.
@@ -42,9 +45,11 @@ import (
 // anywhere but a plain text editor carries a curly apostrophe, and "ev-'ry
 // dream gone" came out of a song sheet as "ev-?ry dream gone".
 //
-// Only the marks that stand for an ordinary one. A character with no plain
-// equivalent — a Cyrillic title, a Japanese one — is a different problem and
-// wants a font, not a substitution.
+// Only the marks that stand for an ordinary one, and only where the face has
+// not got the mark itself: WinAnsi has the curly quotes and the dashes, so
+// what is left is the modifier apostrophe, the minus and the narrow spaces.
+// A character with no plain equivalent — a Cyrillic title, a Japanese one —
+// is drawn from an installed font instead: see fallback.go.
 func plainly(c rune) rune {
 	switch c {
 	case '\u2018', '\u2019', '\u02bc': // the curly quotes and the modifier
@@ -101,28 +106,29 @@ type run struct {
 func (r *renderer) split(line string, f *pdf.Font, size pdf.Point) []run {
 	var out []run
 	var plain []rune
+	cur := f // the font the runes in plain are set in
 	flush := func() {
 		if len(plain) > 0 {
-			out = append(out, run{f: f, s: string(plain), size: size})
+			out = append(out, run{f: cur, s: string(plain), size: size})
 			plain = plain[:0]
 		}
+	}
+	add := func(in *pdf.Font, c rune) {
+		if in != cur {
+			flush()
+			cur = in
+		}
+		plain = append(plain, c)
 	}
 	for _, c := range line {
 		name, ok := musicSign(c)
 		if !ok {
-			// A curly quote or a long dash is printed as itself where the
-			// font has one — any font a score carries does — and as its
-			// plain cousin in a standard font, which is drawn through an
-			// encoding that has neither.
-			if !f.Has(c) {
-				c = plainly(c)
-			}
-			plain = append(plain, c)
+			add(r.setIn(f, c))
 			continue
 		}
 		g, have := smufl.Glyph(name)
 		if !have {
-			plain = append(plain, c)
+			add(f, c)
 			continue
 		}
 		flush()
@@ -133,6 +139,26 @@ func (r *renderer) split(line string, f *pdf.Font, size pdf.Point) []run {
 	}
 	flush()
 	return out
+}
+
+// setIn is the font a character is set in, and the character: the text
+// face's own where it has it; its plain cousin where that is a mark that
+// stands for an ordinary one; drawn from an installed font that has it where
+// there is one; and otherwise the character as it is, which the text face
+// prints as a question mark.
+func (r *renderer) setIn(f *pdf.Font, c rune) (*pdf.Font, rune) {
+	if f.Has(c) {
+		return f, c
+	}
+	if p := plainly(c); p != c && f.Has(p) {
+		return f, p
+	}
+	if unicode.IsGraphic(c) && !unicode.IsSpace(c) {
+		if fb := r.fallbackFont(c); fb != nil {
+			return fb, c
+		}
+	}
+	return f, c
 }
 
 // width is how wide a line is once the symbols in it are counted at their

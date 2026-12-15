@@ -54,6 +54,11 @@ type Font struct {
 
 	advances []uint16 // per glyph, in font units
 	cmap     map[rune]uint16
+
+	// tables are the font's tables by tag, kept for reading outlines: see
+	// outline.go. cff is the outline table once it has been read.
+	tables map[string][]byte
+	cff    *cffFont
 }
 
 // Parse reads a font file.
@@ -75,6 +80,7 @@ func Parse(data []byte) (*Font, error) {
 
 	n := int(be16(data, 4))
 	tables := make(map[string][]byte, n)
+	f.tables = tables
 	for i := 0; i < n; i++ {
 		rec := 12 + i*16
 		if rec+16 > len(data) {

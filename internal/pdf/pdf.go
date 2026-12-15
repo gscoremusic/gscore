@@ -63,6 +63,9 @@ type Doc struct {
 	// pending are embedded fonts, finished at the end once the document
 	// knows which glyphs it actually draws.
 	pending []*Font
+	// outlined are the Type 3 fonts characters are drawn in from their
+	// outlines, finished at the end the same way.
+	outlined []*Font
 
 	Title, Author, Subject, Creator string
 }
@@ -398,6 +401,10 @@ func (p *Page) Text(f *Font, size Point, x, y Point, s string) {
 	if s == "" || f == nil {
 		return
 	}
+	if f.outlined {
+		p.outlinedText(f, size, x, y, s)
+		return
+	}
 	p.usedFonts[f.key] = true
 	fmt.Fprintf(&p.buf, "BT /%s %.2f Tf %.2f %.2f Td %s Tj ET\n",
 		f.key, size, x, y, f.encode(s))
@@ -448,6 +455,10 @@ func (d *Doc) Write(w io.Writer) error {
 		d.finish(f)
 	}
 	d.pending = nil
+	for _, f := range d.outlined {
+		d.finishType3(f)
+	}
+	d.outlined = nil
 
 	kids := make([]string, len(d.pages))
 	for i, n := range d.pages {

@@ -42,6 +42,9 @@ package textmetric
 type face struct {
 	ascii [95]int16 // space (32) through tilde (126)
 	avg   int16
+	// punct is the face's punctuation outside ASCII that the standard
+	// fonts have: the dashes, the curly quotes, the ellipsis.
+	punct map[rune]int16
 }
 
 func (f *face) width(r rune) int {
@@ -51,10 +54,50 @@ func (f *face) width(r rune) int {
 	if r >= 32 && r <= 126 {
 		return int(f.ascii[r-32])
 	}
+	if w, ok := f.punct[r]; ok {
+		return int(w)
+	}
+	// An accented letter is as wide as the letter under the accent, in
+	// every one of these faces but for a handful of capitals a few
+	// thousandths apart.
+	if b := baseLetter(r); b != 0 {
+		return int(f.ascii[b-32])
+	}
 	return int(f.avg)
 }
 
-var timesRoman = face{avg: 500, ascii: [95]int16{
+// The punctuation outside ASCII a word processor puts into words. Measured
+// at the average width, an em dash was read as half its width and drawn
+// over the space after it: "Chanson d'été —春の歌".
+var (
+	serifPunct = map[rune]int16{
+		'–': 500, '—': 1000, '‘': 333, '’': 333, '‚': 333, '“': 444, '”': 444, '„': 444,
+		'…': 1000, '•': 350, '†': 500, '‡': 500, '‹': 333, '›': 333, '«': 500, '»': 500,
+		'€': 500, '™': 980, '©': 760, '®': 760, '°': 400, '·': 250, '¡': 333, '¿': 444,
+		'\u00a0': 250, '×': 564, '÷': 564, '±': 564, '§': 500, '¶': 453,
+	}
+	sansPunct = map[rune]int16{
+		'–': 556, '—': 1000, '‘': 222, '’': 222, '‚': 222, '“': 333, '”': 333, '„': 333,
+		'…': 1000, '•': 350, '†': 556, '‡': 556, '‹': 333, '›': 333, '«': 556, '»': 556,
+		'€': 556, '™': 1000, '©': 737, '®': 737, '°': 400, '·': 278, '¡': 333, '¿': 611,
+		'\u00a0': 278, '×': 584, '÷': 584, '±': 584, '§': 556, '¶': 537,
+	}
+)
+
+// baseLetter is the ASCII letter under an accented Latin-1 one, or 0.
+func baseLetter(r rune) rune {
+	const upper = "AAAAAA\x00CEEEEIIII\x00NOOOOO\x00OUUUUY\x00\x00"
+	const lower = "aaaaaa\x00ceeeeiiii\x00nooooo\x00ouuuuy\x00y"
+	switch {
+	case r >= 0xC0 && r <= 0xDF:
+		return rune(upper[r-0xC0])
+	case r >= 0xE0 && r <= 0xFF:
+		return rune(lower[r-0xE0])
+	}
+	return 0
+}
+
+var timesRoman = face{avg: 500, punct: serifPunct, ascii: [95]int16{
 	250, 333, 408, 500, 500, 833, 778, 180, 333, 333, 500, 564, 250, 333, 250, 278,
 	500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 278, 278, 564, 564, 564, 444,
 	921, 722, 667, 667, 722, 611, 556, 722, 722, 333, 389, 722, 611, 889, 722, 722,
@@ -63,7 +106,7 @@ var timesRoman = face{avg: 500, ascii: [95]int16{
 	500, 500, 333, 389, 278, 500, 500, 722, 500, 500, 444, 480, 200, 480, 541,
 }}
 
-var timesBold = face{avg: 500, ascii: [95]int16{
+var timesBold = face{avg: 500, punct: serifPunct, ascii: [95]int16{
 	250, 333, 555, 500, 500, 1000, 833, 278, 333, 333, 500, 570, 250, 333, 250, 278,
 	500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 333, 333, 570, 570, 570, 500,
 	930, 722, 667, 722, 722, 667, 611, 778, 778, 389, 500, 778, 667, 944, 722, 778,
@@ -72,7 +115,7 @@ var timesBold = face{avg: 500, ascii: [95]int16{
 	556, 556, 444, 389, 333, 556, 500, 722, 500, 500, 444, 394, 220, 394, 520,
 }}
 
-var timesItalic = face{avg: 500, ascii: [95]int16{
+var timesItalic = face{avg: 500, punct: serifPunct, ascii: [95]int16{
 	250, 333, 420, 500, 500, 833, 778, 214, 333, 333, 500, 675, 250, 333, 250, 278,
 	500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 333, 333, 675, 675, 675, 500,
 	920, 611, 611, 667, 722, 611, 611, 722, 722, 333, 444, 667, 556, 833, 667, 722,
@@ -81,7 +124,7 @@ var timesItalic = face{avg: 500, ascii: [95]int16{
 	500, 500, 389, 389, 278, 500, 444, 667, 444, 444, 389, 400, 275, 400, 541,
 }}
 
-var timesBoldItalic = face{avg: 500, ascii: [95]int16{
+var timesBoldItalic = face{avg: 500, punct: serifPunct, ascii: [95]int16{
 	250, 389, 555, 500, 500, 833, 778, 278, 333, 333, 500, 570, 250, 333, 250, 278,
 	500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 333, 333, 570, 570, 570, 500,
 	832, 667, 667, 667, 722, 667, 667, 722, 778, 389, 500, 667, 611, 889, 722, 722,
@@ -90,7 +133,7 @@ var timesBoldItalic = face{avg: 500, ascii: [95]int16{
 	500, 500, 389, 389, 278, 556, 444, 667, 500, 444, 389, 348, 220, 348, 570,
 }}
 
-var helvetica = face{avg: 556, ascii: [95]int16{
+var helvetica = face{avg: 556, punct: sansPunct, ascii: [95]int16{
 	278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
 	556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
 	1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
@@ -99,7 +142,7 @@ var helvetica = face{avg: 556, ascii: [95]int16{
 	556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
 }}
 
-var helveticaBold = face{avg: 556, ascii: [95]int16{
+var helveticaBold = face{avg: 556, punct: sansPunct, ascii: [95]int16{
 	278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278,
 	556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611,
 	975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778,
