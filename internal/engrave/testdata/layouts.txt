@@ -8,8 +8,8 @@ abc/pitch.abc 376aa6d8311eb1d1 227
 abc/sunshine.abc caf5efda829588aa 134
 samples/altes-10e-solo.abc 878640f68d4a8e9e 9789
 samples/boite-musique.abc a0cc432bd620449b 514
-scores/Black-and-Tan-Fantasy.gscore bea22837d4dac2de 2412
-scores/Bumpty-Bump.gscore c4c870cfa99cef86 3015
+scores/Black-and-Tan-Fantasy.gscore d4452a7280b584b7 2412
+scores/Bumpty-Bump.gscore 5888bb5e41c17033 3015
 suite/01a-Pitches-Pitches.musicxml 5177aba21f65c2bd 548
 suite/01b-Pitches-Intervals.musicxml 6f4787733f66de48 405
 suite/01c-Pitches-NoVoiceElement.musicxml e4827d8a899bf0f3 14

@@ -2739,6 +2739,51 @@ func (e *engraver) stemEnd(base float64, up bool) float64 {
 	return math.Max(base+e.stemLen(), mid)
 }
 
+// roomForFlag lengthens the stem of a chord whose flag would come down on
+// one of its own noteheads.
+//
+// A flag on a stem up hangs to the right of the stem, and a chord with a
+// second in it has a notehead on that side too: the upper note of the pair,
+// stepped across the stem. With the standard stem the flag's curl reaches
+// down to about the top note of the chord, and E, F and G together had the
+// eighth's flag drawn into the F. The stem goes up until the flag clears the
+// highest of the heads on its side. A stem down has its flag on the right
+// and its stepped heads on the left, and never meets this.
+func (e *engraver) roomForFlag(p *placed, flag string, tip float64) float64 {
+	ch := p.chord
+	if ch == nil || len(ch.Notes) < 2 || e.font == nil {
+		return tip
+	}
+	box, ok := e.font.BBox(flag)
+	if !ok {
+		return tip
+	}
+	steps := make([]int, len(ch.Notes))
+	for i, n := range ch.Notes {
+		steps[i] = e.noteStep(p.clef, n)
+	}
+	top, found := 0, false
+	for i, sh := range displacedHeads(steps, chordPitches(ch), true) {
+		if sh && (!found || steps[i] > top) {
+			top, found = steps[i], true
+		}
+	}
+	if !found {
+		return tip
+	}
+	// The top of that notehead, and the flag's lowest point under the tip
+	// it hangs from — its box's bottom is below the origin, so negative.
+	headTop := e.y + stepY(float64(top)) - 0.5*e.sc()
+	if most := headTop - flagHeadGap*e.sc() + box.Bottom*e.sc(); most < tip {
+		return most
+	}
+	return tip
+}
+
+// flagHeadGap is the least room between a flag and a notehead under it, in
+// staff spaces.
+const flagHeadGap = 0.25
+
 // stemTip is where one note's stem finishes, whichever way it points.
 //
 // The three places that need it — the stem itself, the beam drawn through
@@ -2787,10 +2832,14 @@ func (e *engraver) drawSingleStem(p *placed) {
 	}
 	// Before the stem is drawn and before the flag is hung on the end of
 	// it, because both go where the end goes.
+	flag := smufl.FlagGlyph(p.value, up)
+	if up && flag != "" {
+		y2 = e.roomForFlag(p, flag, y2)
+	}
 	y2 = e.roomForTremolo(p, clear, y2, up)
 	e.lay.Lines = append(e.lay.Lines, Line{X1: sx, Y1: y1, X2: sx, Y2: y2, Thickness: th})
 
-	if g := smufl.FlagGlyph(p.value, up); g != "" {
+	if g := flag; g != "" {
 		e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
 			Name: g, X: sx, Y: y2, Size: e.glyphSize(),
 		})
