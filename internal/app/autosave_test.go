@@ -125,6 +125,18 @@ func TestAnEmptyScoreIsNotKept(t *testing.T) {
 		t.Errorf("%d copies once it is empty again", n)
 	}
 
+	// A bar whose rest was deleted holds nothing at all, which is as empty
+	// as a bar holding its rest.
+	a.lock()
+	before = a.take()
+	a.score.Parts[0].Measures[0].Voices[0].Elements = nil
+	a.recordEdit(before)
+	a.mu.Unlock()
+	s.keepCopies()
+	if n := len(copies(t, dir)); n != 0 {
+		t.Errorf("%d copies of a bar emptied of its rest", n)
+	}
+
 	// A copy of an empty score left by an older gscore is let go of, not
 	// offered.
 	var buf bytes.Buffer

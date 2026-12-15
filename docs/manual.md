@@ -824,7 +824,8 @@ Reads: ABC, Finale `.musx` and the older `.mus`, GUIDO, MuseScore
 `.nwctxt`/`.nwc`, Guitar Pro (`.gp3`, `.gp4`, `.gp5`, and 7 and 8's `.gp`), Power Tab
 (`.ptb`, from Power Tab Editor 1.7), Sibelius (`.sib`, saved by Sibelius 3,
 or by Sibelius 8.6 to 2022.5), Maestro (`.maestro`), MEI (`.mei`, MEI 2013 to 5.1,
-every movement), MIDI (`.mid`, `.midi`, `.kar`),
+every movement), Humdrum `**kern` (`.krn`, as KernScores keeps Bach, Mozart
+and Beethoven), MIDI (`.mid`, `.midi`, `.kar`),
 ASCII tablature (`.tab`, `.btab`, `.txt`), and `.gscore`.
 A MIDI file is a performance rather than a score, so Gscore writes it down
 the way someone taking dictation would: each track a staff (a piano playing

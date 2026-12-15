@@ -37,6 +37,9 @@ func blankBook(book []*model.Score) bool {
 			return false
 		}
 		for _, v := range m.Voices {
+			if v == nil {
+				continue
+			}
 			for _, el := range v.Elements {
 				if _, rest := el.(*model.Rest); !rest {
 					return false
@@ -44,11 +47,27 @@ func blankBook(book []*model.Score) bool {
 			}
 		}
 	}
-	// A new score of as many bars, rested the way gscore rests a new one.
+	// A new score of as many bars, rested the way gscore rests a new one,
+	// against this one rested the same way: a bar whose rest was deleted
+	// holds nothing, and is as empty as one that holds the rest.
 	fresh := model.NewScore()
 	for len(fresh.Parts[0].Measures) < len(s.Parts[0].Measures) {
 		fresh.Parts[0].AppendMeasure()
 	}
 	restEmptyMeasures(fresh)
-	return gscorefmt.SameMusic(s, fresh)
+	rested := s.Clone()
+	for _, m := range rested.Parts[0].Measures {
+		keep := m.Voices[:0]
+		for _, v := range m.Voices {
+			if v != nil {
+				keep = append(keep, v)
+			}
+		}
+		m.Voices = keep
+		if len(m.Voices) == 0 {
+			m.Voices = []*model.Voice{{}}
+		}
+	}
+	restEmptyMeasures(rested)
+	return gscorefmt.SameMusic(rested, fresh)
 }
