@@ -1975,12 +1975,23 @@ func (e *engraver) centreTitleBlock() {
 	if e.opt.Mode == Strip {
 		return
 	}
+	// The page, not the music. A piece of one short system is not drawn
+	// across the whole line — the last system of a piece never is — and
+	// the canvas ends where it does: centred on that, the title stood over
+	// the first few bars and ran off the left of the paper, and the
+	// composer was set at the end of the music instead of the margin.
+	width := math.Max(e.lay.Width, e.opt.LineWidth+2*sp.Margin)
+	if e.titleTo > e.titleFrom {
+		// And the canvas is that wide, so that what is drawn on screen from
+		// it has the composer on it and not past its right-hand edge.
+		e.lay.Width = width
+	}
 	for i := e.titleFrom; i < e.titleTo && i < len(e.lay.Texts); i++ {
 		switch e.lay.Texts[i].Anchor {
 		case "middle":
-			e.lay.Texts[i].X = e.lay.Width / 2
+			e.lay.Texts[i].X = width / 2
 		case "end":
-			e.lay.Texts[i].X = e.lay.Width - sp.Margin
+			e.lay.Texts[i].X = width - sp.Margin
 		}
 	}
 }
@@ -3021,12 +3032,19 @@ func (e *engraver) titleBlock() {
 	// cursor moved by one line, so every line after the first was drawn on
 	// top of the line beneath it and the subtitle landed in the middle of
 	// the title.
+	// No wider than the line the music is set on. A strip has no such
+	// edge to keep to.
+	room := e.opt.LineWidth
+	if left {
+		room = 0
+	}
 	e.creditLines(model.Spans(id.Title, id.TitleRuns), creditStyle{
 		X: at, Anchor: anchor, Size: 2.6, Bold: true,
-		Before: 3, After: 1.6,
+		Before: 3, After: 1.6, MaxWidth: room,
 	})
 	e.creditLines(model.Spans(id.Subtitle, id.SubtitleRuns), creditStyle{
 		X: at, Anchor: anchor, Size: 1.5, Italic: true, After: 1.6,
+		MaxWidth: room,
 	})
 	// A credit runs to several lines as often as not — words by one person,
 	// music by another, arranged by a third — and they stack at the right
@@ -3094,6 +3112,10 @@ type creditStyle struct {
 	Italic bool
 	// Before is the air left above each line and After the air below it.
 	Before, After float64
+	// MaxWidth is the most a line may measure, in staff spaces; zero for no
+	// limit. A line wider than that is set smaller to fit, and one that
+	// would come out much smaller is broken in two first. See fitCredit.
+	MaxWidth float64
 }
 
 // creditLines draws one header field, line by line and run by run.
@@ -3112,22 +3134,29 @@ type creditStyle struct {
 // carrying the text font's tables into the engraver for the four lines at
 // the top of the page.
 func (e *engraver) creditLines(runs []model.Span, st creditStyle) {
-	for _, line := range creditSplit(runs) {
+	for _, line := range e.fitCredit(creditSplit(runs), st) {
 		if len(line) == 0 {
 			continue
 		}
+		// Set smaller where the line is wider than the room for it.
+		fit := 1.0
+		if st.MaxWidth > 0 {
+			if w := e.creditWidth(line, st); w > st.MaxWidth {
+				fit = st.MaxWidth / w
+			}
+		}
 		// The room a line of larger type needs, which is its own size and
 		// not the size the field is usually set at.
-		tallest := st.Size
+		tallest := st.Size * fit
 		for _, r := range line {
-			if size := st.Size * r.Scale(); size > tallest {
+			if size := st.Size * r.Scale() * fit; size > tallest {
 				tallest = size
 			}
 		}
 		e.y += st.Before + (tallest - st.Size)
 
 		text := Text{
-			X: st.X, Y: e.y, Size: st.Size, Anchor: st.Anchor,
+			X: st.X, Y: e.y, Size: st.Size * fit, Anchor: st.Anchor,
 			Bold: st.Bold, Italic: st.Italic,
 		}
 		// A line in one style is one piece of text, which is every line of
@@ -3137,7 +3166,7 @@ func (e *engraver) creditLines(runs []model.Span, st creditStyle) {
 		if len(line) == 1 {
 			r := line[0]
 			text.S = r.Text
-			text.Size = st.Size * r.Scale()
+			text.Size = st.Size * r.Scale() * fit
 			text.Bold = st.Bold || r.Bold
 			text.Italic = st.Italic || r.Italic
 			text.Colour = r.Colour
@@ -3147,7 +3176,7 @@ func (e *engraver) creditLines(runs []model.Span, st creditStyle) {
 				text.S += r.Text
 				text.Runs = append(text.Runs, TextRun{
 					S:      r.Text,
-					Size:   st.Size * r.Scale(),
+					Size:   st.Size * r.Scale() * fit,
 					Bold:   st.Bold || r.Bold,
 					Italic: st.Italic || r.Italic,
 					Colour: r.Colour,
@@ -3158,6 +3187,61 @@ func (e *engraver) creditLines(runs []model.Span, st creditStyle) {
 		e.lay.Texts = append(e.lay.Texts, text)
 		e.y += st.After
 	}
+}
+
+// creditWidth is how wide a line of a header field is drawn: every run at
+// its own size and in its own face.
+func (e *engraver) creditWidth(line []model.Span, st creditStyle) float64 {
+	w := 0.0
+	for _, r := range line {
+		w += e.textWidth(r.Text, st.Size*r.Scale(), st.Bold || r.Bold,
+			st.Italic || r.Italic, r.Family())
+	}
+	return w
+}
+
+// minCreditFit is the smallest a header line is set at, as a share of its
+// own size, before it is broken in two instead.
+const minCreditFit = 0.75
+
+// fitCredit breaks the lines of a header field that are too long for the
+// room they have.
+//
+// A long title was set at its full size wherever it fell: centred over a
+// short piece it ran off the edge of the paper, and the start of it was not
+// printed. Most of the time setting it a little smaller is enough, and
+// creditLines does that. Where it would have to shrink by more than a
+// quarter it reads better as two lines, so a line of one style is broken at
+// the space nearest its middle, and each half is then fitted on its own.
+// A line set in several styles is left whole and only shrunk: breaking it
+// would mean breaking a run, and a title formatted by hand is one somebody
+// has already decided how to set.
+func (e *engraver) fitCredit(lines [][]model.Span, st creditStyle) [][]model.Span {
+	if st.MaxWidth <= 0 {
+		return lines
+	}
+	var out [][]model.Span
+	for _, line := range lines {
+		if len(line) != 1 || e.creditWidth(line, st)*minCreditFit <= st.MaxWidth {
+			out = append(out, line)
+			continue
+		}
+		r := line[0]
+		mid, cut := len(r.Text)/2, -1
+		for i, c := range r.Text {
+			if c == ' ' && (cut < 0 || abs(i-mid) < abs(cut-mid)) {
+				cut = i
+			}
+		}
+		if cut <= 0 {
+			out = append(out, line)
+			continue
+		}
+		a, b := r, r
+		a.Text, b.Text = strings.TrimSpace(r.Text[:cut]), strings.TrimSpace(r.Text[cut+1:])
+		out = append(out, []model.Span{a}, []model.Span{b})
+	}
+	return out
 }
 
 // creditSplit breaks a field's runs into lines, a line break inside a run
