@@ -3,8 +3,8 @@
 #     go test ./internal/engrave -run Golden -update
 # A diff here is a change in the engraver. Read it before committing.
 abc/boite-musique.abc a0cc432bd620449b 514
-abc/decoration.abc c8f4673a8e66ca93 31
-abc/pitch.abc 376aa6d8311eb1d1 227
+abc/decoration.abc 8ae91d1397225bf4 31
+abc/pitch.abc efd0334d93474a13 227
 abc/sunshine.abc caf5efda829588aa 134
 samples/altes-10e-solo.abc 878640f68d4a8e9e 9789
 samples/boite-musique.abc a0cc432bd620449b 514
@@ -155,11 +155,11 @@ suite/46g-PickupMeasure-Chordnames-FiguredBass.musicxml dc42c2c68653590f 29
 suite/46h-Barline-Fermata.musicxml 6f70564bd60c0ea5 14
 suite/46i-OverfullMeasures.musicxml 596ec312803b0267 48
 suite/46j-EmptyMeasure.musicxml d7a6a063c8756d62 34
-suite/51a-Header-Credits.musicxml d58c958662503c23 14
-suite/51b-Header-Quotes.musicxml 8c6255068a417a45 13
-suite/51c-MultipleMetadata.musicxml fca65fd74f62711a 13
+suite/51a-Header-Credits.musicxml 3f64eefa1d4e6dee 14
+suite/51b-Header-Quotes.musicxml 992ef221ae2d0980 13
+suite/51c-MultipleMetadata.musicxml 5ac8c3b6e9eaf835 13
 suite/51c-MultipleRights.musicxml 39d200e69bc5bd97 11
-suite/51d-EmptyTitle.musicxml dff25bd4e24ea317 11
+suite/51d-EmptyTitle.musicxml cfd13b499bef3417 11
 suite/52a-PageLayout.musicxml a9fb4e31307d2267 30
 suite/52b-Breaks.musicxml 1f223849706b2e77 20
 suite/61a-Lyrics.musicxml 6820fe2b9f398bd2 43
@@ -191,4 +191,4 @@ suite/75a-AccordionRegistrations.musicxml 153e614a742ff56f 76
 suite/75b-Accordion.invalid.musicxml 3970b68264f00939 25
 suite/99a-Sibelius5-IgnoreBeaming.musicxml 77f8c5ffa5091ddc 49
 suite/99b-Lyrics-BeamsMelismata-IgnoreBeams.musicxml 35e0bf6756e040d3 112
-suite/99c-Wavy-Lines-No-Numbers.musicxml 1db39ce19cd796a7 28
+suite/99c-Wavy-Lines-No-Numbers.musicxml a95c332e3d5d07d8 28

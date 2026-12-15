@@ -1981,18 +1981,24 @@ func (e *engraver) centreTitleBlock() {
 	// the first few bars and ran off the left of the paper, and the
 	// composer was set at the end of the music instead of the margin.
 	width := math.Max(e.lay.Width, e.opt.LineWidth+2*sp.Margin)
-	if e.titleTo > e.titleFrom {
-		// And the canvas is that wide, so that what is drawn on screen from
-		// it has the composer on it and not past its right-hand edge.
-		e.lay.Width = width
-	}
+	reach := 0.0
 	for i := e.titleFrom; i < e.titleTo && i < len(e.lay.Texts); i++ {
-		switch e.lay.Texts[i].Anchor {
+		t := &e.lay.Texts[i]
+		switch t.Anchor {
 		case "middle":
-			e.lay.Texts[i].X = width / 2
+			t.X = width / 2
+			reach = math.Max(reach, t.X+e.drawnWidth(*t)/2)
 		case "end":
-			e.lay.Texts[i].X = width - sp.Margin
+			t.X = width - sp.Margin
+			reach = math.Max(reach, t.X)
 		}
+	}
+	// And the canvas reaches as far as they do, so that what is drawn on
+	// screen from it has the composer on it and not past its right-hand
+	// edge. No further: the width of a drawing is also how wide its music
+	// came out, and a score with no header keeps the width it had.
+	if reach > 0 && reach+sp.Margin > e.lay.Width {
+		e.lay.Width = math.Min(width, reach+sp.Margin)
 	}
 }
 
@@ -3196,6 +3202,19 @@ func (e *engraver) creditWidth(line []model.Span, st creditStyle) float64 {
 	for _, r := range line {
 		w += e.textWidth(r.Text, st.Size*r.Scale(), st.Bold || r.Bold,
 			st.Italic || r.Italic, r.Family())
+	}
+	return w
+}
+
+// drawnWidth is how wide a piece of text is set: each run at its own size
+// and face where it has runs, otherwise the whole of it in one.
+func (e *engraver) drawnWidth(t Text) float64 {
+	if len(t.Runs) == 0 {
+		return e.textWidth(t.S, t.Size, t.Bold, t.Italic, t.Face)
+	}
+	w := 0.0
+	for _, r := range t.Runs {
+		w += e.textWidth(r.S, r.Size, r.Bold, r.Italic, r.Face)
 	}
 	return w
 }
