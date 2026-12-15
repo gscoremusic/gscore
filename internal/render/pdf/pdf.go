@@ -163,15 +163,16 @@ func (o Options) Landscape() Options {
 // space of twelve, the engraver drew a system wider than the sheet and the
 // music ran off the edge.
 //
-// The engraver keeps its own blank border at each side of the music, inside
-// the page margins, so that is taken off here: what is left reaches the
-// margin and no further.
+// The whole width between the page margins. The engraver keeps a blank
+// border of its own at each side of the music, but on paper that border is
+// left off (see Layout.Inset): the margins somebody set for the page are
+// where the music starts and stops, not where a second margin starts.
 func (o Options) LineWidth(sp engrave.Spacings) float64 {
 	space := o.StaffSpace
 	if space <= 0 {
 		space = DefaultOptions().StaffSpace
 	}
-	w := (o.PageWidth-o.MarginLeft-o.MarginRight)/space - 2*sp.Margin
+	w := (o.PageWidth - o.MarginLeft - o.MarginRight) / space
 	// A system narrower than this is not a system. Rather than engrave
 	// something impossible, print it too wide and let the page say so.
 	if w < 12 {
@@ -533,7 +534,7 @@ func (r *renderer) pages() []band {
 
 	systems := r.lay.Systems
 	if len(systems) == 0 {
-		return []band{{0, r.lay.Height}}
+		return []band{{r.lay.InsetTop, r.lay.Height}}
 	}
 
 	// Where the page may be cut, in order down the drawing.
@@ -576,9 +577,14 @@ func (r *renderer) pages() []band {
 	sort.Slice(cuts, func(a, b int) bool { return cuts[a].at < cuts[b].at })
 
 	var out []band
-	// The first page starts at the very top of the drawing, because the
-	// title block sits above the first system and belongs with it.
-	top, prev := 0.0, 0.0
+	// The first page starts at the top of the drawing, because the title
+	// block sits above the first system and belongs with it — less the
+	// engraver's own border, which the page margin stands in for.
+	top := r.lay.InsetTop
+	if top >= end {
+		top = 0
+	}
+	prev := top
 	for _, c := range cuts {
 		at := c.at
 		// A movement begins a page whether or not the one before it is
@@ -609,7 +615,7 @@ func (r *renderer) pages() []band {
 		out = append(out, band{top, r.lay.Height})
 	}
 	if len(out) == 0 {
-		out = append(out, band{0, r.lay.Height})
+		out = append(out, band{r.lay.InsetTop, r.lay.Height})
 	}
 	return out
 }
@@ -709,8 +715,11 @@ func fits(cuts []float64, top, bottom, usable float64) bool {
 
 // x and y convert a point in the layout to one on the page. The flip happens
 // here and nowhere else.
+//
+// The engraver's own border is taken off at the left and above the first
+// page, so that the page margins are the margins: see Layout.Inset.
 func (r *renderer) x(v float64) pdf.Point {
-	return pdf.Point(r.opt.MarginLeft) + pdf.Point(v)*r.s
+	return pdf.Point(r.opt.MarginLeft) + pdf.Point(v-r.lay.Inset)*r.s
 }
 
 func (r *renderer) y(v float64) pdf.Point {

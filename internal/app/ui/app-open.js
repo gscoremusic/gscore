@@ -1600,18 +1600,62 @@ async function templateGallery() {
     status("Not started: the score is as it was");
     return;
   }
-  await newFromTemplate(chosen);
+  if (await newFromTemplate(chosen)) await newScoreNames();
 }
 
-// newFromTemplate starts the new score.
+// newFromTemplate starts the new score, and says whether it did.
 async function newFromTemplate(id) {
   const res = await fetch("/api/newfrom?id=" + encodeURIComponent(id), { method: "POST" });
   if (!res.ok) {
     status("Could not start it: " + (await res.text()).trim());
-    return;
+    return false;
   }
   await reopen();
   status(id === "builtin:blank" ? "New score" : "New score from the template");
+  return true;
+}
+
+// NEW_SCORE_NAMES are the title block's words a new score is asked for,
+// by the name the header endpoint and the score's info both use.
+const NEW_SCORE_NAMES = ["title", "subtitle", "composer", "lyricist", "copyright"];
+
+// newScoreNames asks what a score just started is called and who wrote it.
+//
+// Filled in with whatever the template already says, and only what is
+// changed is sent: a template's title set in its own type keeps it unless
+// somebody types over it. Not while the first-score guide is up, which
+// asks for the title and composer itself, a few steps later.
+async function newScoreNames() {
+  const dlg = $("#newscore");
+  if (!dlg || (typeof firstScore !== "undefined" && firstScore.open)) return;
+  const info = state.info || {};
+  for (const name of NEW_SCORE_NAMES) {
+    $("#newscore-" + name).value = info[name] || "";
+  }
+  const answer = await new Promise((resolve) => {
+    const done = () => {
+      dlg.removeEventListener("close", done);
+      resolve(dlg.returnValue);
+    };
+    dlg.addEventListener("close", done);
+    dlg.returnValue = "";
+    dlg.showModal();
+    $("#newscore-title").focus();
+  });
+  if (answer !== "ok") return;
+  const p = new URLSearchParams();
+  for (const name of NEW_SCORE_NAMES) {
+    const v = $("#newscore-" + name).value.trim();
+    if (v !== (info[name] || "")) p.set(name, v);
+  }
+  if (![...p.keys()].length) return;
+  const res = await fetch("/api/header?" + p.toString(), { method: "POST" });
+  if (!res.ok) {
+    status("Could not name it: " + (await res.text()).trim());
+    return;
+  }
+  await refreshScore();
+  status(p.get("title") || info.title || "New score");
 }
 
 // saveTemplateDialog keeps the score as a template, under a name and in a

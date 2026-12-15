@@ -218,6 +218,9 @@ var Knobs = []Knob{
 		func(o *Options, v float64) { o.Spacings.VoltaGap = v }},
 
 	// The page
+	{"barsPerLine", "Most bars to a line", "The page", 0, 16, "bars",
+		func(o *Options) float64 { return o.MaxBarsPerLine },
+		func(o *Options, v float64) { o.MaxBarsPerLine = math.Floor(v) }},
 	{"staffGap", "Space between staves", "The page", 3, 20, "spaces",
 		func(o *Options) float64 { return o.Spacings.StaffGap },
 		func(o *Options, v float64) { o.Spacings.StaffGap = v }},

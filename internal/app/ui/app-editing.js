@@ -2276,6 +2276,25 @@ async function pageSetupDialog() {
   }
   space.value = String(now.space);
 
+  // The layout: the engraver's own settings for whatever is on the screen,
+  // read and written through the same endpoint as the Engraving window, so
+  // the two never disagree. A box shows a number only where this score
+  // has said one; otherwise it is empty, with what gscore would do as the
+  // hint inside it.
+  const layout = await readLayout();
+  const layoutBox = { barsPerLine: "#ps-bars", staffGap: "#ps-staffgap",
+    systemGap: "#ps-systemgap" };
+  for (const [name, sel] of Object.entries(layoutBox)) {
+    const k = layout.knobs[name];
+    const box = $(sel);
+    box.value = k && k.set && !(name === "barsPerLine" && !k.value)
+      ? String(k.value) : "";
+    if (name !== "barsPerLine") box.placeholder = k ? String(k.default) : "";
+    else box.placeholder = k && k.default ? String(k.default) : t("any");
+  }
+  $("#ps-layout-head").textContent = layout.of
+    ? `${t("Layout of the part")} ${layout.of}` : t("Layout");
+
   // What is left to print on, worked out as the fields are typed in. The
   // number that matters is the width: it is what a system has to fit into,
   // and margins that leave forty millimetres are margins nobody meant.
@@ -2324,6 +2343,10 @@ async function pageSetupDialog() {
       status("Could not change the paper: " + (await res.text()).trim());
       return;
     }
+    // Every box in the window goes back, the layout with the paper.
+    const back = new URLSearchParams();
+    for (const name of Object.keys(layoutBox)) back.set(name, "");
+    await fetch("/api/engraving?" + back, { method: "POST" });
     await refreshScore();
     status("Back to the default paper");
     return;
@@ -2349,6 +2372,29 @@ async function pageSetupDialog() {
     return;
   }
   const d = await res.json();
+
+  // An empty box, or no limit on the bars, is "let gscore choose": sent
+  // empty, which takes this score's own answer away.
+  const l = new URLSearchParams();
+  for (const [name, sel] of Object.entries(layoutBox)) {
+    const v = $(sel).value.trim();
+    l.set(name, name === "barsPerLine" && Number(v) <= 0 ? "" : v);
+  }
+  const lres = await fetch("/api/engraving?" + l, { method: "POST" });
   await refreshScore();
+  if (!lres.ok) {
+    status("Could not change the layout: " + (await lres.text()).trim());
+    return;
+  }
   status(`${Math.round(d.width)} × ${Math.round(d.height)} mm`);
+}
+
+// readLayout is the engraver's settings for what is on the screen, by name,
+// with the part they belong to where a part is showing.
+async function readLayout() {
+  const res = await fetch("/api/engraving").catch(() => null);
+  const d = res && res.ok ? await res.json() : { knobs: [] };
+  const knobs = {};
+  for (const k of d.knobs || []) knobs[k.name] = k;
+  return { knobs, of: d.of || "" };
 }

@@ -283,6 +283,11 @@ type Layout struct {
 	// margin under it. Height is the whole canvas; this is the part of it
 	// that has anything on it. See run.
 	Content float64
+	// Inset and InsetTop are the engraver's own blank border at the sides
+	// and above the first thing drawn. Paper has margins of its own, and
+	// whatever prints this on a sheet leaves the border off, so that the
+	// margin set for the page is where the music starts.
+	Inset, InsetTop float64
 	Glyphs  []Glyph
 	Lines   []Line
 	Texts   []Text
@@ -994,6 +999,12 @@ type Options struct {
 	// LineWidth is how much room a system has, in staff spaces, between the
 	// margins. Ignored in Strip mode.
 	LineWidth float64
+	// MaxBarsPerLine is the most bars a system holds, however many more
+	// would fit; zero is as many as fit. Fewer still go on a line that
+	// cannot hold this many, and a line break the writer put in wins.
+	// Bars swallowed by a multi-measure rest are not counted: they draw
+	// nothing, and the rest that stands for them is one thing to read.
+	MaxBarsPerLine float64
 	// ShowTitle draws the score's title block above the first system.
 	ShowTitle bool
 	// HideKeySignature leaves the signature off the head of the system,
@@ -1915,6 +1926,7 @@ func (e *engraver) run() {
 	// of them. A part whose last system ended two spaces inside the paper
 	// was pushed onto a second page by the white under it.
 	e.lay.Content = e.lay.Height - sp.marginY()
+	e.lay.Inset, e.lay.InsetTop = sp.Margin, sp.marginY()
 	if e.lay.Width == 0 {
 		e.lay.Width = e.opt.LineWidth + 2*sp.Margin
 	}
@@ -2801,7 +2813,17 @@ func (e *engraver) breakAt(widths, least []float64, prefix float64) int {
 
 	best, bestBad := 0, math.Inf(1)
 	ideal, floor := 0.0, 0.0
+	most := int(e.opt.MaxBarsPerLine)
+	counted := 0
 	for i := range widths {
+		// No more bars to a line than the score allows. A bar that takes
+		// no room is one a multi-measure rest swallowed and is not counted;
+		// it joins the line below, after the loop.
+		if widths[i] > 0 {
+			if counted++; most > 0 && counted > most {
+				break
+			}
+		}
 		ideal += widths[i]
 		floor += least[i]
 		// Taking a bar the line would not hold at the width the music

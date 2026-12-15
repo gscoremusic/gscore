@@ -3322,6 +3322,22 @@ input.wrong {
 .ps-row input { width: 6em; }
 #ps-room { min-height: 1.2em; }
 
+/* A new score's names: one column of wide fields, title first. */
+.newscore-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+.newscore-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: calc(11px * var(--ui-scale));
+  color: var(--muted);
+}
+.newscore-fields input { width: 26em; max-width: 100%; }
+
 /* ---- the flute's fingerings ---- */
 
 /* A window of pictures. The notes along the top are the instrument's

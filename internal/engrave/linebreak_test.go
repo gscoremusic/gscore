@@ -110,3 +110,32 @@ func TestStretchingAndSqueezingWeighTheSame(t *testing.T) {
 		t.Error("a line that needs no scaling at all is not perfect")
 	}
 }
+
+// No more bars to a line than the score allows, however many more would
+// fit; fewer where fewer fit; and the bars a multi-measure rest swallowed
+// are not counted, since they draw nothing.
+func TestMostBarsToALine(t *testing.T) {
+	widths, floors := same(16, 10, 8)
+	e := breaker(100)
+	e.opt.MaxBarsPerLine = 4
+	if got := e.breakAt(widths, floors, 0); got != 4 {
+		t.Errorf("ten bars fit and the limit is four; the line took %d", got)
+	}
+
+	wide, wideFloors := same(8, 40, 40)
+	if got := e.breakAt(wide, wideFloors, 0); got != 2 {
+		t.Errorf("two bars fit under a limit of four; the line took %d", got)
+	}
+
+	// A rest over three bars: its sign, then two bars it swallowed.
+	rest := []float64{10, 0, 0, 10, 10, 10, 10, 10}
+	if got := e.breakAt(rest, rest, 0); got != 6 {
+		t.Errorf("the rest counts once, so the line holds six bars of the "+
+			"score; it took %d", got)
+	}
+
+	e.opt.MaxBarsPerLine = 0
+	if got := e.breakAt(widths, floors, 0); got != 10 {
+		t.Errorf("with no limit the line took %d bars, want the ten that fit", got)
+	}
+}

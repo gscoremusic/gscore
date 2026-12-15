@@ -205,10 +205,14 @@ func templateScore(t builtinTemplate) (*model.Score, error) {
 			// the chords in its script.
 			s.MusicFont, s.ChordFont = "Petaluma", "Petaluma Script"
 			// A lead sheet is a melody with its chords over it, four bars
-			// to a line, which is how a fake book sets one.
+			// to a line, which is how a fake book sets one. Said as the
+			// score's own limit rather than as line breaks, so it holds for
+			// every bar written after these and can be changed in Page
+			// setup like any other score's.
 			for len(s.Parts[0].Measures) < 4 {
 				s.Parts[0].AppendMeasure()
 			}
+			s.Engraving = map[string]float64{"barsPerLine": 4}
 		}
 		return s, nil
 	}

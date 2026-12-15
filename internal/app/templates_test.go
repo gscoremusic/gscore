@@ -247,3 +247,18 @@ func TestAScoreFromATemplateIsNotPristine(t *testing.T) {
 		t.Errorf("pristine before %v, after a template %v", before, after)
 	}
 }
+
+// A lead sheet is set four bars to a line, and says so as the score's own
+// limit, which Page setup shows and can change.
+func TestALeadSheetIsFourBarsToALine(t *testing.T) {
+	h := newHarness(t)
+	h.app.local = true
+	templatesIn(t)
+	h.post("/api/newfrom?id=builtin:lead-sheet")
+	if got := h.app.score.Engraving["barsPerLine"]; got != 4 {
+		t.Errorf("a lead sheet allows %v bars to a line, want 4", got)
+	}
+	if k := knobsNow(t, h)["barsPerLine"]; !k.Set || k.Value != 4 {
+		t.Errorf("the layout reads %+v, want 4 and set by the score", k)
+	}
+}

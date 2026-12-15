@@ -1837,8 +1837,11 @@ func (a *App) handlePrint(w http.ResponseWriter, r *http.Request) {
 		usable := (po.PageHeight - po.MarginTop - po.MarginBottom) / po.StaffSpace
 		for b, band := range gpdf.Bands(lay, usable) {
 			var drawing strings.Builder
+			// Less the engraver's own border at the sides, as the PDF
+			// leaves it off: the page margins are the margins.
 			ropt.Crop = &svg.Box{
-				X0: 0, Y0: band.Top, X1: lay.Width, Y1: band.Bottom,
+				X0: lay.Inset, Y0: band.Top,
+				X1: lay.Width - lay.Inset, Y1: band.Bottom,
 			}
 			if err := svg.Render(&drawing, lay, ropt); err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)

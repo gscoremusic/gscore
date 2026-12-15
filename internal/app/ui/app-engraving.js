@@ -576,6 +576,10 @@ async function engravingDialog() {
     fields.clear();
     const groups = [];
     for (const k of knobs) {
+      // The page's own — bars to a line, the space between staves and
+      // the margins — are set in Page setup, with the paper they are
+      // about. Two windows setting one number is one window too many.
+      if (k.group === "The page") continue;
       let g = groups.find((x) => x.name === k.group);
       if (!g) groups.push(g = { name: k.group, rows: [] });
       g.rows.push(k);

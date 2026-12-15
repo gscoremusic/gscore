@@ -597,6 +597,8 @@
       <button data-action="marker-style"><span>Rehearsal marks…</span></button>
       <button data-action="set-systems"><span>Lines of music…</span></button>
       <hr>
+      <!-- Word for word as the File menu says it: the same command. -->
+      <button data-action="page-setup"><span>Page setup…</span></button>
       <button data-action="score-options"><span>Engraving…</span></button>
       <!-- What the music is drawn in and the chord symbols are set in: the
            engraved look, or the handwritten one of a jazz chart. -->
@@ -1864,6 +1866,30 @@
      rule is what gets printed on the page; below it is what the score
      says about itself to somebody looking at a shelf of them, which is
      never printed. -->
+<!-- The names a new score is printed under, asked for as it is started.
+     Only the words of the title block: everything else about a score —
+     artwork, tags, formatting — waits in About this score, and Skip
+     starts writing with none of it said. -->
+<dialog id="newscore">
+  <h2>A new score</h2>
+  <p class="small">What it is called and who wrote it, printed at the top of
+     the first page. All of it can be changed later under Score, About this
+     score.</p>
+  <form method="dialog" id="newscore-form">
+    <div class="newscore-fields">
+      <label for="newscore-title">Title<input type="text" id="newscore-title" autocomplete="off"></label>
+      <label for="newscore-subtitle">Subtitle<input type="text" id="newscore-subtitle" autocomplete="off"></label>
+      <label for="newscore-composer">Composer<input type="text" id="newscore-composer" autocomplete="off"></label>
+      <label for="newscore-lyricist">Lyricist<input type="text" id="newscore-lyricist" autocomplete="off"></label>
+      <label for="newscore-copyright">Copyright<input type="text" id="newscore-copyright" autocomplete="off"></label>
+    </div>
+    <div class="ask-buttons">
+      <button value="ok" type="submit" class="primary">Start writing</button>
+      <button value="skip" type="submit" formnovalidate>Skip</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="score-about">
   <h2>About this score</h2>
   <form method="dialog" id="score-about-form">
@@ -2264,6 +2290,8 @@
      says for that one. The numbers beside each are what most scores use, not a
      limit: set what you like. Cancel puts everything back the way it was
      when this window opened.</p>
+  <p class="small">Bars to a line, the space between staves and the margins
+     are in Page setup.</p>
   <!-- The profile this score is engraved by: a set of measurements kept
        on this machine under a name, for every score to follow that says
        so, with one of them the default. What is typed below is this
@@ -3307,7 +3335,7 @@
                min="50" max="2000" step="any"> mm</label>
       </div>
     </div>
-    <h3 class="small">Margins, in millimetres</h3>
+    <h3 class="small">Margins, in millimetres — the music starts right at them</h3>
     <div class="ps-row">
       <label for="ps-top">Top<input type="number" id="ps-top"
              min="0" max="150" step="any"></label>
@@ -3328,6 +3356,20 @@
         <option value="4.6">4.6 pt — a pocket score</option>
       </select></label>
     <p class="small" id="ps-room"></p>
+    <!-- How the music is laid out on the paper. The same settings the
+         engraver keeps for this score, so they show on the page at once;
+         empty is gscore's own choice. -->
+    <h3 class="small" id="ps-layout-head">Layout</h3>
+    <div class="ps-row">
+      <label for="ps-bars">Most bars to a line<input type="number"
+             id="ps-bars" min="1" max="64" step="1" placeholder="any"></label>
+      <label for="ps-staffgap">Space between staves<input type="number"
+             id="ps-staffgap" min="0" max="200" step="0.5"></label>
+      <label for="ps-systemgap">Space between systems<input type="number"
+             id="ps-systemgap" min="0" max="200" step="0.5"></label>
+    </div>
+    <p class="small">Spaces are counted in staff spaces, the gap between two
+       lines of a staff. Leave a box empty to let gscore choose.</p>
     <div class="ask-buttons">
       <button value="ok" type="submit" class="primary">Use this paper</button>
       <button value="reset" type="submit" formnovalidate>Back to the default</button>

@@ -13,6 +13,7 @@ package pdf
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/stricaud/gscore/internal/engrave"
@@ -50,13 +51,13 @@ func TestLineWidthFollowsThePaper(t *testing.T) {
 		t.Errorf("at 6.2pt a system is %.2f spaces and at 12pt %.2f", w, b)
 	}
 
-	// The music has to stay inside the margins it was given. The engraver
-	// leaves its own border at each side, and the staff lines are drawn from
-	// one to the other.
+	// The music runs from one page margin to the other: those are the
+	// margins, and the engraver's own border is left off on paper (see
+	// Layout.Inset), so the staff lines end at the right margin exactly.
 	for _, o := range []Options{upright, sideways, big, Letter(), Letter().Landscape()} {
-		right := o.MarginLeft + (o.LineWidth(sp)+sp.Margin)*o.StaffSpace
-		if right > o.PageWidth-o.MarginRight+0.01 {
-			t.Errorf("on %.0fx%.0f paper the music reaches %.2f, past the margin at %.2f",
+		right := o.MarginLeft + o.LineWidth(sp)*o.StaffSpace
+		if math.Abs(right-(o.PageWidth-o.MarginRight)) > 0.01 {
+			t.Errorf("on %.0fx%.0f paper the music reaches %.2f, and the margin is at %.2f",
 				o.PageWidth, o.PageHeight, right, o.PageWidth-o.MarginRight)
 		}
 	}
