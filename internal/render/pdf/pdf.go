@@ -512,7 +512,12 @@ func (r *renderer) stampRect() (left, top, box float64) {
 	if box < 6 {
 		return r.opt.MarginLeft, 0, 0
 	}
-	return r.opt.MarginLeft, r.opt.PageHeight - (r.opt.MarginTop-box)/2 - box, box
+	// Centred in the margin: the air left over shared above and below. The
+	// box was once taken off a second time, which set his top edge where
+	// his bottom edge belonged and hung him a whole box lower, half of him
+	// below the margin, where a tempo mark over the first bar ran into
+	// him.
+	return r.opt.MarginLeft, r.opt.PageHeight - (r.opt.MarginTop-box)/2, box
 }
 
 // stamp prints Gilbert in the top left of the first page.

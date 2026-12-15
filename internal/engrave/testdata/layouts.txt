@@ -54,7 +54,7 @@ suite/13e-KeySignatures-MidMeasure-Change.musicxml 9a841dfeef69cbb4 29
 suite/13f-KeySignatures-Visible.musicxml 1422561d4546f211 33
 suite/14a-StaffDetails-LineChanges.musicxml aad5b6c1991a447c 43
 suite/21a-Chord-Basic.musicxml 69f09a2084a87019 15
-suite/21b-Chords-TwoNotes.musicxml 1e45007a5058f206 58
+suite/21b-Chords-TwoNotes.musicxml cc131f8362731cc5 57
 suite/21c-Chords-ThreeNotesDuration.musicxml 7848a873ebedfa75 44
 suite/21d-Chords-SchubertStabatMater.musicxml 7e1cc2be9b409600 36
 suite/21e-Chords-PickupMeasures.musicxml 945621b5968c6c45 21

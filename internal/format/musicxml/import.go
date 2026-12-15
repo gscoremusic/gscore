@@ -1270,6 +1270,13 @@ func convertNotes(notes []xmlNote, divisions int, v *model.Voice, lg *log) {
 					// this way: the notes were the right length and
 					// nothing was written over them.
 					moveTuplet(&prev.Marks, &pending.Marks)
+					// A tie read from the file belongs to the one notehead
+					// it was written on, which keeps it in its own marks.
+					// On the chord it would mean every notehead is tied: a
+					// chord whose first note alone was held over the bar
+					// came back with all its notes tied, one of them to a
+					// different pitch, and the tied note tied twice.
+					pending.Marks.TieStart, pending.Marks.TieStop = false, false
 					joinChordMarks(&pending.Marks, &n.Marks)
 					continue
 				}
