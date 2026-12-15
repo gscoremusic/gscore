@@ -36,6 +36,11 @@ type scoreDoc struct {
 	Arranger  string     `json:"arranger,omitempty"`
 	Lyricist  string     `json:"lyricist,omitempty"`
 	Copyright string     `json:"copyright,omitempty"`
+	// MovementNumber, Source and Extra are the rest of what a score says
+	// about itself. See model.Identity.
+	MovementNumber string         `json:"movementNumber,omitempty"`
+	Source         string         `json:"source,omitempty"`
+	Extra          []identityItem `json:"extra,omitempty"`
 	// How the words above are set, where somebody has set them in
 	// anything. The words themselves stay where they are, so a file
 	// written by a gscore that knew nothing about this still opens and
@@ -285,11 +290,19 @@ type tempoDoc struct {
 	Circa  bool `json:"circa,omitempty"`
 }
 
+// identityItem is one named fact about a score. See model.IdentityField.
+type identityItem struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
 type partDoc struct {
-	ID         string `json:"id,omitempty"`
-	Name       string `json:"name,omitempty"`
-	Instrument string `json:"instrument,omitempty"`
-	Program    int    `json:"program,omitempty"`
+	ID   string `json:"id,omitempty"`
+	Name string `json:"name,omitempty"`
+	// Abbreviation is the short name on the systems after the first.
+	Abbreviation string `json:"abbreviation,omitempty"`
+	Instrument   string `json:"instrument,omitempty"`
+	Program      int    `json:"program,omitempty"`
 	// Sound is what the staff is written for, named the way MusicXML's
 	// standard instrument sounds name it. The program says what to play it
 	// with and this says what it is, which a program number cannot: there
@@ -301,6 +314,8 @@ type partDoc struct {
 	Beats   int    `json:"beats"`
 	Beat    int    `json:"beatValue"`
 	TimeSym string `json:"timeSymbol,omitempty"`
+	// TimeGroups is how a composite meter adds up: "3+2+2".
+	TimeGroups string `json:"timeGroups,omitempty"`
 	// Transpose is how far below what is printed this staff sounds, written
 	// the way MusicXML writes it so the two agree.
 	Transpose *transposeDoc `json:"transpose,omitempty"`
@@ -338,6 +353,9 @@ type measureDoc struct {
 	Beats   int    `json:"beats,omitempty"`
 	Beat    int    `json:"beatValue,omitempty"`
 	TimeSym string `json:"timeSymbol,omitempty"`
+	// TimeGroups is how a composite meter adds up: "3+2+2". See
+	// model.TimeSignature.Groups.
+	TimeGroups string `json:"timeGroups,omitempty"`
 
 	// Tempo is a new speed written over this bar, held until another says
 	// otherwise. Absent means the bar carries on at whatever it was given.
@@ -418,9 +436,11 @@ type elemDoc struct {
 }
 
 type pitchDoc struct {
-	Step       string `json:"step"`
-	Octave     int    `json:"octave"`
-	Alter      int    `json:"alter,omitempty"`
+	Step   string `json:"step"`
+	Octave int    `json:"octave"`
+	Alter  int    `json:"alter,omitempty"`
+	// Quarter is the quarter tone beyond Alter. See model.Note.Quarter.
+	Quarter    int    `json:"quarter,omitempty"`
 	Acc        string `json:"accidental,omitempty"`
 	Parens     bool   `json:"accidentalParens,omitempty"`
 	Forced     bool   `json:"accidentalForced,omitempty"`
@@ -528,12 +548,15 @@ type staffLineDoc struct {
 }
 
 type pedalDoc struct {
-	Start  bool `json:"start,omitempty"`
-	Stop   bool `json:"stop,omitempty"`
-	Change bool `json:"change,omitempty"`
-	Text   bool `json:"text,omitempty"`
-	Half   bool `json:"half,omitempty"`
-	Hidden bool `json:"hidden,omitempty"`
+	Start bool `json:"start,omitempty"`
+	Stop  bool `json:"stop,omitempty"`
+	// StopAfter lets the pedal up once the note is over. See
+	// model.PedalMark.StopAfter.
+	StopAfter bool `json:"stopAfter,omitempty"`
+	Change    bool `json:"change,omitempty"`
+	Text      bool `json:"text,omitempty"`
+	Half      bool `json:"half,omitempty"`
+	Hidden    bool `json:"hidden,omitempty"`
 }
 
 type chordDoc struct {
@@ -681,6 +704,8 @@ var timeSymValues = invert(timeSymNames)
 var accNames = map[model.Accidental]string{
 	model.NoAccidental: "", model.Natural: "natural", model.Sharp: "sharp",
 	model.Flat: "flat", model.DoubleSharp: "double-sharp", model.DoubleFlat: "double-flat",
+	model.QuarterSharp: "quarter-sharp", model.QuarterFlat: "quarter-flat",
+	model.ThreeQuarterSharp: "three-quarter-sharp", model.ThreeQuarterFlat: "three-quarter-flat",
 }
 var accValues = invert(accNames)
 
@@ -757,18 +782,20 @@ func parseDur(s string) (model.Duration, error) {
 
 func encodeScore(s *model.Score) *scoreDoc {
 	doc := &scoreDoc{
-		Title:        s.Identity.Title,
-		Subtitle:     s.Identity.Subtitle,
-		Composer:     s.Identity.Composer,
-		Arranger:     s.Identity.Arranger,
-		Lyricist:     s.Identity.Lyricist,
-		Copyright:    s.Identity.Copyright,
-		TitleRuns:    spansToDoc(s.Identity.TitleRuns),
-		SubtitleRuns: spansToDoc(s.Identity.SubtitleRuns),
-		ComposerRuns: spansToDoc(s.Identity.ComposerRuns),
-		ArrangerRuns: spansToDoc(s.Identity.ArrangerRuns),
-		LyricistRuns: spansToDoc(s.Identity.LyricistRuns),
-		Cursor:       cursorToDoc(s.Cursor),
+		Title:          s.Identity.Title,
+		Subtitle:       s.Identity.Subtitle,
+		Composer:       s.Identity.Composer,
+		Arranger:       s.Identity.Arranger,
+		Lyricist:       s.Identity.Lyricist,
+		Copyright:      s.Identity.Copyright,
+		MovementNumber: s.Identity.MovementNumber,
+		Source:         s.Identity.Source,
+		TitleRuns:      spansToDoc(s.Identity.TitleRuns),
+		SubtitleRuns:   spansToDoc(s.Identity.SubtitleRuns),
+		ComposerRuns:   spansToDoc(s.Identity.ComposerRuns),
+		ArrangerRuns:   spansToDoc(s.Identity.ArrangerRuns),
+		LyricistRuns:   spansToDoc(s.Identity.LyricistRuns),
+		Cursor:         cursorToDoc(s.Cursor),
 		Tempo: tempoDoc{
 			BPM: s.Tempo.BPM, Unit: durString(s.Tempo.Unit), Text: s.Tempo.Text,
 			Silent: s.Tempo.Silent, Hidden: s.Tempo.Hidden,
@@ -776,6 +803,9 @@ func encodeScore(s *model.Score) *scoreDoc {
 			From:   fromString(s.Tempo.From),
 			Parens: s.Tempo.Parens, Circa: s.Tempo.Circa,
 		},
+	}
+	for _, f := range s.Identity.Extra {
+		doc.Extra = append(doc.Extra, identityItem{Name: f.Name, Value: f.Value})
 	}
 	for _, g := range s.Groups {
 		doc.Groups = append(doc.Groups, groupDoc{
@@ -886,18 +916,20 @@ func encodeScore(s *model.Score) *scoreDoc {
 	for _, p := range s.Parts {
 		pd := partDoc{
 			ID: p.ID, Name: p.Name,
-			Instrument: p.Instrument.String(),
-			Program:    int(p.Instrument),
-			Sound:      p.Sound,
-			Clef:       clefNames[p.Clef],
-			Fifths:     p.Key.Fifths,
-			Mode:       modeNames[p.Key.Mode],
-			Beats:      p.Time.Beats,
-			Beat:       p.Time.BeatValue,
-			TimeSym:    timeSymNames[p.Time.Symbol],
-			StaffLines: p.StaffLines,
-			Divisi:     p.Divisi,
-			ChordStaff: p.ChordStaff,
+			Instrument:   p.Instrument.String(),
+			Program:      int(p.Instrument),
+			Sound:        p.Sound,
+			Clef:         clefNames[p.Clef],
+			Fifths:       p.Key.Fifths,
+			Mode:         modeNames[p.Key.Mode],
+			Beats:        p.Time.Beats,
+			Beat:         p.Time.BeatValue,
+			TimeSym:      timeSymNames[p.Time.Symbol],
+			TimeGroups:   p.Time.Groups,
+			Abbreviation: p.Abbreviation,
+			StaffLines:   p.StaffLines,
+			Divisi:       p.Divisi,
+			ChordStaff:   p.ChordStaff,
 		}
 		if !p.Transpose.IsZero() {
 			pd.Transpose = &transposeDoc{
@@ -917,6 +949,7 @@ func encodeScore(s *model.Score) *scoreDoc {
 			if m.Time != nil {
 				md.Beats, md.Beat = m.Time.Beats, m.Time.BeatValue
 				md.TimeSym = timeSymNames[m.Time.Symbol]
+				md.TimeGroups = m.Time.Groups
 			}
 			if m.Tempo != nil {
 				md.Tempo = &tempoDoc{
@@ -973,6 +1006,7 @@ func encodeElement(el model.Element) elemDoc {
 			Kind: "note", Dur: durString(e.Dur),
 			Pitch: &pitchDoc{
 				Step: e.Pitch.Step.String(), Octave: e.Pitch.Octave, Alter: e.Pitch.Alter,
+				Quarter: e.Quarter,
 			},
 			Acc:        accNames[e.Accidental],
 			Parens:     e.Parens,
@@ -992,7 +1026,7 @@ func encodeElement(el model.Element) elemDoc {
 		for _, n := range e.Notes {
 			d.Notes = append(d.Notes, pitchDoc{
 				Step: n.Pitch.Step.String(), Octave: n.Pitch.Octave,
-				Alter: n.Pitch.Alter, Acc: accNames[n.Accidental],
+				Alter: n.Pitch.Alter, Quarter: n.Quarter, Acc: accNames[n.Accidental],
 				Parens: n.Parens, Forced: n.Forced,
 				Head: headNames[n.Head], Percussion: n.Percussion,
 				Bracketed: n.Bracketed,
@@ -1150,6 +1184,7 @@ func encodeMarks(m *model.Marks) *marksDoc {
 		out.Pedal = &pedalDoc{
 			Start: pd.Start, Stop: pd.Stop, Change: pd.Change,
 			Text: pd.Text, Half: pd.Half, Hidden: pd.Hidden,
+			StopAfter: pd.StopAfter,
 		}
 	}
 	out.Small = m.Small
@@ -1243,13 +1278,18 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 	s.Identity = model.Identity{
 		Title: doc.Title, Subtitle: doc.Subtitle,
 		Composer: doc.Composer, Arranger: doc.Arranger,
-		Lyricist:     doc.Lyricist,
-		Copyright:    doc.Copyright,
-		TitleRuns:    spansFromDoc(doc.TitleRuns),
-		SubtitleRuns: spansFromDoc(doc.SubtitleRuns),
-		ComposerRuns: spansFromDoc(doc.ComposerRuns),
-		LyricistRuns: spansFromDoc(doc.LyricistRuns),
-		ArrangerRuns: spansFromDoc(doc.ArrangerRuns),
+		Lyricist:       doc.Lyricist,
+		Copyright:      doc.Copyright,
+		MovementNumber: doc.MovementNumber,
+		Source:         doc.Source,
+		TitleRuns:      spansFromDoc(doc.TitleRuns),
+		SubtitleRuns:   spansFromDoc(doc.SubtitleRuns),
+		ComposerRuns:   spansFromDoc(doc.ComposerRuns),
+		LyricistRuns:   spansFromDoc(doc.LyricistRuns),
+		ArrangerRuns:   spansFromDoc(doc.ArrangerRuns),
+	}
+	for _, f := range doc.Extra {
+		s.Identity.Extra = append(s.Identity.Extra, model.IdentityField{Name: f.Name, Value: f.Value})
 	}
 	unit := model.Duration{Num: 1, Den: 4}
 	if doc.Tempo.Unit != "" {
@@ -1379,10 +1419,12 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 			Key:        model.KeySignature{Fifths: pd.Fifths, Mode: modeValues[pd.Mode]},
 			Time: model.TimeSignature{
 				Beats: pd.Beats, BeatValue: pd.Beat, Symbol: timeSymValues[pd.TimeSym],
+				Groups: pd.TimeGroups,
 			},
-			StaffLines: pd.StaffLines,
-			Divisi:     pd.Divisi,
-			ChordStaff: pd.ChordStaff,
+			Abbreviation: pd.Abbreviation,
+			StaffLines:   pd.StaffLines,
+			Divisi:       pd.Divisi,
+			ChordStaff:   pd.ChordStaff,
 		}
 		if p.Time.BeatValue == 0 {
 			p.Time = model.TimeSignature{Beats: 4, BeatValue: 4}
@@ -1407,6 +1449,7 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 				m.Time = &model.TimeSignature{
 					Beats: md.Beats, BeatValue: md.Beat,
 					Symbol: timeSymValues[md.TimeSym],
+					Groups: md.TimeGroups,
 				}
 			}
 			if td := md.Tempo; td != nil {
@@ -1509,7 +1552,7 @@ func decodeElement(ed elemDoc) (model.Element, error) {
 			return nil, fmt.Errorf("gscore: a note with no pitch")
 		}
 		n := &model.Note{
-			Dur: dur, Pitch: decodePitch(*ed.Pitch),
+			Dur: dur, Pitch: decodePitch(*ed.Pitch), Quarter: ed.Pitch.Quarter,
 			Accidental: accValues[ed.Acc], Parens: ed.Parens,
 			Forced: ed.Forced,
 			Head:   headValues[ed.Head], Percussion: ed.Percussion,
@@ -1525,7 +1568,7 @@ func decodeElement(ed elemDoc) (model.Element, error) {
 		c := &model.Chord{Dur: dur}
 		for _, pd := range ed.Notes {
 			n := &model.Note{
-				Pitch: decodePitch(pd), Dur: dur, Accidental: accValues[pd.Acc],
+				Pitch: decodePitch(pd), Quarter: pd.Quarter, Dur: dur, Accidental: accValues[pd.Acc],
 				Parens: pd.Parens, Forced: pd.Forced,
 				Head: headValues[pd.Head], Percussion: pd.Percussion,
 				Bracketed: pd.Bracketed,
@@ -1681,6 +1724,7 @@ func decodeMarks(md *marksDoc, m *model.Marks) {
 		m.Pedal = &model.PedalMark{
 			Start: pd.Start, Stop: pd.Stop, Change: pd.Change,
 			Text: pd.Text, Half: pd.Half, Hidden: pd.Hidden,
+			StopAfter: pd.StopAfter,
 		}
 	}
 	m.Small = md.Small

@@ -274,8 +274,12 @@ func (e *engraver) spanAt(m *model.Marks, p *placed, measure int) {
 		}
 		if pd.Stop && open.pedal != nil {
 			open.pedal.toRef = p.index
+			to := x
+			if pd.StopAfter {
+				to = e.afterNote(p, x)
+			}
 			if !open.pedal.hidden {
-				e.drawPedal(open.pedal, x, open.notches, true)
+				e.drawPedal(open.pedal, to, open.notches, true)
 			}
 			open.pedal = nil
 			open.notches = nil
@@ -293,6 +297,28 @@ func (e *engraver) spanAt(m *model.Marks, p *placed, measure int) {
 		}
 	}
 }
+
+// afterNote is where the time of p runs out on the page: just short of the
+// next thing its voice plays, or of the barline when it is the last. A pedal
+// let up when a note has had its full length is marked there, and not
+// under the note, where it says the pedal comes up as the note is struck.
+func (e *engraver) afterNote(p *placed, x float64) float64 {
+	to := e.barLine
+	for _, q := range e.barItems {
+		if q.voice == p.voice && q.start.Cmp(p.start) > 0 && q.x < to {
+			to = q.x
+		}
+	}
+	if to -= afterNoteGap; to > x {
+		return to
+	}
+	return x
+}
+
+// afterNoteGap is how far short of what follows a mark at the end of a
+// note's time stands, in staff spaces: room for a star, which is drawn
+// from its left edge, and a little air after it.
+const afterNoteGap = 2.2
 
 // breakSpans ends every open spanner at the right margin of a system and
 // leaves it open, so the next system starts it again at its own left edge.

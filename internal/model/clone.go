@@ -272,6 +272,11 @@ func CloneMarks(m Marks) Marks {
 	}
 	if m.Tuplet != nil {
 		t := *m.Tuplet
+		// And the group it is inside, which is its own copy too.
+		for in := &t; in.Outer != nil; in = in.Outer {
+			o := *in.Outer
+			in.Outer = &o
+		}
 		out.Tuplet = &t
 	}
 	if m.Tremolo != nil {

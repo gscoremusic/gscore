@@ -196,10 +196,10 @@ func TestTimeSignatureBarDuration(t *testing.T) {
 		t    TimeSignature
 		want Duration
 	}{
-		{TimeSignature{4, 4, TimeCommon}, Duration{1, 1}},
-		{TimeSignature{3, 4, TimeNumeric}, Duration{3, 4}},
-		{TimeSignature{6, 8, TimeNumeric}, Duration{3, 4}},
-		{TimeSignature{2, 2, TimeCut}, Duration{1, 1}},
+		{TimeSignature{Beats: 4, BeatValue: 4, Symbol: TimeCommon}, Duration{1, 1}},
+		{TimeSignature{Beats: 3, BeatValue: 4, Symbol: TimeNumeric}, Duration{3, 4}},
+		{TimeSignature{Beats: 6, BeatValue: 8, Symbol: TimeNumeric}, Duration{3, 4}},
+		{TimeSignature{Beats: 2, BeatValue: 2, Symbol: TimeCut}, Duration{1, 1}},
 	}
 	for _, c := range cases {
 		if got := c.t.BarDuration(); got != c.want {

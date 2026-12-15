@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -149,7 +150,7 @@ func convert(doc *scorePartwise, lg *log) (*model.Score, error) {
 	s := &model.Score{
 		Tempo: model.Tempo{BPM: 120, Unit: model.Duration{Num: 1, Den: 4}},
 	}
-	readHeader(s, doc)
+	movement := readHeader(s, doc)
 
 	names := map[string]string{}
 	programs := map[string]model.Instrument{}
@@ -175,8 +176,10 @@ func convert(doc *scorePartwise, lg *log) (*model.Score, error) {
 			kits[sp.ID][mi.ID] = key
 		}
 	}
+	abbrevs := map[string]string{}
 	for _, sp := range doc.PartList.ScoreParts {
 		names[sp.ID] = sp.Name
+		abbrevs[sp.ID] = strings.TrimSpace(sp.Abbreviation)
 		// The name first, where it names something.
 		//
 		// A file can say one thing in the name and another in the program,
@@ -220,6 +223,16 @@ func convert(doc *scorePartwise, lg *log) (*model.Score, error) {
 	// happened to write it on — "from letter B" has to mean one bar to
 	// everybody in the room.
 	marks := map[int]string{}
+	// The signs and jumps, by bar, for the same reason as the marks: a
+	// D.C. sends everybody back, whichever staff the file wrote it on.
+	signs := map[int]signAt{}
+	jumps := map[int]*model.Jump{}
+	// Where the file starts a new line, by bar. A line of music is a line
+	// on every staff at once.
+	breaks := map[int]bool{}
+	// Which model parts each part of the file became, for the groups.
+	staffRange := map[string][2]int{}
+	partStaves := map[string]int{}
 	for _, xp := range doc.Parts {
 		// A part may be written on more than one staff — a piano is one
 		// instrument played with two hands, and the file says so with
@@ -242,13 +255,18 @@ func convert(doc *scorePartwise, lg *log) (*model.Score, error) {
 				// piano says there are two of them.
 				name = names[xp.ID]
 			}
+			abbrev := ""
+			if i == 0 {
+				abbrev = abbrevs[xp.ID]
+			}
 			parts[i] = &model.Part{
-				ID:         xp.ID,
-				Name:       name,
-				Instrument: programs[xp.ID],
-				Clef:       model.Treble,
-				Key:        model.KeySignature{Fifths: 0, Mode: model.Major},
-				Time:       model.TimeSignature{Beats: 4, BeatValue: 4, Symbol: model.TimeNumeric},
+				ID:           xp.ID,
+				Name:         name,
+				Abbreviation: abbrev,
+				Instrument:   programs[xp.ID],
+				Clef:         model.Treble,
+				Key:          model.KeySignature{Fifths: 0, Mode: model.Major},
+				Time:         model.TimeSignature{Beats: 4, BeatValue: 4, Symbol: model.TimeNumeric},
 			}
 		}
 
@@ -422,7 +440,29 @@ func convert(doc *scorePartwise, lg *log) (*model.Score, error) {
 			// the music turned back to the wrong place. A bar carrying one
 			// of each lost whichever came first.
 			var barline, opening *barline
+			noteSeen := false
 			for _, it := range xm.Content {
+				if it.Note != nil {
+					noteSeen = true
+				}
+				if it.Print != nil && strings.EqualFold(it.Print.NewSystem, "yes") {
+					breaks[len(parts[0].Measures)] = true
+				}
+				// A sign or a jump: Fine, the segno, D.C. al Fine. Written
+				// after the music of the bar, it stands at the bar's end.
+				if it.Direction != nil {
+					if sign, jump, ok := jumpOf(it.Direction); ok {
+						at := len(parts[0].Measures)
+						if sign != model.NoSign {
+							if _, taken := signs[at]; !taken {
+								signs[at] = signAt{sign: sign, atEnd: noteSeen}
+							}
+						}
+						if jump != nil && jumps[at] == nil {
+							jumps[at] = jump
+						}
+					}
+				}
 				if it.Barline != nil {
 					// No location means the right-hand one: that is the
 					// default in the specification, and most writers leave
@@ -558,6 +598,8 @@ func convert(doc *scorePartwise, lg *log) (*model.Score, error) {
 			writeAnOctaveUp(p, lg)
 		}
 
+		staffRange[xp.ID] = [2]int{len(s.Parts), len(s.Parts) + staves - 1}
+		partStaves[xp.ID] = staves
 		if staves > 1 {
 			// The brace, and barlines running down through the gap: what
 			// makes two staves read as one instrument rather than two.
@@ -570,6 +612,37 @@ func convert(doc *scorePartwise, lg *log) (*model.Score, error) {
 			})
 		}
 		s.Parts = append(s.Parts, parts...)
+	}
+
+	// The groups the part list joins the parts in: the bracket over the
+	// woodwind, the brace of a pair of horns.
+	readGroups(s, doc, staffRange, partStaves, lg)
+
+	// What the movement is called, over its first bar, where the file
+	// gives a movement a name of its own.
+	if movement != "" && len(s.Parts) > 0 && len(s.Parts[0].Measures) > 0 {
+		s.Parts[0].Measures[0].SectionTitle = movement
+	}
+
+	// The signs, the jumps and the line breaks, onto every staff.
+	for _, p := range s.Parts {
+		for at, sg := range signs {
+			if at < len(p.Measures) {
+				p.Measures[at].Sign = sg.sign
+				p.Measures[at].SignAtEnd = sg.atEnd
+			}
+		}
+		for at, j := range jumps {
+			if at < len(p.Measures) {
+				c := *j
+				p.Measures[at].Jump = &c
+			}
+		}
+		for at := range breaks {
+			if at > 0 && at < len(p.Measures) {
+				p.Measures[at].SystemBreak = true
+			}
+		}
 	}
 
 	// And now the marks, onto every staff of the bars they name.
@@ -677,13 +750,22 @@ func countBeats(s string, lg *log) int {
 		lg.say("a time signature of %q could not be read; four beats assumed", s)
 		return 4
 	}
-	lg.say("the composite time signature %q is counted as %d beats in a bar",
-		s, total)
 	return total
 }
 
 func convertTime(t *time, lg *log) model.TimeSignature {
 	out := model.TimeSignature{Beats: countBeats(t.Beats, lg), BeatValue: t.Type}
+	// A composite meter keeps its sum: the groups are where the beats are.
+	if strings.Contains(t.Beats, "+") {
+		var parts []string
+		for _, f := range strings.Split(t.Beats, "+") {
+			parts = append(parts, strings.TrimSpace(f))
+		}
+		out.Groups = strings.Join(parts, "+")
+		if out.GroupSizes() == nil {
+			out.Groups = ""
+		}
+	}
 	switch strings.ToLower(t.Symbol) {
 	case "common":
 		out.Symbol = model.TimeCommon
@@ -955,14 +1037,112 @@ func convertNotes(notes []xmlNote, divisions int, v *model.Voice, lg *log) {
 		start    bool
 		stop     bool
 		explicit bool
+		// outer is the groups this one is inside, where it is inside any:
+		// the triplet round a quintuplet.
+		outer *model.Tuplet
+		// bracketed says the note is inside a bracket the file numbered,
+		// and starts and stops which of them open and close on it, the
+		// outermost being nought. A voice with one group inside another
+		// is read by these: there the ratio changes in the middle of the
+		// outer group, and the run of one ratio is not a group.
+		bracketed     bool
+		starts, stops []int
 	}
 	var runs []tupletRun
+	// The groups open as the voice is read, outermost first, by the
+	// number the file gives each. A group inside another is only told
+	// apart by these: the notes of a quintuplet inside a triplet carry
+	// fifteen in the time of eight, which is the two ratios multiplied,
+	// and the brackets say which two.
+	type openGroup struct {
+		number         int
+		actual, normal int
+	}
+	var open []openGroup
+	nested := func(xn *xmlNote, tm *timeModElem, r *tupletRun) {
+		if xn.Notations != nil {
+			for _, t := range startsInOrder(xn.Notations.Tuplets) {
+				if !strings.EqualFold(t.Type, "start") {
+					continue
+				}
+				num := t.Number
+				if num <= 0 {
+					num = 1
+				}
+				g := openGroup{number: num}
+				r.starts = append(r.starts, len(open))
+				if t.Actual != nil && t.Normal != nil && t.Actual.Number > 0 && t.Normal.Number > 0 {
+					g.actual, g.normal = t.Actual.Number, t.Normal.Number
+				} else {
+					// The group's own ratio is what is left of the note's
+					// once the groups round it are taken out.
+					a, n := tm.Actual, tm.Normal
+					for _, o := range open {
+						a, n = a*o.normal, n*o.actual
+					}
+					if k := gcd(a, n); k > 0 {
+						a, n = a/k, n/k
+					}
+					g.actual, g.normal = a, n
+				}
+				open = append(open, g)
+			}
+		}
+		r.bracketed = len(open) > 0
+		if len(open) >= 2 {
+			// Only where the groups multiply out to what the note says:
+			// a file that disagrees with itself is read as it was, one
+			// group with the note's own ratio. (See mendNestedRatios for
+			// the file that disagrees with itself only there.)
+			a, n := 1, 1
+			for _, o := range open {
+				a, n = a*o.actual, n*o.normal
+			}
+			if a*tm.Normal == n*tm.Actual {
+				inner := open[len(open)-1]
+				r.actual, r.normal = inner.actual, inner.normal
+				var outer *model.Tuplet
+				for _, o := range open[:len(open)-1] {
+					outer = &model.Tuplet{Actual: o.actual, Normal: o.normal, Outer: outer}
+				}
+				r.outer = outer
+			}
+		}
+		if xn.Notations != nil {
+			for _, t := range xn.Notations.Tuplets {
+				if !strings.EqualFold(t.Type, "stop") {
+					continue
+				}
+				num := t.Number
+				if num <= 0 {
+					num = 1
+				}
+				for i := len(open) - 1; i >= 0; i-- {
+					if open[i].number == num && !slices.Contains(r.stops, i) {
+						r.stops = append(r.stops, i)
+						break
+					}
+				}
+			}
+			// Closed together once each has been found where it stood: an
+			// outer bracket closed first would move the inner one down a
+			// level before it was looked for.
+			kept := open[:0]
+			for i, g := range open {
+				if !slices.Contains(r.stops, i) {
+					kept = append(kept, g)
+				}
+			}
+			open = kept
+		}
+	}
 	takeTuplet := func(m *model.Marks, xn *xmlNote) {
 		tm := xn.TimeMod
 		if tm == nil || tm.Actual <= 0 || tm.Normal <= 0 || tm.Actual == tm.Normal {
 			return
 		}
 		r := tupletRun{marks: m, actual: tm.Actual, normal: tm.Normal}
+		nested(xn, tm, &r)
 		if xn.Notations != nil {
 			// A tremolo's arithmetic is not a tuplet.
 			//
@@ -1007,13 +1187,14 @@ func convertNotes(notes []xmlNote, divisions int, v *model.Voice, lg *log) {
 		}
 	}
 
+	mendNestedRatios(notes, divisions, lg)
 	for i := range notes {
 		xn := &notes[i]
 		dur := model.Duration{Num: xn.Duration, Den: 4 * divisions}.Reduced()
 		dur = tupletDuration(xn, dur)
 
 		if xn.Grace != nil {
-			if xn.Pitch == nil {
+			if xn.Pitch == nil && xn.Unpitched == nil {
 				continue // a grace rest is not a thing anybody writes
 			}
 			if grace == nil {
@@ -1112,10 +1293,24 @@ func convertNotes(notes []xmlNote, divisions int, v *model.Voice, lg *log) {
 	// And now the tuplets, which could not be settled until the whole
 	// voice was read: a group's end is only known once something that is
 	// not part of it turns up.
+	nestedVoice := false
+	for _, r := range runs {
+		if r.outer != nil {
+			nestedVoice = true
+		}
+	}
 	for i := range runs {
 		r := &runs[i]
 		start, stop := r.start, r.stop
-		if !r.explicit {
+		if nestedVoice && r.bracketed {
+			// Each level opens and closes where its own bracket does.
+			level := r.outer.Depth()
+			start, stop = slices.Contains(r.starts, level), slices.Contains(r.stops, level)
+			for o := r.outer; o != nil; o = o.Outer {
+				level--
+				o.Start, o.Stop = slices.Contains(r.starts, level), slices.Contains(r.stops, level)
+			}
+		} else if !r.explicit {
 			// The file gave the arithmetic and not the brackets, so the
 			// group is the run of notes sharing the ratio: this one
 			// begins it if what came before was something else, and ends
@@ -1129,6 +1324,7 @@ func convertNotes(notes []xmlNote, divisions int, v *model.Voice, lg *log) {
 		r.marks.Tuplet = &model.Tuplet{
 			Actual: r.actual, Normal: r.normal,
 			Start: start, Stop: stop, Hidden: hidden,
+			Outer: r.outer,
 		}
 	}
 }
@@ -1229,6 +1425,9 @@ type where struct {
 type timed struct {
 	at model.Duration
 	n  xmlNote
+	// seq is the note's place in the bar as written, which is the order
+	// a voice put together from two staves is read back in.
+	seq int
 }
 
 /*
@@ -1256,10 +1455,13 @@ func convertMeasure(xm xmlMeasure, divisions, staves int, lg *log) []*model.Meas
 
 	notes := map[where][]timed{}
 	var order []where
+	seq := 0
 	file := func(w where, t timed) {
 		if _, seen := notes[w]; !seen {
 			order = append(order, w)
 		}
+		t.seq = seq
+		seq++
 		notes[w] = append(notes[w], t)
 	}
 
@@ -1362,22 +1564,34 @@ func convertMeasure(xm xmlMeasure, divisions, staves int, lg *log) []*model.Meas
 			}
 			if p := d.pedal(); p != nil {
 				if pm, ok := convertPedal(p); ok {
-					queue(d.Staff, at, func(m *model.Marks) {
-						if m.Pedal == nil {
-							m.Pedal = &pm
-							return
+					put := func(pm model.PedalMark) func(m *model.Marks) {
+						return func(m *model.Marks) {
+							if m.Pedal == nil {
+								m.Pedal = &pm
+								return
+							}
+							m.Pedal.Start = m.Pedal.Start || pm.Start
+							m.Pedal.Stop = m.Pedal.Stop || pm.Stop
+							m.Pedal.StopAfter = m.Pedal.StopAfter || pm.StopAfter
+							m.Pedal.Change = m.Pedal.Change || pm.Change
 						}
-						m.Pedal.Start = m.Pedal.Start || pm.Start
-						m.Pedal.Stop = m.Pedal.Stop || pm.Stop
-						m.Pedal.Change = m.Pedal.Change || pm.Change
-					})
+					}
+					queue(d.Staff, at, put(pm))
+					// Let up after the last note of the bar rather than
+					// as it is struck, where that is where it stands.
+					if pm.Stop {
+						late := pm
+						late.StopAfter = true
+						standing[len(standing)-1].after = put(late)
+					}
 				}
 			}
 			// A word over the staff: "dolce", "cresc.", "con sordino".
 			// Not a tempo — those are read in convert, where the speed
 			// they set belongs to the piece — and not a rehearsal mark,
 			// which names the bar rather than saying anything about it.
-			if _, isTempo := convertTempo(*d); !isTempo && d.rehearsal() == "" {
+			_, _, isJump := jumpOf(d)
+			if _, isTempo := convertTempo(*d); !isTempo && !isJump && d.rehearsal() == "" {
 				if t, ok := convertWords(d); ok {
 					queue(d.Staff, at, func(m *model.Marks) {
 						m.Texts = append(m.Texts, t)
@@ -1446,6 +1660,7 @@ func convertMeasure(xm xmlMeasure, divisions, staves int, lg *log) []*model.Meas
 	if len(graces) > 0 {
 		lg.say("%d grace note(s) at the end of a bar were left out", len(graces))
 	}
+	order = crossStaffVoices(order, notes, divisions)
 
 	out := make([]*model.Measure, staves)
 	for i := range out {
@@ -1479,6 +1694,107 @@ func convertMeasure(xm xmlMeasure, divisions, staves int, lg *log) []*model.Meas
 	return out
 }
 
+// crossStaffVoices puts back together a voice that runs from one staff to
+// the other.
+//
+// A piano figure that starts in the left hand's staff and climbs into the
+// right's is one voice under one beam, and MusicXML writes it so: the same
+// <voice> throughout, with <staff> changing from note to note. Filed by
+// staff, it came apart into two voices that each held half the figure and a
+// hidden rest for the other half, and the beam across the staves was gone.
+//
+// gscore keeps such a voice on one staff and marks the notes written on the
+// other one as Cross. That is done here for a voice that is on two staves
+// next to each other and never sounds on both at once: the same voice number
+// on both staves at the same moment is two lines that happen to share a
+// number, which some encoders write, and is left as two voices. Its home is
+// the staff that holds more of its notes, or the one it starts on.
+func crossStaffVoices(order []where, notes map[where][]timed, divisions int) []where {
+	byVoice := map[string][]where{}
+	for _, w := range order {
+		byVoice[w.voice] = append(byVoice[w.voice], w)
+	}
+	gone := map[where]bool{}
+	for _, ws := range byVoice {
+		if len(ws) != 2 {
+			continue
+		}
+		a, b := ws[0], ws[1]
+		if d := a.staff - b.staff; d != 1 && d != -1 {
+			continue
+		}
+		if overlaps(notes[a], notes[b], divisions) {
+			continue
+		}
+		home, away := a, b
+		count := func(ts []timed) int {
+			n := 0
+			for _, t := range ts {
+				if t.n.Grace == nil && t.n.Chord == nil {
+					n++
+				}
+			}
+			return n
+		}
+		ca, cb := count(notes[a]), count(notes[b])
+		if cb > ca || (cb == ca && notes[b][0].seq < notes[a][0].seq) {
+			home, away = b, a
+		}
+		cross := model.OnStaffBelow
+		if away.staff < home.staff {
+			cross = model.OnStaffAbove
+		}
+		moved := notes[away]
+		for i := range moved {
+			moved[i].n.cross = cross
+		}
+		merged := append(append([]timed{}, notes[home]...), moved...)
+		sort.SliceStable(merged, func(i, j int) bool { return merged[i].seq < merged[j].seq })
+		notes[home] = merged
+		delete(notes, away)
+		gone[away] = true
+	}
+	if len(gone) == 0 {
+		return order
+	}
+	var kept []where
+	for _, w := range order {
+		if !gone[w] {
+			kept = append(kept, w)
+		}
+	}
+	return kept
+}
+
+// overlaps says whether two runs of notes sound at the same time anywhere.
+func overlaps(a, b []timed, divisions int) bool {
+	span := func(t timed) (model.Duration, model.Duration) {
+		d := model.Duration{Num: t.n.Duration, Den: 4 * divisions}.Reduced()
+		return t.at, t.at.Add(d)
+	}
+	for _, x := range a {
+		if x.n.Grace != nil {
+			continue
+		}
+		xs, xe := span(x)
+		for _, y := range b {
+			if y.n.Grace != nil {
+				continue
+			}
+			ys, ye := span(y)
+			// Two notes struck together are a chord across the staves only
+			// when one says so; otherwise they are two lines.
+			if xs.Cmp(ys) == 0 && x.n.Chord == nil && y.n.Chord == nil {
+				return true
+			}
+			if xs.Cmp(ye) < 0 && ys.Cmp(xe) < 0 && xs.Cmp(ys) != 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // readHeader is what goes above the first system: the title, whatever
 // stands under it, and the people whose names are at the right.
 //
@@ -1492,18 +1808,39 @@ func convertMeasure(xm xmlMeasure, divisions, staves int, lg *log) []*model.Meas
 // Reading only the creators lost the subtitle every time, and lost the
 // arranger always: "subtitle" is not a kind of creator and never matched,
 // and nothing looked for "arranger" at all.
-func readHeader(s *model.Score, doc *scorePartwise) {
+func readHeader(s *model.Score, doc *scorePartwise) (movement string) {
 	if doc.Work != nil {
 		s.Identity.Title = doc.Work.Title
+	}
+	// The movement's own name. Where the work has no title of its own it
+	// is the title — a single piece is often written with only this — and
+	// where the two differ it names the movement, over its first bar.
+	s.Identity.MovementNumber = strings.TrimSpace(doc.MovementNumber)
+	if mt := strings.TrimSpace(doc.MovementTitle); mt != "" {
+		switch strings.TrimSpace(s.Identity.Title) {
+		case "":
+			s.Identity.Title = mt
+		case mt:
+		default:
+			movement = mt
+		}
 	}
 
 	subtitle := ""
 	if doc.Ident != nil {
 		s.Identity.Copyright = doc.Ident.Rights
+		s.Identity.Source = strings.TrimSpace(doc.Ident.Source)
 		for _, f := range doc.Ident.Misc {
-			if strings.EqualFold(f.Name, "subtitle") && subtitle == "" {
-				subtitle = strings.TrimSpace(f.Value)
+			if strings.EqualFold(f.Name, "subtitle") {
+				if subtitle == "" {
+					subtitle = strings.TrimSpace(f.Value)
+				}
+				continue
 			}
+			// Anything else the encoder wanted kept, kept.
+			s.Identity.Extra = append(s.Identity.Extra, model.IdentityField{
+				Name: f.Name, Value: strings.TrimSpace(f.Value),
+			})
 		}
 		// gscore itself used to write the subtitle as a kind of creator,
 		// which is not one of the kinds there are. Files written that way
@@ -1615,6 +1952,7 @@ func readHeader(s *model.Score, doc *scorePartwise) {
 	}
 	s.Identity.Subtitle = subtitle
 	s.Identity.Composer = strings.Join(credit, "\n")
+	return movement
 }
 
 // convertWedge is a hairpin: where a crescendo opens and where it closes.
@@ -1747,10 +2085,59 @@ func convertHarmony(h *harmonyElem) *model.ChordSymbol {
 			out.Quality = strings.TrimSpace(h.Kind.Value)
 		}
 	}
+	// What is added to the chord, taken from it or altered in it, written
+	// after its kind as a chart writes it: "maj7(#11)", "7(b9,#11)".
+	//
+	// Unless the kind's text already says them, which is how gscore writes
+	// a chord out — "maj7(#11)" as the text, the ♯11 as a degree as well
+	// for a program that builds the chord rather than prints it.
+	if !mentionsDegrees(out.Quality, h.Degrees) {
+		out.Quality += degreeSuffix(h.Degrees)
+	}
 	if out.Root == "" && out.Quality == "" && out.Bass == "" {
 		return nil
 	}
 	return out
+}
+
+// mentionsDegrees says a printed quality already shows every degree: each
+// one's number is in it.
+func mentionsDegrees(quality string, ds []degreeElem) bool {
+	if len(ds) == 0 {
+		return true
+	}
+	for _, d := range ds {
+		if d.Value > 0 && !strings.Contains(quality, strconv.Itoa(d.Value)) {
+			return false
+		}
+	}
+	return true
+}
+
+// degreeSuffix is a chord's added, removed and altered notes as they are
+// printed after its kind, in brackets: "(#11)", "(add9)", "(no3)".
+func degreeSuffix(ds []degreeElem) string {
+	var parts []string
+	for _, d := range ds {
+		if d.Value <= 0 {
+			continue
+		}
+		v := strconv.Itoa(d.Value)
+		switch {
+		case strings.EqualFold(d.Type, "subtract"):
+			parts = append(parts, "no"+v)
+		case d.Alter > 0:
+			parts = append(parts, strings.Repeat("#", int(math.Round(d.Alter)))+v)
+		case d.Alter < 0:
+			parts = append(parts, strings.Repeat("b", int(math.Round(-d.Alter)))+v)
+		default:
+			parts = append(parts, "add"+v)
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "(" + strings.Join(parts, ",") + ")"
 }
 
 // chordKinds is how the specification's names for chords are usually
@@ -1791,6 +2178,12 @@ type marking struct {
 	staff int
 	at    model.Duration
 	apply func(*model.Marks)
+	// after is what to do instead where the marking stands after the last
+	// note it could belong to — written once the bar's music is over —
+	// for the marks that say so: the pedal let up after the final chord
+	// rather than as it is struck. Nil for the rest, which are written on
+	// that note either way.
+	after func(*model.Marks)
 }
 
 // mark writes the marking onto the note it belongs to.
@@ -1821,6 +2214,10 @@ func (k marking) mark(m *model.Measure) {
 		}
 	}
 	if fallback != nil {
+		if k.after != nil {
+			k.after(fallback)
+			return
+		}
 		k.apply(fallback)
 	}
 }
@@ -1942,24 +2339,38 @@ func convertNote(xn *xmlNote, dur model.Duration, lg *log) *model.Note {
 		return n
 	}
 	step, _ := model.StepFromLetter(firstByte(xn.Pitch.Step))
-	alter := 0
+	alter, quarter := 0, 0
 	if xn.Pitch.Alter != nil {
-		// A decimal here is a microtone — -1.5 is a sesquiflat — and gscore
-		// writes pitches in whole semitones. Rounding is the only thing it
-		// can do, and changing somebody's music without telling them is the
+		// A decimal here is a microtone — -1.5 is a sesquiflat. Quarter
+		// tones gscore keeps: the semitones on the pitch and the quarter
+		// on the note (see model.Note.Quarter). Anything finer it cannot,
+		// and rounding is the only thing it can do — said out loud,
+		// because changing somebody's music without telling them is the
 		// one thing it must not do.
-		alter = int(math.Round(*xn.Pitch.Alter))
-		if *xn.Pitch.Alter != float64(alter) {
-			lg.say("a microtone (alter %g) was rounded to %d semitones",
-				*xn.Pitch.Alter, alter)
+		halves := int(math.Round(*xn.Pitch.Alter * 2))
+		alter = halves / 2
+		quarter = halves - 2*alter
+		if *xn.Pitch.Alter*2 != float64(halves) {
+			lg.say("a microtone (alter %g) was rounded to the nearest quarter tone",
+				*xn.Pitch.Alter)
 		}
 	}
 	n := &model.Note{
-		Pitch: model.Pitch{Step: step, Octave: xn.Pitch.Octave, Alter: alter},
-		Dur:   dur,
+		Pitch:   model.Pitch{Step: step, Octave: xn.Pitch.Octave, Alter: alter},
+		Quarter: quarter,
+		Dur:     dur,
 	}
-	if a, ok := accidentalValues[xn.Accidental]; ok {
+	// A quarter tone with no sign written for it still needs its sign:
+	// worked out from the pitch, nothing else would know to draw it.
+	if a, ok := model.QuarterToneAccidental(alter, quarter); ok && xn.Accidental.name() == "" {
 		n.Accidental = a
+		n.Forced = true
+	}
+	if a, ok := accidentalValues[xn.Accidental.name()]; ok {
+		n.Accidental = a
+		// A sign in brackets is a reminder: the courtesy natural after a
+		// barline, the cautionary sharp an editor adds.
+		n.Parens = strings.EqualFold(xn.Accidental.Parentheses, "yes")
 		// And it stands. MusicXML keeps the pitch and the sign apart —
 		// <alter> is what sounds, <accidental> is what was printed — so
 		// an <accidental> here is the other program telling us what was
@@ -2160,6 +2571,9 @@ func convertTranspose(t *transpose, lg *log) model.Transposition {
 // endings in the repertoire are written — came back as a plain pause, and
 // a syllable sung over a rest was dropped with it.
 func applyNotations(n *model.Marks, xn *xmlNote) {
+	if xn.cross != model.OnOwnStaff {
+		n.Cross = xn.cross
+	}
 	for _, t := range xn.Tie {
 		switch t.Type {
 		case "start":
@@ -2369,7 +2783,21 @@ func applyGliss(n *model.Marks, g glissElem, wavy bool) {
 
 // convertLyric is one syllable under a note.
 func convertLyric(l lyricElem) (model.Lyric, bool) {
-	text := strings.Join(l.Text, "")
+	// Two syllables sung on one note are joined by the elision between
+	// them, which is printed: "et‿il". Run together with nothing between
+	// them they read as one word that is not French.
+	var b strings.Builder
+	for i, t := range l.Text {
+		if i > 0 {
+			elision := "‿"
+			if i-1 < len(l.Elision) && strings.TrimSpace(l.Elision[i-1]) != "" {
+				elision = strings.TrimSpace(l.Elision[i-1])
+			}
+			b.WriteString(elision)
+		}
+		b.WriteString(t)
+	}
+	text := b.String()
 	if strings.TrimSpace(text) == "" && l.Extend == nil {
 		return model.Lyric{}, false
 	}
@@ -2381,14 +2809,21 @@ func convertLyric(l lyricElem) (model.Lyric, bool) {
 		out.Verse = n
 	}
 	// Which part of a word this is, and so whether a hyphen follows it.
+	//
+	// Where an elision joins several syllables, the first says whether a
+	// hyphen comes before the lot and the last whether one comes after.
 	if len(l.Syllabic) > 0 {
-		switch strings.ToLower(strings.TrimSpace(l.Syllabic[0])) {
-		case "begin":
-			out.Syllabic = model.SyllableBegin
-		case "middle":
+		syl := func(i int) string { return strings.ToLower(strings.TrimSpace(l.Syllabic[i])) }
+		first, last := syl(0), syl(len(l.Syllabic)-1)
+		before := first == "middle" || first == "end"
+		after := last == "begin" || last == "middle"
+		switch {
+		case before && after:
 			out.Syllabic = model.SyllableMiddle
-		case "end":
+		case before:
 			out.Syllabic = model.SyllableEnd
+		case after:
+			out.Syllabic = model.SyllableBegin
 		default:
 			out.Syllabic = model.SyllableSingle
 		}
@@ -2441,9 +2876,239 @@ func tupletDuration(xn *xmlNote, dur model.Duration) model.Duration {
 	}.Reduced()
 }
 
+// mendNestedRatios puts right the <time-modification> of a note inside
+// nested tuplets where the file got it wrong and said so everywhere else.
+//
+// The note of a quintuplet inside a triplet is five for four within three
+// for two: fifteen in the time of eight. The test suite's own nested
+// tuplet writes fifteen in the time of four on those notes, while its
+// brackets say three for two round five for four and its <duration>s are
+// the fifteen in eight. Two of the three say the same thing, and the third
+// made every note of the quintuplet a thirty-second and its group a 15.
+// Only a note whose brackets and duration agree is changed.
+// startsInOrder is the brackets a note carries with the groups that open
+// on it outermost first, as numbered: a file is free to list the inner
+// group's start before the outer one's on the note they share, and the
+// groups are kept in a stack.
+func startsInOrder(ts []tupletElem) []tupletElem {
+	out := slices.Clone(ts)
+	slices.SortStableFunc(out, func(a, b tupletElem) int {
+		if !strings.EqualFold(a.Type, "start") || !strings.EqualFold(b.Type, "start") {
+			return 0
+		}
+		return max(a.Number, 1) - max(b.Number, 1)
+	})
+	return out
+}
+
+func mendNestedRatios(notes []xmlNote, divisions int, lg *log) {
+	type group struct{ number, actual, normal int }
+	var open []group
+	mended := 0
+	for i := range notes {
+		xn := &notes[i]
+		tm := xn.TimeMod
+		var tuplets []tupletElem
+		if xn.Notations != nil && xn.Chord == nil {
+			tuplets = startsInOrder(xn.Notations.Tuplets)
+		}
+		for _, t := range tuplets {
+			if !strings.EqualFold(t.Type, "start") {
+				continue
+			}
+			g := group{number: max(t.Number, 1)}
+			switch {
+			case t.Actual != nil && t.Normal != nil && t.Actual.Number > 0 && t.Normal.Number > 0:
+				g.actual, g.normal = t.Actual.Number, t.Normal.Number
+			case tm != nil && tm.Actual > 0 && tm.Normal > 0:
+				a, n := tm.Actual, tm.Normal
+				for _, o := range open {
+					a, n = a*o.normal, n*o.actual
+				}
+				if k := gcd(a, n); k > 0 {
+					a, n = a/k, n/k
+				}
+				g.actual, g.normal = a, n
+			default:
+				continue
+			}
+			open = append(open, g)
+		}
+		if len(open) >= 2 && tm != nil && tm.Actual > 0 && tm.Normal > 0 {
+			a, n := 1, 1
+			for _, o := range open {
+				a, n = a*o.actual, n*o.normal
+			}
+			if a*tm.Normal != n*tm.Actual && lastsAs(xn, divisions, a, n) {
+				xn.TimeMod = &timeModElem{Actual: a, Normal: n}
+				mended++
+			}
+		}
+		for _, t := range tuplets {
+			if !strings.EqualFold(t.Type, "stop") {
+				continue
+			}
+			num := max(t.Number, 1)
+			for k := len(open) - 1; k >= 0; k-- {
+				if open[k].number == num {
+					open = append(open[:k], open[k+1:]...)
+					break
+				}
+			}
+		}
+	}
+	if mended > 0 {
+		lg.say("%d note(s) in nested tuplets gave a time-modification their "+
+			"brackets and durations disagree with; the brackets were followed", mended)
+	}
+}
+
+// lastsAs says whether a note's <duration> is its written value, dots and
+// all, taken actual in the time of normal.
+func lastsAs(xn *xmlNote, divisions, actual, normal int) bool {
+	if xn.Duration <= 0 || divisions <= 0 || strings.TrimSpace(xn.Type) == "" {
+		return false
+	}
+	written := writtenValue(xn.Type)
+	add := written
+	for range xn.Dots {
+		add = model.Duration{Num: add.Num, Den: add.Den * 2}
+		written = written.Add(add)
+	}
+	scaled := model.Duration{Num: written.Num * normal, Den: written.Den * actual}.Reduced()
+	given := model.Duration{Num: xn.Duration, Den: 4 * divisions}.Reduced()
+	return scaled.Cmp(given) == 0
+}
+
 func writtenValue(kind string) model.Duration {
 	if v, ok := typeValues[kind]; ok {
 		return v.Duration()
 	}
 	return model.Eighth.Duration()
+}
+
+// signAt is a sign written in a bar, and whether it stands at the bar's end
+// rather than its head.
+type signAt struct {
+	sign  model.Sign
+	atEnd bool
+}
+
+// jumpOf is the sign or the jump a direction writes, if it writes one: the
+// segno and the coda, Fine and To Coda, D.C. and D.S. in their forms.
+//
+// The <sound> is what says so for certain — it is what a player follows —
+// and the words are only what is printed. A file that writes the words with
+// no sound behind them is common enough, so the words are read too, but only
+// where they are nothing but the instruction: "Fine" is a Fine, and "fine
+// tuning" is not.
+func jumpOf(d *direction) (sign model.Sign, jump *model.Jump, ok bool) {
+	for _, t := range d.Types {
+		if t.Segno != nil {
+			sign = model.Segno
+		}
+		if t.Coda != nil {
+			sign = model.Coda
+		}
+	}
+	words := strings.ToLower(strings.TrimSpace(d.words()))
+	if snd := d.Sound; snd != nil {
+		if strings.EqualFold(snd.Fine, "yes") || (snd.Fine != "" && snd.Fine != "no") {
+			sign = model.Fine
+		}
+		if snd.ToCoda != "" {
+			sign = model.ToCoda
+		}
+		if strings.EqualFold(snd.DaCapo, "yes") {
+			jump = &model.Jump{From: model.FromStart}
+		}
+		if snd.DalSegno != "" {
+			jump = &model.Jump{From: model.FromSegno}
+		}
+	}
+	if sign == model.NoSign && jump == nil && words != "" {
+		if j, found := model.JumpFromName(words); found && j != nil {
+			jump = j
+		} else if sg, found := model.SignFromName(words); found &&
+			(sg == model.Fine || sg == model.ToCoda) {
+			sign = sg
+		}
+	}
+	if jump != nil {
+		// Where the music goes once it has gone back, which only the words
+		// say.
+		switch {
+		case strings.Contains(words, "fine"):
+			jump.Until = model.UntilFine
+		case strings.Contains(words, "coda"):
+			jump.Until = model.UntilCoda
+		}
+	}
+	return sign, jump, sign != model.NoSign || jump != nil
+}
+
+// readGroups turns the part list's groups into groups of staves.
+//
+// The file groups parts and gscore groups staves, and a part may be written on
+// several: staffRange is which staves each part became. A group that holds
+// nothing but one part's own staves is that part's brace, which the reading
+// already put there, so it is not made twice.
+func readGroups(s *model.Score, doc *scorePartwise, staffRange map[string][2]int,
+	staves map[string]int, lg *log) {
+	type open struct {
+		g      partGroup
+		before int
+	}
+	opened := map[string]open{}
+	have := map[[2]int]bool{}
+	for _, g := range s.Groups {
+		have[[2]int{g.First, g.Last}] = true
+	}
+	sp := doc.PartList.ScoreParts
+	for _, at := range doc.PartList.Groups {
+		g := at.Group
+		num := strings.TrimSpace(g.Number)
+		switch strings.ToLower(g.Type) {
+		case "start":
+			opened[num] = open{g: g, before: at.Before}
+		case "stop":
+			o, found := opened[num]
+			if !found {
+				continue
+			}
+			delete(opened, num)
+			if o.before >= at.Before || at.Before > len(sp) {
+				continue
+			}
+			first, ok1 := staffRange[sp[o.before].ID]
+			last, ok2 := staffRange[sp[at.Before-1].ID]
+			if !ok1 || !ok2 {
+				continue
+			}
+			span := [2]int{first[0], last[1]}
+			if span[1] <= span[0] || have[span] {
+				continue
+			}
+			have[span] = true
+			sg := model.StaffGroup{
+				First: span[0], Last: span[1],
+				Name:     strings.TrimSpace(o.g.Name),
+				Barlines: o.g.Barline != "" && !strings.EqualFold(o.g.Barline, "no"),
+			}
+			switch strings.ToLower(strings.TrimSpace(o.g.Symbol)) {
+			case "brace":
+				sg.Symbol = model.GroupBrace
+			case "line", "none", "":
+				sg.Symbol = model.GroupLine
+			default:
+				// A bracket, or the square that is a bracket without the
+				// hooks; gscore draws the bracket for both.
+				sg.Symbol = model.GroupBracket
+			}
+			s.Groups = append(s.Groups, sg)
+		}
+	}
+	for num := range opened {
+		lg.say("the part group %q is opened and never closed; it was left out", num)
+	}
 }

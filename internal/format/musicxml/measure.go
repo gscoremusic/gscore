@@ -35,6 +35,15 @@ type measureItem struct {
 	// so it belongs in the ordered stream like a direction and not in a
 	// list of its own.
 	Harmony *harmonyElem
+	// Print is a layout instruction: this bar begins a new line or a new
+	// page.
+	Print *printElem
+}
+
+// printElem is <print>, as far as the breaks.
+type printElem struct {
+	NewSystem string `xml:"new-system,attr,omitempty"`
+	NewPage   string `xml:"new-page,attr,omitempty"`
 }
 
 // shift is <backup> or <forward>: a move of the place the next note is
@@ -49,6 +58,10 @@ type measureItem struct {
 type shift struct {
 	Duration int  `xml:"duration"`
 	Back     bool // <backup> rather than <forward>
+	// Which line a <forward> moves along: it stands in for a rest that is
+	// not printed, and that rest belongs to a voice on a staff.
+	Voice string
+	Staff int
 }
 
 // xmlMeasure is a measure with its children in document order.
@@ -79,6 +92,9 @@ func (m *xmlMeasure) notes() []xmlNote {
 func (m xmlMeasure) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
 	start.Name = xml.Name{Local: "measure"}
 	start.Attr = []xml.Attr{{Name: xml.Name{Local: "number"}, Value: m.Number}}
+	if m.Implicit {
+		start.Attr = append(start.Attr, xml.Attr{Name: xml.Name{Local: "implicit"}, Value: "yes"})
+	}
 	if err := e.EncodeToken(start); err != nil {
 		return err
 	}
@@ -100,14 +116,22 @@ func (m xmlMeasure) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
 		case it.Harmony != nil:
 			err = e.EncodeElement(it.Harmony, xml.StartElement{
 				Name: xml.Name{Local: "harmony"}})
+		case it.Print != nil:
+			err = e.EncodeElement(it.Print, xml.StartElement{
+				Name: xml.Name{Local: "print"}})
 		case it.Shift != nil:
-			name := "forward"
 			if it.Shift.Back {
-				name = "backup"
+				err = e.EncodeElement(struct {
+					Duration int `xml:"duration"`
+				}{it.Shift.Duration}, xml.StartElement{Name: xml.Name{Local: "backup"}})
+				break
 			}
 			err = e.EncodeElement(struct {
-				Duration int `xml:"duration"`
-			}{it.Shift.Duration}, xml.StartElement{Name: xml.Name{Local: name}})
+				Duration int    `xml:"duration"`
+				Voice    string `xml:"voice,omitempty"`
+				Staff    int    `xml:"staff,omitempty"`
+			}{it.Shift.Duration, it.Shift.Voice, it.Shift.Staff},
+				xml.StartElement{Name: xml.Name{Local: "forward"}})
 		}
 		if err != nil {
 			return err
@@ -176,6 +200,12 @@ func (m *xmlMeasure) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error 
 					return err
 				}
 				m.add(measureItem{Harmony: &v})
+			case "print":
+				var v printElem
+				if err := d.DecodeElement(&v, &t); err != nil {
+					return err
+				}
+				m.add(measureItem{Print: &v})
 			default:
 				if err := d.Skip(); err != nil {
 					return err

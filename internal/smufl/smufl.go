@@ -496,6 +496,14 @@ func AccidentalGlyph(a model.Accidental) string {
 		return "accidentalDoubleSharp"
 	case model.DoubleFlat:
 		return "accidentalDoubleFlat"
+	case model.QuarterSharp:
+		return "accidentalQuarterToneSharpStein"
+	case model.QuarterFlat:
+		return "accidentalNarrowReversedFlat"
+	case model.ThreeQuarterSharp:
+		return "accidentalThreeQuarterTonesSharpStein"
+	case model.ThreeQuarterFlat:
+		return "accidentalNarrowReversedFlatAndFlat"
 	}
 	return ""
 }
@@ -624,6 +632,16 @@ func TimeSignatureGlyphs(t model.TimeSignature) (num, den []string, symbol strin
 		// In force and not drawn: no glyphs at all, and no room asked
 		// for either — see the engraver's meterShown.
 		return nil, nil, ""
+	}
+	// A composite meter is printed as its sum: 3+2+2 over 8.
+	if sizes := t.GroupSizes(); sizes != nil {
+		for i, n := range sizes {
+			if i > 0 {
+				num = append(num, "timeSigPlus")
+			}
+			num = append(num, DigitGlyphs(n)...)
+		}
+		return num, DigitGlyphs(t.BeatValue), ""
 	}
 	return DigitGlyphs(t.Beats), DigitGlyphs(t.BeatValue), ""
 }

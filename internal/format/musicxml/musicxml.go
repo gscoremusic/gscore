@@ -68,10 +68,14 @@ func (compressedExporter) Export(w io.Writer, s *model.Score) error {
  */
 
 type scorePartwise struct {
-	XMLName xml.Name  `xml:"score-partwise"`
-	Version string    `xml:"version,attr"`
-	Work    *work     `xml:"work"`
-	Ident   *identity `xml:"identification"`
+	XMLName xml.Name `xml:"score-partwise"`
+	Version string   `xml:"version,attr"`
+	Work    *work    `xml:"work"`
+	// Which movement of the work this file is, and what that movement is
+	// called: "Rondeau" in a suite whose work-title is the suite's name.
+	MovementNumber string    `xml:"movement-number,omitempty"`
+	MovementTitle  string    `xml:"movement-title,omitempty"`
+	Ident          *identity `xml:"identification"`
 	// What is printed on the first page, as opposed to what the piece is
 	// called. A file often says the subtitle and the arranger only here —
 	// the specification has nowhere else for either — so a reader that
@@ -121,9 +125,11 @@ type identity struct {
 	Creators []creator `xml:"creator"`
 	Rights   string    `xml:"rights,omitempty"`
 	Encoding *encoding `xml:"encoding,omitempty"`
+	// What the music was taken from: the edition, the manuscript.
+	Source string `xml:"source,omitempty"`
 	// Where an encoder puts what the format has no element for. MuseScore
 	// writes the subtitle here.
-	Misc []miscField `xml:"miscellaneous>miscellaneous-field"`
+	Misc []miscField `xml:"miscellaneous>miscellaneous-field,omitempty"`
 }
 
 // miscField is one named scrap under <miscellaneous>.
@@ -141,13 +147,109 @@ type encoding struct {
 	Software string `xml:"software,omitempty"`
 }
 
+// partList is the parts in score order, with the groups that join them.
+//
+// A group is not an element around the parts it holds: it is a start and a
+// stop written between them, and which parts it holds is which of them stand
+// between the two. So the list is read and written as one stream, and each
+// end of a group remembers how many parts came before it.
 type partList struct {
-	ScoreParts []scorePart `xml:"score-part"`
+	ScoreParts []scorePart
+	Groups     []partGroupAt
+}
+
+// partGroupAt is one end of a group, and where in the list it stands: before
+// the part with that index.
+type partGroupAt struct {
+	Before int
+	Group  partGroup
+}
+
+// partGroup is <part-group>: a bracket or a brace down the left of some
+// staves, a name for them, and whether the barlines run through the gaps.
+type partGroup struct {
+	Number  string `xml:"number,attr,omitempty"`
+	Type    string `xml:"type,attr"`
+	Name    string `xml:"group-name,omitempty"`
+	Symbol  string `xml:"group-symbol,omitempty"`
+	Barline string `xml:"group-barline,omitempty"`
+}
+
+// MarshalXML writes the parts with the ends of the groups between them.
+func (l partList) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
+	if err := e.EncodeToken(start); err != nil {
+		return err
+	}
+	groups := func(before int) error {
+		for _, g := range l.Groups {
+			if g.Before != before {
+				continue
+			}
+			if err := e.EncodeElement(g.Group, xml.StartElement{
+				Name: xml.Name{Local: "part-group"}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for i, sp := range l.ScoreParts {
+		if err := groups(i); err != nil {
+			return err
+		}
+		if err := e.EncodeElement(sp, xml.StartElement{
+			Name: xml.Name{Local: "score-part"}}); err != nil {
+			return err
+		}
+	}
+	if err := groups(len(l.ScoreParts)); err != nil {
+		return err
+	}
+	return e.EncodeToken(start.End())
+}
+
+// UnmarshalXML reads the stream back, noting where each group end stood.
+func (l *partList) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	for {
+		tok, err := d.Token()
+		if err != nil {
+			return err
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "score-part":
+				var sp scorePart
+				if err := d.DecodeElement(&sp, &t); err != nil {
+					return err
+				}
+				l.ScoreParts = append(l.ScoreParts, sp)
+			case "part-group":
+				var g partGroup
+				if err := d.DecodeElement(&g, &t); err != nil {
+					return err
+				}
+				l.Groups = append(l.Groups, partGroupAt{Before: len(l.ScoreParts), Group: g})
+			default:
+				if err := d.Skip(); err != nil {
+					return err
+				}
+			}
+		case xml.EndElement:
+			return nil
+		}
+	}
 }
 
 type scorePart struct {
 	ID   string `xml:"id,attr"`
 	Name string `xml:"part-name"`
+	// The short name printed beside the staff on every system after the
+	// first: "Cl." for the clarinet.
+	Abbreviation string `xml:"part-abbreviation,omitempty"`
+	// The instruments the part is played on, which the midi-instrument
+	// elements and every <instrument> on a note refer to by id. A drum kit
+	// lists one per drum.
+	ScoreInsts []scoreInstrument `xml:"score-instrument,omitempty"`
 	// A slice, because a drum kit is one part and many instruments: the
 	// file lists the bass drum, the snare and each cymbal separately, and
 	// every note says which of them it is. Read as one, only the last of
@@ -155,13 +257,19 @@ type scorePart struct {
 	MidiInsts []midiInstrument `xml:"midi-instrument,omitempty"`
 }
 
+// scoreInstrument is one instrument a part is played on.
+type scoreInstrument struct {
+	ID   string `xml:"id,attr"`
+	Name string `xml:"instrument-name"`
+}
+
 // midiInstrument is how MusicXML says what a staff sounds as. The program is
 // a General MIDI number, counted from one in the file and from zero
 // everywhere else, which is a classic way to be a semitone's worth of wrong.
 type midiInstrument struct {
 	ID      string `xml:"id,attr"`
-	Program int    `xml:"midi-program"`
 	Channel int    `xml:"midi-channel,omitempty"`
+	Program int    `xml:"midi-program,omitempty"`
 	// Unpitched is the drum this instrument is: a General MIDI percussion
 	// key, counted from one like the program, so the bass drum on key 36
 	// is written 37.
@@ -175,15 +283,15 @@ type xmlPart struct {
 
 type attributes struct {
 	Divisions int `xml:"divisions,omitempty"`
-	// How many staves this part is written on. A piano part is one part on
-	// two staves, not two parts: both hands are one instrument, and the
-	// file says so here.
-	Staves int `xml:"staves,omitempty"`
 	// Slices, not one of each: a part writes one signature per staff where
 	// its staves differ, and reading only the first gave both hands of a
 	// two-key exercise whichever key happened to be written first.
 	Keys  []key  `xml:"key,omitempty"`
 	Times []time `xml:"time,omitempty"`
+	// How many staves this part is written on. A piano part is one part on
+	// two staves, not two parts: both hands are one instrument, and the
+	// file says so here.
+	Staves int `xml:"staves,omitempty"`
 	// One per staff, each numbered. A part on a single staff writes one
 	// clef with no number at all, which reads as staff one.
 	Clefs []clef `xml:"clef,omitempty"`
@@ -272,10 +380,10 @@ type direction struct {
 	// took only the first lost the line — or, where the file wrote the
 	// line first, lost the word.
 	Types []directionType `xml:"direction-type"`
-	Sound *sound          `xml:"sound,omitempty"`
 	// Which staff of the part it is written against: a piano's left hand
 	// has its own dynamics.
-	Staff int `xml:"staff,omitempty"`
+	Staff int    `xml:"staff,omitempty"`
+	Sound *sound `xml:"sound,omitempty"`
 }
 
 // A direction's children are searched rather than indexed.
@@ -402,6 +510,9 @@ type directionType struct {
 	// it a square enclosure unless it says otherwise, which is what
 	// gscore draws, so nothing needs to be written for the box.
 	Rehearsal string `xml:"rehearsal,omitempty"`
+	// The sign and the tail a D.S. and a To Coda refer to.
+	Segno *empty `xml:"segno,omitempty"`
+	Coda  *empty `xml:"coda,omitempty"`
 }
 
 // wordsElem is a line of text written over or under the staff, with
@@ -653,55 +764,68 @@ func (m *metronome) bpm() int {
 type sound struct {
 	Tempo    float64 `xml:"tempo,attr,omitempty"`
 	Dynamics float64 `xml:"dynamics,attr,omitempty"`
+	// The playback side of the jumps: "yes" where the music goes back to
+	// the start or to the sign, and the places it goes to or leaves from.
+	// The words printed with them are only words; these are what a player
+	// follows.
+	DaCapo   string `xml:"dacapo,attr,omitempty"`
+	DalSegno string `xml:"dalsegno,attr,omitempty"`
+	Segno    string `xml:"segno,attr,omitempty"`
+	Coda     string `xml:"coda,attr,omitempty"`
+	ToCoda   string `xml:"tocoda,attr,omitempty"`
+	Fine     string `xml:"fine,attr,omitempty"`
 }
 
 type empty struct{}
 
+// The fields are in the order the specification gives the elements, which is
+// the order they are written in: a reader may be strict about it.
 type xmlNote struct {
+	// "no" means the note is there and is not drawn: a tie's far end
+	// written out for playback, an editor's suggestion left invisible.
+	PrintObject string `xml:"print-object,attr,omitempty"`
 	// A grace note: written small before the note it leans on, and taking
 	// no time out of the bar, which is why it has no <duration>.
 	Grace *graceElem `xml:"grace,omitempty"`
-	Chord *empty     `xml:"chord,omitempty"`
-	Rest  *restElem  `xml:"rest,omitempty"`
-	Pitch *pitch     `xml:"pitch,omitempty"`
+	// A cue note is drawn small and is not played. gscore keeps the size
+	// and plays it anyway, which is the lesser of the two wrongs.
+	Cue   *empty `xml:"cue,omitempty"`
+	Chord *empty `xml:"chord,omitempty"`
+	Pitch *pitch `xml:"pitch,omitempty"`
 	// A drum, which has no pitch but still has a line to sit on: the
 	// display step and octave say where on the staff to draw it.
 	Unpitched *unpitched `xml:"unpitched,omitempty"`
-	Duration  int        `xml:"duration"`
-	// Which staff of the part it is written on.
-	Staff int       `xml:"staff,omitempty"`
-	Tie   []tieElem `xml:"tie,omitempty"`
+	Rest      *restElem  `xml:"rest,omitempty"`
+	// Absent on a grace note, which takes no time.
+	Duration int       `xml:"duration,omitempty"`
+	Tie      []tieElem `xml:"tie,omitempty"`
+	// Which of the part's instruments plays this note. On a drum staff it
+	// is the only thing that says what is struck: the position is where
+	// the note is drawn, and two programs do not agree on where a hi-hat
+	// goes.
+	Instrument *instrumentRef `xml:"instrument,omitempty"`
 	// Text, by the specification — a voice is named, not numbered, and a
 	// file in this suite names one of them "X".
-	Voice      string        `xml:"voice,omitempty"`
-	Type       string        `xml:"type,omitempty"`
-	Dots       []empty       `xml:"dot,omitempty"`
-	Accidental string        `xml:"accidental,omitempty"`
-	Stem       string        `xml:"stem,omitempty"`
-	Beams      []beamElem    `xml:"beam,omitempty"`
-	Notations  *notationsTag `xml:"notations,omitempty"`
+	Voice      string          `xml:"voice,omitempty"`
+	Type       string          `xml:"type,omitempty"`
+	Dots       []empty         `xml:"dot,omitempty"`
+	Accidental *accidentalElem `xml:"accidental,omitempty"`
 	// How many of this note are played in the time of how many written
 	// ones: three in the time of two, eleven in the time of six. The
 	// <duration> above is already the sounding length, so this is not
 	// needed to get the timing right — it is needed to know that the
 	// group is a tuplet at all, and so to write the figure over it.
 	TimeMod *timeModElem `xml:"time-modification,omitempty"`
-	// The words sung on this note, one entry per verse.
-	Lyrics []lyricElem `xml:"lyric,omitempty"`
-	// "no" means the note is there and is not drawn: a tie's far end
-	// written out for playback, an editor's suggestion left invisible.
-	PrintObject string `xml:"print-object,attr,omitempty"`
-	// A cue note is drawn small and is not played. gscore keeps the size
-	// and plays it anyway, which is the lesser of the two wrongs.
-	Cue *empty `xml:"cue,omitempty"`
-	// Which of the part's instruments plays this note. On a drum staff it
-	// is the only thing that says what is struck: the position is where
-	// the note is drawn, and two programs do not agree on where a hi-hat
-	// goes.
-	Instrument *instrumentRef `xml:"instrument,omitempty"`
+	Stem    string       `xml:"stem,omitempty"`
 	// The shape of the notehead, where it is not the ordinary one: the
 	// cross a cymbal is written with. And whether it is in brackets.
 	Notehead *noteheadElem `xml:"notehead,omitempty"`
+	// Which staff of the part it is written on.
+	Staff     int           `xml:"staff,omitempty"`
+	Beams     []beamElem    `xml:"beam,omitempty"`
+	Notations *notationsTag `xml:"notations,omitempty"`
+	// The words sung on this note, one entry per verse.
+	Lyrics []lyricElem `xml:"lyric,omitempty"`
 
 	// drumKey is the drum the part's own instrument list gives this note,
 	// worked out before the bar is converted (see convert). Not in the
@@ -711,6 +835,9 @@ type xmlNote struct {
 	// which decides how its place on the staff is read. Not in the file
 	// either.
 	onDrumStaff bool
+	// cross is where the note is written when its voice lives on the
+	// other staff (see crossStaffVoices).
+	cross model.CrossStaff
 	// staffLines is how many lines that staff is ruled with, or nothing
 	// for the usual five.
 	staffLines int
@@ -732,7 +859,30 @@ type unpitched struct {
 	Octave int    `xml:"display-octave"`
 }
 
-type restElem struct{}
+// accidentalElem is the sign printed before a note, with whether it is a
+// reminder and whether it is in brackets. Which sign it is says nothing
+// about the pitch, which <alter> holds.
+type accidentalElem struct {
+	Value       string `xml:",chardata"`
+	Cautionary  string `xml:"cautionary,attr,omitempty"`
+	Editorial   string `xml:"editorial,attr,omitempty"`
+	Parentheses string `xml:"parentheses,attr,omitempty"`
+}
+
+// name is the sign, or nothing where there is none.
+func (a *accidentalElem) name() string {
+	if a == nil {
+		return ""
+	}
+	return strings.TrimSpace(a.Value)
+}
+
+// restElem is <rest>. measure="yes" is the rest that fills a bar nobody
+// plays, whatever the bar's length: the semibreve rest under the fourth
+// line that means "this bar is silent" rather than any note value.
+type restElem struct {
+	Measure string `xml:"measure,attr,omitempty"`
+}
 
 // graceElem is <grace>, whose slash attribute is the stroke through the stem
 // that tells a player to crush the note rather than dwell on it.
@@ -778,14 +928,28 @@ type notationsTag struct {
 // arithmetic of it, which is time-modification.
 type tupletElem struct {
 	Type string `xml:"type,attr"`
+	// Which tuplet this end belongs to, where one is inside another: the
+	// outer group is one, a group inside it two.
+	Number int `xml:"number,attr,omitempty"`
 	// "no" leaves the whole thing off the page: the notes keep their
 	// tuplet time and nothing is written over them. A measured tremolo is
 	// the usual case — six sixteenths in the time of four, written as
 	// strokes through a stem and not as a 6.
-	PrintObject string `xml:"print-object,attr"`
+	PrintObject string `xml:"print-object,attr,omitempty"`
 	// "none" leaves the figure off while keeping the bracket. Anything
 	// else, including nothing at all, means the figure is written.
-	ShowNumber string `xml:"show-number,attr"`
+	ShowNumber string `xml:"show-number,attr,omitempty"`
+	// The ratio of this group alone, as against the time-modification on
+	// its notes, which is every group they are in multiplied together.
+	// It is the only thing that says how a group inside another divides.
+	Actual *tupletPortion `xml:"tuplet-actual,omitempty"`
+	Normal *tupletPortion `xml:"tuplet-normal,omitempty"`
+}
+
+// tupletPortion is one side of a tuplet's ratio as the bracket states it.
+type tupletPortion struct {
+	Number int    `xml:"tuplet-number,omitempty"`
+	Type   string `xml:"tuplet-type,omitempty"`
 }
 
 type slurElem struct {
@@ -870,10 +1034,67 @@ type lyricElem struct {
 	Name   string `xml:"name,attr,omitempty"`
 	// Whether the syllable begins a word, ends one, or stands alone —
 	// which is what decides the hyphen drawn after it.
+	//
+	// One more of each than there are elisions: "et‿il" is two syllables
+	// sung on one note, each with its own syllabic and text, and the
+	// elision between them. The three are interleaved in the file, which
+	// is why the element is written by hand (see MarshalXML).
 	Syllabic []string `xml:"syllabic,omitempty"`
 	Text     []string `xml:"text,omitempty"`
+	Elision  []string `xml:"elision,omitempty"`
 	// The line drawn under a syllable held over several notes.
-	Extend *empty `xml:"extend,omitempty"`
+	Extend *extendElem `xml:"extend,omitempty"`
+}
+
+// extendElem is the line after a held syllable. The type says which end of
+// it this is, where the file bothers to say.
+type extendElem struct {
+	Type string `xml:"type,attr,omitempty"`
+}
+
+// MarshalXML writes a syllable with its parts in the order the
+// specification interleaves them: syllabic and text, then for each elision
+// the elision and the next syllabic and text, then the line.
+func (l lyricElem) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
+	start.Attr = nil
+	if l.Number != "" {
+		start.Attr = append(start.Attr, xml.Attr{Name: xml.Name{Local: "number"}, Value: l.Number})
+	}
+	if l.Name != "" {
+		start.Attr = append(start.Attr, xml.Attr{Name: xml.Name{Local: "name"}, Value: l.Name})
+	}
+	if err := e.EncodeToken(start); err != nil {
+		return err
+	}
+	el := func(name, text string) error {
+		return e.EncodeElement(text, xml.StartElement{Name: xml.Name{Local: name}})
+	}
+	for i, text := range l.Text {
+		if i > 0 {
+			elision := "‿"
+			if i-1 < len(l.Elision) && l.Elision[i-1] != "" {
+				elision = l.Elision[i-1]
+			}
+			if err := el("elision", elision); err != nil {
+				return err
+			}
+		}
+		if i < len(l.Syllabic) && l.Syllabic[i] != "" {
+			if err := el("syllabic", l.Syllabic[i]); err != nil {
+				return err
+			}
+		}
+		if err := el("text", text); err != nil {
+			return err
+		}
+	}
+	if l.Extend != nil {
+		if err := e.EncodeElement(l.Extend, xml.StartElement{
+			Name: xml.Name{Local: "extend"}}); err != nil {
+			return err
+		}
+	}
+	return e.EncodeToken(start.End())
 }
 
 // harmonyElem is a chord symbol: the letter written over the staff for a
@@ -882,16 +1103,27 @@ type harmonyElem struct {
 	Root *rootElem `xml:"root,omitempty"`
 	Kind kindElem  `xml:"kind"`
 	Bass *rootElem `xml:"bass,omitempty"`
+	// What is added to the chord its kind names, taken out of it, or
+	// altered in it: the ♯11 of B♭maj7(♯11).
+	Degrees []degreeElem `xml:"degree,omitempty"`
+}
+
+// degreeElem is one note added to, removed from or altered in a chord.
+type degreeElem struct {
+	Value int     `xml:"degree-value"`
+	Alter float64 `xml:"degree-alter"`
+	// "add", "alter" or "subtract".
+	Type string `xml:"degree-type"`
 }
 
 // rootElem is the letter of a chord symbol, and the bass note under a
 // slash chord, which the format spells the same way.
 type rootElem struct {
-	Step  string  `xml:"root-step"`
+	Step  string  `xml:"root-step,omitempty"`
 	Alter float64 `xml:"root-alter,omitempty"`
 	// A bass is written with its own element names and otherwise reads
 	// identically.
-	BassStep  string  `xml:"bass-step"`
+	BassStep  string  `xml:"bass-step,omitempty"`
 	BassAlter float64 `xml:"bass-alter,omitempty"`
 }
 
@@ -1027,6 +1259,9 @@ var typeValues = func() map[string]model.NoteValue {
 var accidentalNames = map[model.Accidental]string{
 	model.Sharp: "sharp", model.Flat: "flat", model.Natural: "natural",
 	model.DoubleSharp: "double-sharp", model.DoubleFlat: "flat-flat",
+	model.QuarterSharp: "quarter-sharp", model.QuarterFlat: "quarter-flat",
+	model.ThreeQuarterSharp: "three-quarters-sharp",
+	model.ThreeQuarterFlat:  "three-quarters-flat",
 }
 
 var accidentalValues = func() map[string]model.Accidental {

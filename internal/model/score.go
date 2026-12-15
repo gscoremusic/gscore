@@ -20,6 +20,8 @@ package model
 
 import (
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 )
 
@@ -144,6 +146,60 @@ type TimeSignature struct {
 	Beats     int
 	BeatValue int
 	Symbol    TimeSymbol
+	// Groups is how a composite meter adds up, as it is printed: "3+2+2"
+	// over 8 is a bar of seven eighths counted three, two, two, and the
+	// sum is the whole point of writing it that way — the 7/8 of the same
+	// length says nothing about where the beats fall. Empty for every
+	// other meter.
+	//
+	// Beats is the sum all the same, so everything that only measures the
+	// bar measures it right without asking. A string rather than a list so
+	// that two signatures can still be compared with ==, which is how a
+	// change of meter is noticed.
+	Groups string `json:",omitempty"`
+}
+
+// GroupSizes is the groups of a composite meter as numbers — 3, 2, 2 — or
+// nil for a meter that is not one.
+func (t TimeSignature) GroupSizes() []int {
+	if t.Groups == "" {
+		return nil
+	}
+	var out []int
+	for _, f := range strings.Split(t.Groups, "+") {
+		n, err := strconv.Atoi(strings.TrimSpace(f))
+		if err != nil || n <= 0 {
+			return nil
+		}
+		out = append(out, n)
+	}
+	if len(out) < 2 {
+		return nil
+	}
+	return out
+}
+
+// BeatAt is which beat of the bar a moment falls in, counting from nought.
+//
+// By the groups, in a composite meter: in 3+2+2/8 the first three eighths
+// are beat nought, the next two beat one and the last two beat two, which is
+// what the beaming follows. By BeatUnit in any other.
+func (t TimeSignature) BeatAt(at Duration) int {
+	if sizes := t.GroupSizes(); sizes != nil && t.BeatValue > 0 {
+		edge := Duration{Num: 0, Den: 1}
+		for i, n := range sizes {
+			edge = edge.Add(Duration{Num: n, Den: t.BeatValue})
+			if at.Cmp(edge) < 0 {
+				return i
+			}
+		}
+		return len(sizes)
+	}
+	beat := t.BeatUnit()
+	if beat.Float() == 0 {
+		return 0
+	}
+	return int(math.Floor(at.Float()/beat.Float() + 1e-9))
 }
 
 // BarDuration is how much time a full measure of this meter holds.
@@ -202,7 +258,12 @@ func (t TimeSignature) BeatsPerBar() int {
 	return n
 }
 
-func (t TimeSignature) String() string { return fmt.Sprintf("%d/%d", t.Beats, t.BeatValue) }
+func (t TimeSignature) String() string {
+	if t.Groups != "" {
+		return fmt.Sprintf("%s/%d", t.Groups, t.BeatValue)
+	}
+	return fmt.Sprintf("%d/%d", t.Beats, t.BeatValue)
+}
 
 // BarlineStyle is the kind of barline closing a measure.
 type BarlineStyle int
@@ -327,6 +388,19 @@ type Identity struct {
 	// composer's name.
 	Lyricist  string
 	Copyright string
+
+	// MovementNumber is which movement of a larger work this score is —
+	// "2", "III" — where the file it came from says. The title of the
+	// movement itself is the first bar's SectionTitle.
+	MovementNumber string `json:",omitempty"`
+	// Source is what the music was taken from: an edition, a manuscript,
+	// a library's shelf mark.
+	Source string `json:",omitempty"`
+	// Extra is the rest of what a file says about itself, by name: the
+	// fields a catalogue or an encoder keeps that have no place above.
+	// Kept so that a score passed through gscore says the same about
+	// itself on the way out as it did on the way in.
+	Extra []IdentityField `json:",omitempty"`
 
 	// Runs is the formatting of the words above, where somebody has given
 	// them any: the same text broken into the runs it is set in.
@@ -526,7 +600,16 @@ func (i Identity) Clone() Identity {
 			*f.to = append([]Span(nil), *f.from...)
 		}
 	}
+	if i.Extra != nil {
+		out.Extra = append([]IdentityField(nil), i.Extra...)
+	}
 	return out
+}
+
+// IdentityField is one named fact about a score that Identity has no field
+// of its own for.
+type IdentityField struct {
+	Name, Value string
 }
 
 // PlainSpans is the words of a run list with the formatting dropped.
@@ -768,6 +851,9 @@ func (e *Ending) Label() string {
 type Part struct {
 	ID   string
 	Name string
+	// Abbreviation is the short name written beside the staff on every
+	// system after the first: "Cl." for the clarinet, "Vc." for the cello.
+	Abbreviation string `json:",omitempty"`
 	// Instrument is what this staff sounds as, carried over from
 	// Staff_t.midi_instrument.
 	Instrument Instrument

@@ -44,9 +44,19 @@ const (
 	Flat
 	DoubleSharp
 	DoubleFlat
+	// The quarter tones, in the signs Stein gave them, which are the ones
+	// in use: a sharp with one upright stroke for a quarter tone up, three
+	// for three quarters, and the flat turned round for a quarter down.
+	// What the note sounds is on the note (see Note.Quarter); these are the
+	// signs written for it.
+	QuarterSharp
+	QuarterFlat
+	ThreeQuarterSharp
+	ThreeQuarterFlat
 )
 
-var accidentalNames = [...]string{"none", "natural", "sharp", "flat", "double sharp", "double flat"}
+var accidentalNames = [...]string{"none", "natural", "sharp", "flat", "double sharp", "double flat",
+	"quarter sharp", "quarter flat", "three-quarter sharp", "three-quarter flat"}
 
 func (a Accidental) String() string {
 	if a < NoAccidental || int(a) >= len(accidentalNames) {
@@ -55,12 +65,14 @@ func (a Accidental) String() string {
 	return accidentalNames[a]
 }
 
-// Semitones returns the alteration the accidental implies.
+// Semitones returns the alteration the accidental implies, in whole
+// semitones: a quarter-tone sign moves the note by its quarter on top of
+// this (see Quarters).
 func (a Accidental) Semitones() int {
 	switch a {
-	case Sharp:
+	case Sharp, ThreeQuarterSharp:
 		return 1
-	case Flat:
+	case Flat, ThreeQuarterFlat:
 		return -1
 	case DoubleSharp:
 		return 2
@@ -68,6 +80,34 @@ func (a Accidental) Semitones() int {
 		return -2
 	}
 	return 0
+}
+
+// Quarters is the quarter tone a sign moves its note beyond Semitones: one
+// up for the quarter-tone sharps, one down for the flats, none for the rest.
+func (a Accidental) Quarters() int {
+	switch a {
+	case QuarterSharp, ThreeQuarterSharp:
+		return 1
+	case QuarterFlat, ThreeQuarterFlat:
+		return -1
+	}
+	return 0
+}
+
+// QuarterToneAccidental is the sign written for a note moved by alter
+// semitones and quarter quarter tones, where the quarter tone is not nought.
+func QuarterToneAccidental(alter, quarter int) (Accidental, bool) {
+	switch {
+	case quarter > 0 && alter == 0:
+		return QuarterSharp, true
+	case quarter > 0 && alter == 1:
+		return ThreeQuarterSharp, true
+	case quarter < 0 && alter == 0:
+		return QuarterFlat, true
+	case quarter < 0 && alter == -1:
+		return ThreeQuarterFlat, true
+	}
+	return NoAccidental, false
 }
 
 // Articulation is a mark attached to a single note or chord.
@@ -275,14 +315,42 @@ type Tuplet struct {
 	// Start and Stop bracket the group, for the number and bracket drawn
 	// over it.
 	Start, Stop bool
+
+	// Outer is the tuplet this one is written inside, where it is inside
+	// one: five sixteenths in the time of four, standing in for the middle
+	// quarter of a triplet. The notes of the inner group are played at
+	// both ratios at once, so their length is the two multiplied together,
+	// and each group keeps its own bracket and its own figure.
+	//
+	// Actual and Normal above are this group's alone — the 5 and the 4 —
+	// because they are what is printed over it. Ratio multiplies them out.
+	// The outer group's own ends are on the notes that begin and end it,
+	// as for any tuplet; what is here is only its ratio.
+	Outer *Tuplet `json:",omitempty"`
 }
 
-// Ratio reports whether the tuplet is set and usable.
+// Ratio reports whether the tuplet is set and usable, and how many notes are
+// played in the time of how many written ones counting every group the
+// element is inside: a quintuplet inside a triplet is fifteen in the time of
+// eight.
 func (t *Tuplet) Ratio() (num, den int, ok bool) {
 	if t == nil || t.Actual <= 0 || t.Normal <= 0 {
 		return 1, 1, false
 	}
-	return t.Actual, t.Normal, true
+	num, den = t.Actual, t.Normal
+	if on, od, ook := t.Outer.Ratio(); ook {
+		num, den = num*on, den*od
+	}
+	return num, den, true
+}
+
+// Depth is how many tuplets the element is inside: one for an ordinary
+// triplet, two for a group inside one.
+func (t *Tuplet) Depth() int {
+	if t == nil {
+		return 0
+	}
+	return 1 + t.Outer.Depth()
 }
 
 // Stem says which way a stem points.
@@ -736,9 +804,14 @@ type StaffLine struct {
 // Half says the pedal is only half down, written as "1/2" beside the mark.
 type PedalMark struct {
 	Start, Stop bool
-	Change      bool
-	Text        bool
-	Half        bool
+	// StopAfter lets the pedal up once this note is over rather than as it
+	// is struck: the release after the last chord of a passage, which is
+	// held through and then cleared. Stop on its own is the release at
+	// the note, which is where a pedal line ends under a new harmony.
+	StopAfter bool `json:",omitempty"`
+	Change    bool
+	Text      bool
+	Half      bool
 	// Hidden is a pedal that is played and not printed: the one that
 	// starts here keeps the sound held and draws nothing. A MuseScore file
 	// writes one under every bass note of a piano part to make its
@@ -1292,6 +1365,20 @@ type Note struct {
 	// Accidental is what to print, which Pitch.Alter does not determine.
 	Accidental Accidental
 
+	// Quarter moves the note a quarter tone further than its pitch says, up
+	// for 1 and down for -1: a C a quarter tone sharp is a C with Quarter
+	// 1, and an F three quarter tones sharp an F sharp with Quarter 1.
+	// Nought for every note of every scale with twelve notes in it.
+	//
+	// On the note and not in the pitch, because the semitone is what
+	// everything that reads a pitch counts in — the key, the spelling, the
+	// MIDI note, the tie that joins two of the same — and a quarter tone is
+	// the step none of it knows about. Kept, it goes back out as the pitch
+	// it came in as; rounded to the nearest semitone, as it was, the music
+	// of anybody writing in quarter tones came back in some other music's
+	// notes.
+	Quarter int `json:",omitempty"`
+
 	// Parens puts the accidental in brackets.
 	//
 	// A bracketed accidental is a reminder rather than an instruction: the
@@ -1346,6 +1433,12 @@ type Note struct {
 	String, Fret int
 
 	Marks
+}
+
+// Semitones is how far the note is moved from its step, quarter tones
+// included: 0.5 for a quarter-tone sharp.
+func (n *Note) Semitones() float64 {
+	return float64(n.Pitch.Alter) + float64(n.Quarter)/2
 }
 
 // Duration implements Element.

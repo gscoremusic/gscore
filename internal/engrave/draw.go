@@ -491,6 +491,8 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 	}
 	e.drawStemsAndBeams(part, items, time)
 	e.barItems = items
+	_, closing := e.barlineRoom(b.m.RightBarline)
+	e.barLine = e.barlineAt(end, closing)
 	e.figuresCarry(b, items, music, end)
 	for i, p := range items {
 		if m := p.marks(); m != nil {
@@ -960,31 +962,81 @@ func (e *engraver) drawTuplets(items []*placed, t model.TimeSignature) {
 }
 
 // drawVoiceTuplets draws the tuplets of one voice's items, in order.
+//
+// A level at a time, the innermost first: a quintuplet inside a triplet is
+// drawn before the triplet, so the triplet's bracket can be put clear of the
+// 5 and run over it rather than through it. Most groups are inside nothing,
+// and for them there is one level and this is one pass.
 func (e *engraver) drawVoiceTuplets(items []*placed, beam map[*placed]*placed) {
-	start := -1
-	for i, p := range items {
+	// The tuplet an item is in at a level, the outermost being nought.
+	at := func(p *placed, level int) *model.Tuplet {
 		m := p.marks()
 		if m == nil || m.Tuplet == nil {
+			return nil
+		}
+		chain := []*model.Tuplet{}
+		for t := m.Tuplet; t != nil; t = t.Outer {
+			chain = append([]*model.Tuplet{t}, chain...)
+		}
+		if level >= len(chain) {
+			return nil
+		}
+		return chain[level]
+	}
+	depth := 0
+	for _, p := range items {
+		if m := p.marks(); m != nil && m.Tuplet.Depth() > depth {
+			depth = m.Tuplet.Depth()
+		}
+	}
+	// How far out the figures already drawn reach over each item, and on
+	// which side, for the groups round them to clear.
+	reach := map[*placed]tupletReach{}
+	for level := depth - 1; level >= 0; level-- {
+		start := -1
+		for i, p := range items {
+			tp := at(p, level)
+			if tp == nil {
+				start = -1
+				continue
+			}
+			if tp.Start || start < 0 {
+				start = i
+			}
+			if !tp.Stop {
+				continue
+			}
+			group := items[start : i+1]
+			if y, up, ok := e.drawTuplet(group, tp, beam, reach); ok {
+				for _, q := range group {
+					reach[q] = tupletReach{y: y, up: up}
+				}
+			}
 			start = -1
-			continue
 		}
-		if m.Tuplet.Start || start < 0 {
-			start = i
-		}
-		if !m.Tuplet.Stop {
-			continue
-		}
-		e.drawTuplet(items[start:i+1], m.Tuplet, beam)
-		start = -1
 	}
 }
 
+// tupletReach is how far a figure drawn over an item stands from the staff.
+type tupletReach struct {
+	y  float64
+	up bool
+}
+
+// tupletNestGap is the room between a group's figure and the bracket of the
+// group round it, in staff spaces.
+const tupletNestGap = 1.8
+
 // drawTuplet writes one group's figure and, where it is wanted, its bracket.
-func (e *engraver) drawTuplet(group []*placed, tp *model.Tuplet, beam map[*placed]*placed) {
+// It reports where the figure went and on which side, or nothing for a group
+// that draws nothing. inner is where the figures of groups inside this one
+// were put, which it stands clear of.
+func (e *engraver) drawTuplet(group []*placed, tp *model.Tuplet, beam map[*placed]*placed,
+	inner map[*placed]tupletReach) (float64, bool, bool) {
 	if tp.Hidden {
 		// Counted, not written: the notes keep their tuplet time and
 		// nothing is drawn over them. See model.Tuplet.
-		return
+		return 0, false, false
 	}
 	first, last := group[0], group[len(group)-1]
 
@@ -1043,6 +1095,21 @@ func (e *engraver) drawTuplet(group []*placed, tp *model.Tuplet, beam map[*place
 		}
 	}
 
+	// Clear of the figures of any group inside this one, further out on
+	// the same side.
+	for _, q := range group {
+		r, ok := inner[q]
+		if !ok || r.up != up {
+			continue
+		}
+		if up && r.y-tupletNestGap < y {
+			y = r.y - tupletNestGap
+		}
+		if !up && r.y+tupletNestGap > y {
+			y = r.y + tupletNestGap
+		}
+	}
+
 	e.lay.Texts = append(e.lay.Texts, Text{
 		S: strconv.Itoa(tp.Actual), X: cx, Y: y,
 		Size: tupletNumberSize, Anchor: "middle", Italic: true, Bold: true,
@@ -1062,7 +1129,7 @@ func (e *engraver) drawTuplet(group []*placed, tp *model.Tuplet, beam map[*place
 
 	if oneBeam(group, beam) {
 		e.lay.Tuplets = append(e.lay.Tuplets, box)
-		return // the beam says it already
+		return y, up, true // the beam says it already
 	}
 	box.X, box.Width, box.Bracketed = x0, x1-x0, true
 	e.lay.Tuplets = append(e.lay.Tuplets, box)
@@ -1085,6 +1152,7 @@ func (e *engraver) drawTuplet(group []*placed, tp *model.Tuplet, beam map[*place
 	add(x0, ly, cx-half, ly) // up to the figure
 	add(cx+half, ly, x1, ly) // and on from it
 	add(x1, ly, x1, ly+hook) // the hook at the far end
+	return y, up, true
 }
 
 // beamRun is where a beam was drawn: the centreline of its outermost beam,
@@ -1970,11 +2038,13 @@ func beamGroupsOfOne(items []*placed, t model.TimeSignature) [][]*placed {
 		cur = nil
 		inTuplet = false
 	}
+	// Which beat a moment is in, which for a composite meter is which of
+	// its groups: 3+2+2/8 is beamed three, two, two.
 	beatOf := func(d model.Duration) int {
 		if beat.Float() == 0 {
 			return 0
 		}
-		return int(math.Floor(d.Float()/beat.Float() + 1e-9))
+		return t.BeatAt(d)
 	}
 
 	for _, p := range items {
@@ -2049,6 +2119,11 @@ func beamGroupsOfOne(items []*placed, t model.TimeSignature) [][]*placed {
 
 // beamUnitBeats is how many beats are read as one unit in this metre.
 func beamUnitBeats(t model.TimeSignature) int {
+	// A composite meter has said how it is grouped, and its groups are
+	// not joined: that is what writing 3+2+2 rather than 7 is for.
+	if t.GroupSizes() != nil {
+		return 1
+	}
 	// Compound is grouped by pulse already: beatDuration returns the dotted
 	// beat, so one of those beats is the three the handbooks join.
 	if t.Beats%3 == 0 && t.Beats > 3 {

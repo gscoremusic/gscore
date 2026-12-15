@@ -59,6 +59,10 @@ const (
 	// glissLabelClear is how far off the line the word over it is set,
 	// measured away from the line and not straight up.
 	glissLabelClear = 1.5
+
+	// pedalChangeStar is how far before the note of a change its star
+	// stands, in the Ped. … ✻ form.
+	pedalChangeStar = 1.8
 )
 
 func boolToInt(b bool) int {
@@ -96,6 +100,16 @@ func (e *engraver) drawPedal(sp *openSpan, to float64, notches []float64, comple
 	if sp.above { // the old form: Ped. … *
 		if !sp.carried {
 			e.lay.Glyphs = append(e.lay.Glyphs, Glyph{Name: "keyboardPedalPed", X: sp.x, Y: y})
+		}
+		// A change in this form is the pedal let up and put down again,
+		// and is written so: a star just before the note and Ped. under it.
+		for _, at := range notches {
+			if at <= sp.x || at >= to {
+				continue
+			}
+			e.lay.Glyphs = append(e.lay.Glyphs,
+				Glyph{Name: "keyboardPedalUp", X: at - pedalChangeStar, Y: y},
+				Glyph{Name: "keyboardPedalPed", X: at, Y: y})
 		}
 		if complete {
 			e.lay.Glyphs = append(e.lay.Glyphs, Glyph{Name: "keyboardPedalUp", X: to, Y: y})

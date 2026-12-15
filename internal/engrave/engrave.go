@@ -1388,6 +1388,9 @@ type engraver struct {
 	// a mark settled on one element can ask what sounds beside it in the
 	// other voices. See slurAt, where a tie looks for its note.
 	barItems []*placed
+	// barLine is where the bar being drawn closes, for a mark that lasts
+	// to the end of its last note: the pedal let up as the bar ends.
+	barLine float64
 	// openBeams is a beam written by hand that runs on past the barline,
 	// waiting for the bar after to finish it. See carryBeams.
 	openBeams map[beamLine]openBeam
