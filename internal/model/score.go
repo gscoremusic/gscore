@@ -1662,6 +1662,13 @@ type Sheet struct {
 	// own, for the reason Breaks is. See Measure.Pages.
 	Pages []PageRuleAt `json:",omitempty"`
 
+	// Page is the paper the part is printed on and its margins, where it
+	// has been given its own: a part on a stand and a score on a desk are
+	// different sheets, and a harp part on A3 beside a flute part on A4 is
+	// an ordinary set of parts. Nil follows the score's paper, stood
+	// upright. See PartPage.
+	Page *Page `json:",omitempty"`
+
 	// Cues are the bars of somebody else's line printed small in this part
 	// so the player can hear their entry coming.
 	Cues []Cue

@@ -141,3 +141,43 @@ func TestThePaletteIsNotSharedWithTheFile(t *testing.T) {
 			got.View.NoteColours["C"])
 	}
 }
+
+// A part's own paper survives the file, and so does a part that chose the
+// default paper as its own, which is not the same as one that chose nothing.
+func TestAPartsPaperSurvivesTheFile(t *testing.T) {
+	s := viewScore()
+	s.Sheets = []model.Sheet{
+		{Name: "Flute", Staves: []int{0}, Page: &model.Page{Paper: "a3", Landscape: true, MarginLeft: 25}},
+		{Name: "Default", Staves: []int{0}, Page: &model.Page{}},
+		{Name: "Follows", Staves: []int{0}},
+	}
+	got := roundTrip(t, s).Sheets
+	if len(got) != 3 {
+		t.Fatalf("%d parts came back", len(got))
+	}
+	if p := got[0].Page; p == nil || p.Paper != "a3" || !p.Landscape || p.MarginLeft != 25 {
+		t.Errorf("the flute part's paper came back as %+v", p)
+	}
+	if got[1].Page == nil {
+		t.Errorf("a part's own choice of the default paper was lost")
+	}
+	if got[2].Page != nil {
+		t.Errorf("a part that follows the score came back with %+v", got[2].Page)
+	}
+}
+
+// A page's own top and bottom margins are kept in the file, on a staff's
+// bar and in a part's own pages.
+func TestAPagesMarginsSurviveTheFile(t *testing.T) {
+	s := viewScore()
+	s.Parts[0].Measures[0].Pages = &model.PageRule{Systems: 3, MarginTop: 60, MarginBottom: 12.5}
+	s.Sheets = []model.Sheet{{Name: "Flute", Staves: []int{0},
+		Pages: []model.PageRuleAt{{At: 0, PageRule: model.PageRule{MarginTop: 40}}}}}
+	got := roundTrip(t, s)
+	if r := got.Parts[0].Measures[0].Pages; r == nil || r.MarginTop != 60 || r.MarginBottom != 12.5 || r.Systems != 3 {
+		t.Errorf("the score's page rule came back as %+v", r)
+	}
+	if p := got.Sheets[0].Pages; len(p) != 1 || p[0].MarginTop != 40 {
+		t.Errorf("the part's page rules came back as %+v", p)
+	}
+}

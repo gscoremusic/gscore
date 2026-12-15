@@ -2487,7 +2487,11 @@ paths:
         points — that is an engraving measurement and is quoted that way
         everywhere else. Anything left out is left as it was. reset=1 puts
         the score back to following the program's own defaults, which is
-        not the same as writing today's defaults into the file.
+        not the same as writing today's defaults into the file. With a part
+        on the screen it is the part's paper: it follows the score's, stood
+        upright, until anything is set, which gives it paper of its own;
+        reset=1 makes it follow the score again. The answer then also says
+        which part (of) and whether it has its own (own).
       parameters:
         - name: paper
           in: query
@@ -2591,6 +2595,8 @@ paths:
         - { name: to, in: query, description: "The last page. Unsaid, the rule runs on to the end.", schema: { type: integer, minimum: 1 } }
         - { name: systems, in: query, description: "N systems on each page, fit for as many as fit, or keep for as many as the rule over them says.", schema: { type: string } }
         - { name: full, in: query, description: "Spread only the pages more than this per cent full.", schema: { type: number, minimum: 0, maximum: 100, default: 60 } }
+        - { name: marginTop, in: query, description: "The top margin of the pages, in mm; 0 for the paper's own. Unsaid, the one over them is kept. Only the top and bottom margins can differ from page to page.", schema: { type: number, minimum: 0, maximum: 150 } }
+        - { name: marginBottom, in: query, description: "The bottom margin of the pages, in mm; 0 for the paper's own. Unsaid, the one over them is kept.", schema: { type: number, minimum: 0, maximum: 150 } }
         - { name: clear, in: query, description: "1 lays the pages back as they fall: packed at the top, as many systems as fit.", schema: { type: string, enum: ["1"] } }
       responses:
         "200":

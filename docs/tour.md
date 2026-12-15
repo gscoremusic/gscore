@@ -42,7 +42,7 @@ Also here:
 - **Page setup…** — the paper this score is printed on. It is kept *with the
   score*, because paper size decides how wide a system may be, which decides
   how the music is laid out. It is not a print-time afterthought.
-- **Print Preview…** and **Print…** — the print dialog asks what to print
+- **Print…** — the print dialog asks what to print
   (this piece, the whole book, or the score and every part); paper and margins
   come from your system's own print dialog, which opens next.
 - **Settings…** — the language the interface is written in, and whether a

@@ -125,6 +125,27 @@ func PaperNamed(name string) (Paper, bool) {
 //
 // Everything unset falls back, so a zero Page answers with upright A4 and
 // a Page that names only its paper answers with that paper upright.
+// Upright is the same paper stood on its end: what a part is printed on
+// where the score was turned on its side. A score of many staves is turned
+// over because that is what holds it; one staff on a sheet that shape is a
+// line of music a foot long with a hand's breadth of paper under it.
+func (p Page) Upright() Page {
+	p.Landscape = false
+	if p.CustomWidth > p.CustomHeight {
+		p.CustomWidth, p.CustomHeight = p.CustomHeight, p.CustomWidth
+	}
+	return p
+}
+
+// PartPage is the paper a part is printed on: its own, where it has one,
+// and otherwise the score's stood upright.
+func PartPage(score Page, own *Page) Page {
+	if own != nil {
+		return *own
+	}
+	return score.Upright()
+}
+
 func (p Page) Size() (width, height float64) {
 	if strings.EqualFold(p.Paper, "custom") &&
 		p.CustomWidth > 0 && p.CustomHeight > 0 {

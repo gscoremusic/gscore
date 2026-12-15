@@ -20,6 +20,7 @@
 package app
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stricaud/gscore/internal/pdf"
@@ -124,11 +125,7 @@ func TestThePrintViewTakesTheSameChoice(t *testing.T) {
 }
 
 func countSections(page string) int {
-	n := 0
-	for i := 0; i+9 <= len(page); i++ {
-		if page[i:i+9] == "<section>" {
-			n++
-		}
-	}
-	return n
+	// A printed page opens with <section, followed by the paper it is
+	// printed on, and the class of one spread to its foot.
+	return strings.Count(page, "<section ") + strings.Count(page, "<section>")
 }

@@ -144,10 +144,22 @@ type scoreDoc struct {
 // pageRuleDoc is a model.PageRule, with the bar it begins at where it is
 // a part's.
 type pageRuleDoc struct {
-	At      int     `json:"at,omitempty"`
-	Systems int     `json:"systems,omitempty"`
-	Spread  bool    `json:"spread,omitempty"`
-	Full    float64 `json:"full,omitempty"`
+	At           int     `json:"at,omitempty"`
+	Systems      int     `json:"systems,omitempty"`
+	Spread       bool    `json:"spread,omitempty"`
+	Full         float64 `json:"full,omitempty"`
+	MarginTop    float64 `json:"marginTop,omitempty"`
+	MarginBottom float64 `json:"marginBottom,omitempty"`
+}
+
+func ruleToDoc(at int, r model.PageRule) pageRuleDoc {
+	return pageRuleDoc{At: at, Systems: r.Systems, Spread: r.Spread, Full: r.Full,
+		MarginTop: r.MarginTop, MarginBottom: r.MarginBottom}
+}
+
+func docToRule(d pageRuleDoc) model.PageRule {
+	return model.PageRule{Systems: d.Systems, Spread: d.Spread, Full: d.Full,
+		MarginTop: d.MarginTop, MarginBottom: d.MarginBottom}
 }
 
 type chordSoundDoc struct {
@@ -172,6 +184,10 @@ type sheetDoc struct {
 	Breaks []int `json:"breaks,omitempty"`
 	// Pages are its own page rules, each with the bar it begins at.
 	Pages []pageRuleDoc `json:"pages,omitempty"`
+	// Page is its own paper and margins, where it has them; absent, it
+	// follows the score's paper stood upright. An empty object is its own
+	// choice of the default paper, which is not the same as no choice.
+	Page *pageDoc `json:"page,omitempty"`
 	// Cues are the bars of somebody else's line printed small in this part
 	// so the player can hear their entry coming. Which bars of which staff,
 	// and no notes: the notes are fetched from that staff every time the
@@ -810,10 +826,11 @@ func encodeScore(s *model.Score) *scoreDoc {
 		if sh.Breaks != nil {
 			d.Breaks = append([]int(nil), sh.Breaks...)
 		}
+		if sh.Page != nil {
+			d.Page = pageToDoc(*sh.Page)
+		}
 		for _, r := range sh.Pages {
-			d.Pages = append(d.Pages, pageRuleDoc{
-				At: r.At, Systems: r.Systems, Spread: r.Spread, Full: r.Full,
-			})
+			d.Pages = append(d.Pages, ruleToDoc(r.At, r.PageRule))
 		}
 		for _, c := range sh.Cues {
 			d.Cues = append(d.Cues, cueDoc{
@@ -855,13 +872,7 @@ func encodeScore(s *model.Score) *scoreDoc {
 		}
 	}
 	if !s.Page.IsZero() {
-		doc.Page = &pageDoc{
-			Paper: s.Page.Paper, Landscape: s.Page.Landscape,
-			CustomWidth: s.Page.CustomWidth, CustomHeight: s.Page.CustomHeight,
-			MarginLeft: s.Page.MarginLeft, MarginRight: s.Page.MarginRight,
-			MarginTop: s.Page.MarginTop, MarginBottom: s.Page.MarginBottom,
-			StaffSpace: s.Page.StaffSpace,
-		}
+		doc.Page = pageToDoc(s.Page)
 	}
 	for _, sc := range s.Scripts {
 		doc.Scripts = append(doc.Scripts, scriptDoc{Name: sc.Name, Body: sc.Body})
@@ -931,7 +942,8 @@ func encodeScore(s *model.Score) *scoreDoc {
 			md.NumberFrom = m.NumberFrom
 			md.SystemBreak = m.SystemBreak
 			if r := m.Pages; r != nil {
-				md.Pages = &pageRuleDoc{Systems: r.Systems, Spread: r.Spread, Full: r.Full}
+				d := ruleToDoc(0, *r)
+				md.Pages = &d
 			}
 			if m.Sign != model.NoSign {
 				md.Sign = m.Sign.String()
@@ -997,6 +1009,28 @@ func encodeElement(el model.Element) elemDoc {
 		}}
 	}
 	return elemDoc{Kind: "rest", Dur: "0/1"}
+}
+
+// pageToDoc and docToPage carry the paper between the model and the file,
+// for the score and for each part that has its own.
+func pageToDoc(p model.Page) *pageDoc {
+	return &pageDoc{
+		Paper: p.Paper, Landscape: p.Landscape,
+		CustomWidth: p.CustomWidth, CustomHeight: p.CustomHeight,
+		MarginLeft: p.MarginLeft, MarginRight: p.MarginRight,
+		MarginTop: p.MarginTop, MarginBottom: p.MarginBottom,
+		StaffSpace: p.StaffSpace,
+	}
+}
+
+func docToPage(p *pageDoc) model.Page {
+	return model.Page{
+		Paper: p.Paper, Landscape: p.Landscape,
+		CustomWidth: p.CustomWidth, CustomHeight: p.CustomHeight,
+		MarginLeft: p.MarginLeft, MarginRight: p.MarginRight,
+		MarginTop: p.MarginTop, MarginBottom: p.MarginBottom,
+		StaffSpace: p.StaffSpace,
+	}
 }
 
 // pageDoc is the paper, in millimetres, as the file writes it.
@@ -1264,10 +1298,12 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 		if d.Breaks != nil {
 			sh.Breaks = append([]int(nil), d.Breaks...)
 		}
+		if d.Page != nil {
+			pg := docToPage(d.Page)
+			sh.Page = &pg
+		}
 		for _, r := range d.Pages {
-			sh.Pages = append(sh.Pages, model.PageRuleAt{At: r.At, PageRule: model.PageRule{
-				Systems: r.Systems, Spread: r.Spread, Full: r.Full,
-			}})
+			sh.Pages = append(sh.Pages, model.PageRuleAt{At: r.At, PageRule: docToRule(r)})
 		}
 		for _, c := range d.Cues {
 			sh.Cues = append(sh.Cues, model.Cue{
@@ -1315,13 +1351,7 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 		}
 	}
 	if p := doc.Page; p != nil {
-		s.Page = model.Page{
-			Paper: p.Paper, Landscape: p.Landscape,
-			CustomWidth: p.CustomWidth, CustomHeight: p.CustomHeight,
-			MarginLeft: p.MarginLeft, MarginRight: p.MarginRight,
-			MarginTop: p.MarginTop, MarginBottom: p.MarginBottom,
-			StaffSpace: p.StaffSpace,
-		}
+		s.Page = docToPage(p)
 	}
 	s.EngravingProfile = doc.EngravingProfile
 	s.MusicFont, s.ChordFont = doc.MusicFont, doc.ChordFont
@@ -1417,7 +1447,8 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 			m.NumberFrom = md.NumberFrom
 			m.SystemBreak = md.SystemBreak
 			if r := md.Pages; r != nil {
-				m.Pages = &model.PageRule{Systems: r.Systems, Spread: r.Spread, Full: r.Full}
+				rule := docToRule(*r)
+				m.Pages = &rule
 			}
 			if sign, ok := model.SignFromName(md.Sign); ok {
 				m.Sign = sign

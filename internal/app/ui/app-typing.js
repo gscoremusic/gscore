@@ -191,9 +191,6 @@ const MENU_DRAWINGS = {
   "print": '<path d="M7 9V3.5h10V9"/>' +
     '<path d="M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/>' +
     '<rect x="7" y="14" width="10" height="7"/>',
-  "print-preview": '<path d="M6.5 10V3.5h11V10"/>' +
-    '<path d="M6.5 17H5a2 2 0 0 1-2-2v-3.5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2h-1.5"/>' +
-    '<rect x="6.5" y="14" width="11" height="7"/><circle cx="12" cy="17.5" r="2"/>',
   "settings": '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/>' +
     '<circle cx="16" cy="7" r="2.3"/><circle cx="8" cy="17" r="2.3"/>',
   // A door with the way out marked, which is what closing a window is.

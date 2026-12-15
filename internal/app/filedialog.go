@@ -867,16 +867,49 @@ func (a *App) renderPDF(w io.Writer, r *http.Request) error {
 		if choice.score {
 			secs = append(secs, fit(score, eopt, popt))
 		}
-		if len(score.Parts) > 1 {
-			// The parts go upright whichever way the score went. A score of
-			// many staves is turned on its side because that is what holds
-			// it; one staff on a sheet in that shape is a line of music a
-			// foot long with a hand's breadth of paper under it, and a
-			// player on a stand turns twice as many pages for the trouble.
-			part := popt
-			if part.PageWidth > part.PageHeight {
-				part.PageWidth, part.PageHeight = part.PageHeight, part.PageWidth
+		// The paper a part goes on. Its own, where it has been given
+		// some, with what this export says about everything but the
+		// paper; otherwise the score's, stood upright whichever way the
+		// score went. See model.PartPage.
+		partPaper := func(own *model.Page) gpdf.Options {
+			p := popt
+			if own == nil {
+				if p.PageWidth > p.PageHeight {
+					p.PageWidth, p.PageHeight = p.PageHeight, p.PageWidth
+				}
+				return p
 			}
+			o := paperFor(*own)
+			p.PageWidth, p.PageHeight = o.PageWidth, o.PageHeight
+			p.MarginLeft, p.MarginRight = o.MarginLeft, o.MarginRight
+			p.MarginTop, p.MarginBottom = o.MarginTop, o.MarginBottom
+			if q.Get("space") == "" {
+				p.StaffSpace = o.StaffSpace
+			}
+			return p
+		}
+		// The parts the score carries, where somebody has made them, as
+		// printing prints them: those are the documents named, sized and
+		// laid out for the stands, with their own paper and their own
+		// pages, and a staff apiece instead would be printing something
+		// nobody asked for.
+		if len(score.Sheets) > 0 {
+			for i := range score.Sheets {
+				sh := &score.Sheets[i]
+				if !choice.wantsAny(sh.Staves) {
+					continue
+				}
+				o := eopt
+				o.ShowPartNames = false
+				o.MultiRests = o.MultiRests || sh.MultiRests
+				paper := partPaper(sh.Page)
+				paper.Label = sh.Name
+				secs = append(secs, fit(sheetOf(score, i), o, paper))
+			}
+			break
+		}
+		if len(score.Parts) > 1 {
+			part := partPaper(nil)
 			for i, p := range score.Parts {
 				if !choice.wants(i) {
 					continue

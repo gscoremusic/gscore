@@ -108,3 +108,27 @@ test("every class the dialog uses has a rule", () => {
   assert.match(css, /\.ps-row[\s,.:{]/);
   assert.match(css, /#ps-room[\s,.:{]/);
 });
+
+test("on a part, a tick box gives it paper of its own or has it follow the score", () => {
+  assert.ok(html.includes('id="ps-own"'), "no tick box for a part's own paper");
+  assert.ok(html.includes('<fieldset id="ps-paperset">'));
+  const body = grab("pageSetupDialog");
+  // Unticked, the paper's fields are greyed and the part follows the score.
+  assert.match(body, /\$\("#ps-paperset"\)\.disabled = !own\.checked/);
+  assert.match(body, /const following = part && !own\.checked/);
+  assert.match(body, /if \(answer === "reset" \|\| following\)/);
+});
+
+// A page, or a stretch of pages, takes top and bottom margins of its own in
+// Space systems evenly; an empty box is the paper's, sent as nought.
+test("space systems evenly sets the pages' own top and bottom margins", () => {
+  for (const id of ["spacepages-top", "spacepages-bottom"]) {
+    assert.match(html, new RegExp(`id="${id}"`), `no ${id}`);
+  }
+  const f = grab("spacePagesDialog");
+  assert.match(f, /p\.set\("marginTop", \$\("#spacepages-top"\)\.value\.trim\(\) \|\| "0"\)/);
+  assert.match(f, /p\.set\("marginBottom", \$\("#spacepages-bottom"\)\.value\.trim\(\) \|\| "0"\)/);
+  assert.match(f, /rule\.MarginTop/, "the boxes do not show the page's own margins");
+  assert.match(api, /name: marginTop, in: query, description: "The top margin of the pages/);
+  assert.ok(fr.includes('"Margins": "Marges"'), "no French");
+});

@@ -419,3 +419,26 @@ func TestWithNoMovementsThePageIsFilled(t *testing.T) {
 		t.Errorf("%d pages for a drawing that fits on one", len(got))
 	}
 }
+
+// Cutting pages without drawing them — as Fit does to count them — goes by
+// the document's margins: deep margins are fewer systems to a page, and so
+// more pages. A cut that saw no margins at all counted pages the PDF did
+// not print, and chose the type from them.
+func TestPagesAreCutWithinTheMargins(t *testing.T) {
+	s := aSong(120)
+	eo := engrave.DefaultOptions()
+	eo.Mode = engrave.Paginated
+	o := DefaultOptions()
+	eo.LineWidth = o.LineWidth(eo.Spacings)
+	lay := engrave.Engrave(s, eo)
+	thin := len((&renderer{lay: lay, opt: o}).pages())
+	deep := o
+	deep.MarginTop += model.MMToPoints(80)
+	deep.MarginBottom += model.MMToPoints(40)
+	if n := len((&renderer{lay: lay, opt: deep}).pages()); n <= thin {
+		t.Errorf("%d pages with margins 120mm deeper, %d without", n, thin)
+	}
+	if a, b := len(PageBands(lay, deep)), len((&renderer{lay: lay, opt: deep}).pages()); a != b {
+		t.Errorf("the printed pages are %d and the counted %d", a, b)
+	}
+}

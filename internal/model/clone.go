@@ -109,6 +109,10 @@ func (sh Sheet) Clone() Sheet {
 	if sh.Pages != nil {
 		out.Pages = append([]PageRuleAt(nil), sh.Pages...)
 	}
+	if sh.Page != nil {
+		pg := *sh.Page
+		out.Page = &pg
+	}
 	if sh.Cues != nil {
 		out.Cues = append([]Cue(nil), sh.Cues...)
 	}

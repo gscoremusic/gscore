@@ -35,7 +35,7 @@ func TestEachPrintedPageIsItsOwnDrawing(t *testing.T) {
 	}
 
 	page := h.get("/print?what=score")
-	sections := strings.Count(page, "<section>")
+	sections := countSections(page)
 	if sections < 2 {
 		t.Fatalf("%d printed pages for 175 bars, want more than one", sections)
 	}

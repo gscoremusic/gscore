@@ -98,7 +98,6 @@
         </div>
       </div>
       <hr>
-      <button data-action="print-preview" disabled><span>Print Preview…</span></button>
       <button data-action="print"><span>Print…</span><kbd>P</kbd></button>
       <hr>
       <button data-action="settings"><span>Settings…</span></button>
@@ -1905,6 +1904,13 @@
     <label class="spacepages-choices"><input type="checkbox" id="spacepages-spread" checked>
       <span>Spread the pages more than</span> <input type="number" id="spacepages-full"
         min="0" max="100" step="5" value="60"> <span>% full down to the bottom margin</span></label>
+    <h3 class="small">Margins</h3>
+    <div class="spacepages-choices">
+      <label><span>Top</span> <input type="number" id="spacepages-top" min="0" max="150" step="1">
+        <span>mm, bottom</span> <input type="number" id="spacepages-bottom" min="0" max="150" step="1">
+        <span>mm</span></label>
+      <p class="small" id="spacepages-paper"></p>
+    </div>
     <p class="small">For the printed pages: the PDF, and printing. A page that will not hold the systems asked for holds as many as it can, and the rest go over.</p>
     <div class="ask-buttons">
       <button value="ok" type="submit" class="primary">Space them</button>
@@ -3407,10 +3413,22 @@
 
 <dialog id="pagesetup">
   <h2>Page setup</h2>
-  <p class="small">The paper this score is printed on. It is kept with the
-     score, because it decides how wide a system may be and so how the
-     music is laid out — not only how it comes out of the printer.</p>
+  <p class="small" id="ps-intro">The paper this score is printed on. It is
+     kept with the score, because it decides how wide a system may be and
+     so how the music is laid out — not only how it comes out of the
+     printer.</p>
+  <!-- On a part: whose paper this is, and whether it is its own. A part
+       follows the score's paper stood upright until it is given its own —
+       a harp part on A3 beside a flute part on A4. -->
+  <p class="small" id="ps-part-intro" hidden>The paper the part
+     <b id="ps-part-name"></b> is printed on, in the PDF and when printed.</p>
   <form method="dialog" id="pagesetup-form">
+    <div id="ps-own-row" hidden>
+      <label><input type="checkbox" id="ps-own"> Its own paper and margins</label>
+      <p class="small">Unticked, the part is printed on the score's paper,
+        stood upright.</p>
+    </div>
+    <fieldset id="ps-paperset">
     <label class="tempo-bar" for="ps-paper">Paper
       <select id="ps-paper"></select></label>
     <div class="choices">
@@ -3449,6 +3467,7 @@
         <option value="4.6">4.6 pt — a pocket score</option>
       </select></label>
     <p class="small" id="ps-room"></p>
+    </fieldset>
     <!-- How the music is laid out on the paper. The same settings the
          engraver keeps for this score, so they show on the page at once;
          empty is gscore's own choice. -->

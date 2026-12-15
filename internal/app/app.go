@@ -1724,20 +1724,23 @@ func (a *App) handlePrint(w http.ResponseWriter, r *http.Request) {
 		// already its name — the same division the PDF makes, so that the
 		// printed page and the exported file are one document.
 		names bool
+		// page is the paper it is printed on: the score's, or a part's.
+		// See model.PartPage.
+		page model.Page
 	}
 	var sections []section
 
 	switch what {
 	case "book":
 		for _, sc := range book {
-			sections = append(sections, section{score: sc, names: true})
+			sections = append(sections, section{score: sc, names: true, page: page})
 		}
 	case "parts":
 		// Or only some of them. The same choice the PDF takes, read the
 		// same way; see chosenParts.
 		choice := chosenParts(r.URL.Query())
 		if choice.score {
-			sections = append(sections, section{score: score, names: true})
+			sections = append(sections, section{score: score, names: true, page: page})
 		}
 		// The parts the score carries, where somebody has made them: those
 		// are the documents that were named, sized and laid out for the
@@ -1750,6 +1753,7 @@ func (a *App) handlePrint(w http.ResponseWriter, r *http.Request) {
 				}
 				sections = append(sections, section{
 					heading: sh.Name, score: sheetOf(score, i),
+					page: model.PartPage(page, sh.Page),
 				})
 			}
 			break
@@ -1761,14 +1765,17 @@ func (a *App) handlePrint(w http.ResponseWriter, r *http.Request) {
 				if !choice.wants(i) {
 					continue
 				}
-				sections = append(sections, section{heading: partLabel(p), score: onePart(score, p)})
+				sections = append(sections, section{
+					heading: partLabel(p), score: onePart(score, p),
+					page: model.PartPage(page, nil),
+				})
 			}
 		}
 	default:
-		sections = append(sections, section{score: score, names: true})
+		sections = append(sections, section{score: score, names: true, page: page})
 	}
 	if len(sections) == 0 {
-		sections = append(sections, section{score: score, names: true})
+		sections = append(sections, section{score: score, names: true, page: page})
 	}
 
 	title := score.Identity.Title
@@ -1822,12 +1829,19 @@ func (a *App) handlePrint(w http.ResponseWriter, r *http.Request) {
 	// browser deal with the consequences.
 	paper := paperFor(page)
 
-	var body strings.Builder
+	// Each document on its own paper: the score on the score's, each part
+	// on its own. A named page for each paper in the CSS, so the browser
+	// prints a part on the sheet it was cut for.
+	var body, named strings.Builder
 	for i, sec := range sections {
 		if i == 1 {
 			ropt.EmbedFont = false
 		}
+		paper := paperFor(sec.page)
+		fmt.Fprintf(&named, "  @page paper%d { size: %s; margin: %s; }\n",
+			i, printPageCSS(paper), printMarginCSS(paper))
 		so := eopt
+		so.LineWidth = paper.LineWidth(so.Spacings)
 		so.ShowPartNames = sec.names
 		po, eo := gpdf.Fit(sec.score, paper, so)
 		lay := engrave.Engrave(sec.score, eo)
@@ -1839,8 +1853,18 @@ func (a *App) handlePrint(w http.ResponseWriter, r *http.Request) {
 		// the page break: the browser knows nothing about systems and
 		// breaks wherever the paper runs out. These are the same cuts the
 		// PDF makes, so the two come out the same.
-		usable := (po.PageHeight - po.MarginTop - po.MarginBottom) / po.StaffSpace
-		for b, band := range gpdf.Bands(lay, usable) {
+		for b, band := range gpdf.PageBands(lay, po) {
+			// A page with margins of its own is a page of its own to the
+			// browser: a named page with those margins, and the drawing cut
+			// to fit them.
+			pageName := fmt.Sprintf("paper%d", i)
+			if band.MarginTop != po.MarginTop || band.MarginBottom != po.MarginBottom {
+				pageName = fmt.Sprintf("paper%dp%d", i, b)
+				own := paper
+				own.MarginTop, own.MarginBottom = band.MarginTop, band.MarginBottom
+				fmt.Fprintf(&named, "  @page %s { size: %s; margin: %s; }\n",
+					pageName, printPageCSS(own), printMarginCSS(own))
+			}
 			// One drawing for the page, or — where the page is spread to
 			// its foot — one for each system, set in a column as tall as
 			// the page with the room shared out between them, which is
@@ -1877,10 +1901,10 @@ func (a *App) handlePrint(w http.ResponseWriter, r *http.Request) {
 			if spread {
 				// A hair under the page, so rounding cannot push the
 				// last system onto a sheet of its own.
-				tall := model.PointsToMM(po.PageHeight-po.MarginTop-po.MarginBottom) - 1
-				fmt.Fprintf(&body, `<section class="spread" style="height:%.1fmm">`, tall)
+				tall := model.PointsToMM(po.PageHeight-band.MarginTop-band.MarginBottom) - 1
+				fmt.Fprintf(&body, `<section class="spread" style="height:%.1fmm;page:%s">`, tall, pageName)
 			} else {
-				body.WriteString(`<section>`)
+				fmt.Fprintf(&body, `<section style="page:%s">`, pageName)
 			}
 			// The maker's mark, on the first sheet and nowhere else —
 			// where the PDF of the same score puts it, so that printing
@@ -1913,7 +1937,7 @@ func (a *App) handlePrint(w http.ResponseWriter, r *http.Request) {
      dialog starts on the right size and the margins are the ones that
      were engraved to. */
   @page { size: %s; margin: %s; }
-  html, body { margin: 0; padding: 0; background: #fff; }
+%s  html, body { margin: 0; padding: 0; background: #fff; }
   svg { display: block; width: 100%%; height: auto; }
   /* The maker's mark sits over the air above the title, which is where
      the PDF puts it. Eleven millimetres: big enough to recognise, small
@@ -1941,7 +1965,7 @@ func (a *App) handlePrint(w http.ResponseWriter, r *http.Request) {
     setTimeout(function () { window.print(); }, 600);
   }
 </script></body></html>`, html.EscapeString(title),
-		printPageCSS(paper), printMarginCSS(paper), body.String())
+		printPageCSS(paper), printMarginCSS(paper), named.String(), body.String())
 }
 
 // printPageCSS and printMarginCSS say the paper the bands were cut for.

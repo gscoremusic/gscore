@@ -70,12 +70,10 @@ func (a *App) docOnScreen() (*model.Score, bool) {
 
 // printedPages lays a document out as the PDF of it is laid out and says
 // what is on each page.
+//
+// page is the paper it is printed on: a part's is model.PartPage.
 func printedPages(doc *model.Score, part bool, page model.Page) []printedPage {
 	paper := paperFor(page)
-	if part && paper.PageWidth > paper.PageHeight {
-		// A part goes upright, as the PDF of the parts puts it.
-		paper.PageWidth, paper.PageHeight = paper.PageHeight, paper.PageWidth
-	}
 	eopt := engrave.DefaultOptions()
 	eopt.Mode = engrave.Paginated
 	eopt.ShowMeasureNumbers = true
@@ -87,7 +85,13 @@ func printedPages(doc *model.Score, part bool, page model.Page) []printedPage {
 		return nil
 	}
 	var out []printedPage
-	for _, b := range gpdf.Bands(lay, usable) {
+	for _, b := range gpdf.PageBands(lay, po) {
+		// How much of this page the music may fill: its own margins,
+		// where its rule gives it some.
+		usable := (po.PageHeight - b.MarginTop - b.MarginBottom) / po.StaffSpace
+		if usable <= 0 {
+			usable = 1
+		}
 		pg := printedPage{First: -1, Spread: b.Gap > 0}
 		bottom := b.Top
 		for _, sys := range lay.Systems {
@@ -119,7 +123,8 @@ func printedPages(doc *model.Score, part bool, page model.Page) []printedPage {
 // pagesNow is the pages of what is on the screen. The caller holds the lock.
 func (a *App) pagesNow() []printedPage {
 	doc, part := a.docOnScreen()
-	return printedPages(doc, part, a.score.Page)
+	page, _ := a.pageOnScreen()
+	return printedPages(doc, part, page)
 }
 
 // pageRuleAt is the page rule written at a bar of what is on the screen,
@@ -197,6 +202,9 @@ func (a *App) setPageRule(at int, rule *model.PageRule) {
 //	systems=fit   as many as fit on each
 //	systems=keep  as many as they hold by the rule over them (the default)
 //	full=P        spread only the pages more than P per cent full (60)
+//	marginTop=M, marginBottom=M
+//	              the top and bottom margins of the pages, in mm, nought
+//	              for the paper's own; unsaid, they keep the ones over them
 //	clear=1       back to as they fall: packed at the top, as many as fit
 func (a *App) handlePages(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
@@ -268,6 +276,27 @@ func (a *App) handlePages(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			rule.Systems = n
+		}
+		for _, m := range []struct {
+			name string
+			to   *float64
+			kept float64
+		}{
+			{"marginTop", &rule.MarginTop, pages[from-1].Rule.MarginTop},
+			{"marginBottom", &rule.MarginBottom, pages[from-1].Rule.MarginBottom},
+		} {
+			v := strings.TrimSpace(q.Get(m.name))
+			if v == "" {
+				*m.to = m.kept
+				continue
+			}
+			mm, err := strconv.ParseFloat(v, 64)
+			if err != nil || mm < 0 || mm > 150 {
+				http.Error(w, m.name+" is a margin in millimetres, 0 to 150, "+
+					"0 for the paper's own", http.StatusBadRequest)
+				return
+			}
+			*m.to = mm
 		}
 	}
 

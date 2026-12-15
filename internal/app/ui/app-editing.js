@@ -2256,6 +2256,20 @@ async function pageSetupDialog() {
   const dlg = $("#pagesetup");
   const now = await (await fetch("/api/pagesetup")).json();
 
+  // On a part, whose paper it is and whether it has its own. Following the
+  // score, its fields show the score's paper stood upright and are greyed:
+  // ticking the box is how it is given paper of its own, starting there.
+  const part = now.of !== undefined;
+  $("#ps-intro").hidden = part;
+  $("#ps-part-intro").hidden = !part;
+  $("#ps-own-row").hidden = !part;
+  $("#ps-part-name").textContent = now.of || "";
+  const own = $("#ps-own");
+  own.checked = !part || !!now.own;
+  const ownChanged = () => { $("#ps-paperset").disabled = !own.checked; };
+  own.onchange = ownChanged;
+  ownChanged();
+
   const papers = $("#ps-paper");
   papers.innerHTML = now.papers
     .map((p) => `<option value="${escapeHTML(p.name)}">${escapeHTML(p.label)}</option>`)
@@ -2339,41 +2353,46 @@ async function pageSetupDialog() {
     status("Ready");
     return;
   }
-  if (answer === "reset") {
+  // A part told to follow the score again: its own paper goes, and the
+  // layout below is still its own to set.
+  const following = part && !own.checked;
+  if (answer === "reset" || following) {
     const res = await fetch("/api/pagesetup?reset=1", { method: "POST" });
     if (!res.ok) {
       status("Could not change the paper: " + (await res.text()).trim());
       return;
     }
+  }
+  if (answer === "reset") {
     // Every box in the window goes back, the layout with the paper.
     const back = new URLSearchParams();
     for (const name of Object.keys(layoutBox)) back.set(name, "");
     await fetch("/api/engraving?" + back, { method: "POST" });
     await refreshScore();
-    status("Back to the default paper");
+    status(part ? t("The part follows the score again") : "Back to the default paper");
     return;
   }
-
-  const p = new URLSearchParams({
-    paper: papers.value,
-    landscape: $$('#pagesetup-form input[name="ps-orient"]')
-      .find((r) => r.checked)?.value === "landscape" ? "1" : "0",
-    marginTop: $("#ps-top").value,
-    marginBottom: $("#ps-bottom").value,
-    marginLeft: $("#ps-left").value,
-    marginRight: $("#ps-right").value,
-    space: $("#ps-space").value,
-  });
-  if (papers.value === "custom") {
-    p.set("width", $("#ps-width").value);
-    p.set("height", $("#ps-height").value);
+  if (!following) {
+    const p = new URLSearchParams({
+      paper: papers.value,
+      landscape: $$('#pagesetup-form input[name="ps-orient"]')
+        .find((r) => r.checked)?.value === "landscape" ? "1" : "0",
+      marginTop: $("#ps-top").value,
+      marginBottom: $("#ps-bottom").value,
+      marginLeft: $("#ps-left").value,
+      marginRight: $("#ps-right").value,
+      space: $("#ps-space").value,
+    });
+    if (papers.value === "custom") {
+      p.set("width", $("#ps-width").value);
+      p.set("height", $("#ps-height").value);
+    }
+    const res = await fetch("/api/pagesetup?" + p, { method: "POST" });
+    if (!res.ok) {
+      status("Could not change the paper: " + (await res.text()).trim());
+      return;
+    }
   }
-  const res = await fetch("/api/pagesetup?" + p, { method: "POST" });
-  if (!res.ok) {
-    status("Could not change the paper: " + (await res.text()).trim());
-    return;
-  }
-  const d = await res.json();
 
   // An empty box, or no limit on the bars, is "let gscore choose": sent
   // empty, which takes this score's own answer away.
@@ -2388,7 +2407,9 @@ async function pageSetupDialog() {
     status("Could not change the layout: " + (await lres.text()).trim());
     return;
   }
-  status(`${Math.round(d.width)} × ${Math.round(d.height)} mm`);
+  const d = await (await fetch("/api/pagesetup")).json();
+  const size = `${Math.round(d.width)} × ${Math.round(d.height)} mm`;
+  status(following ? `${t("The part follows the score")}: ${size}` : size);
 }
 
 // readLayout is the engraver's settings for what is on the screen, by name,
@@ -2431,6 +2452,17 @@ async function spacePagesDialog() {
   const rule = here.rule || {};
   if (rule.Systems) $("#spacepages-n").value = String(rule.Systems);
   if (rule.Spread) $("#spacepages-full").value = String(Math.round((rule.Full || 0) * 100));
+  // The margins: the page's own where its rule gives it some, and left
+  // empty for the paper's, which the empty box shows.
+  const paper = await fetch("/api/pagesetup").then((r) => r.ok ? r.json() : {}).catch(() => ({}));
+  const mm = (v) => String(Math.round((v || 0) * 10) / 10);
+  for (const [box, own, its] of [["#spacepages-top", rule.MarginTop, paper.marginTop],
+    ["#spacepages-bottom", rule.MarginBottom, paper.marginBottom]]) {
+    $(box).value = own ? mm(own) : "";
+    $(box).placeholder = its ? mm(its) : "";
+  }
+  $("#spacepages-paper").textContent = t("Empty: the paper's own, {top} mm and {bottom} mm. Only the top and the bottom: the sides are the paper's, in Page setup.")
+    .replace("{top}", mm(paper.marginTop)).replace("{bottom}", mm(paper.marginBottom));
   // A number typed in picks the choice it belongs to.
   for (const [box, value] of [["#spacepages-page", "one"], ["#spacepages-from", "range"],
     ["#spacepages-to", "range"]]) {
@@ -2468,6 +2500,9 @@ async function spacePagesDialog() {
     // Not spread at all is spread only where the page is more than full,
     // which none is.
     p.set("full", $("#spacepages-spread").checked ? $("#spacepages-full").value : "100");
+    // An empty box is the paper's margin, which is nought to the rule.
+    p.set("marginTop", $("#spacepages-top").value.trim() || "0");
+    p.set("marginBottom", $("#spacepages-bottom").value.trim() || "0");
   }
   const set = await fetch("/api/pages?" + p, { method: "POST" });
   if (!set.ok) {

@@ -3391,6 +3391,11 @@ input.wrong {
 #fretboard-shape { width: 10em; }
 #fretboard-name { min-height: 1.2em; font-weight: 600; }
 
+/* The paper's own fields, greyed together on a part that follows the
+   score's paper. A fieldset for the disabling, without its frame. */
+#ps-paperset { border: 0; padding: 0; margin: 0; min-width: 0; }
+#ps-paperset:disabled { opacity: .5; }
+
 /* Page setup: rows of small numbered fields, which is what every page
    dialog in the world looks like and is what people expect to find. */
 .ps-row {
@@ -3409,7 +3414,6 @@ input.wrong {
 .ps-row input { width: 6em; }
 #ps-room { min-height: 1.2em; }
 
-/* A new score's names: one column of wide fields, title first. */
 /* Space systems evenly: the page and system numbers sit inside their
    sentences. */
 .spacepages-choices label, label.spacepages-choices {

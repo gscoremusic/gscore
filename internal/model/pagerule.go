@@ -33,6 +33,17 @@ type PageRule struct {
 	// left at the top: spread down a whole sheet it looks like a mistake.
 	Spread bool    `json:",omitempty"`
 	Full   float64 `json:",omitempty"`
+
+	// MarginTop and MarginBottom are the top and bottom margins of each
+	// page, in millimetres, or nought for the paper's own. More room over
+	// the music of the first page, say, or less under the last.
+	//
+	// The top and the bottom and not the sides: how wide a system is gets
+	// settled when the music is laid into lines, before anything says
+	// which page each line will fall on, so the sides are the paper's —
+	// the score's, or a part's own.
+	MarginTop    float64 `json:",omitempty"`
+	MarginBottom float64 `json:",omitempty"`
 }
 
 // PageRuleAt is a page rule and the bar it begins at, as a part keeps its

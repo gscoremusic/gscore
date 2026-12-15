@@ -33,14 +33,39 @@ import (
 // margins of a page that is about to become landscape is one decision —
 // and sending them separately would re-engrave the score between each.
 
-// handlePageSetup reads or changes the paper.
+// The paper of whatever is on the screen: the score's, or the part's. A
+// part has its own once it is given one, and until then follows the
+// score's stood upright — see model.PartPage. The caller holds the lock.
+func (a *App) pageOnScreen() (model.Page, *model.Sheet) {
+	if sh := a.showingSheet(); sh != nil {
+		return model.PartPage(a.score.Page, sh.Page), sh
+	}
+	return a.score.Page, nil
+}
+
+// pageReply is the answer about the paper on the screen, saying whose it
+// is: of names the part, and own says the part has paper of its own.
+func pageReply(page model.Page, sh *model.Sheet) map[string]any {
+	out := pageAnswer(page)
+	if sh != nil {
+		out["of"] = sh.Name
+		out["own"] = sh.Page != nil
+	}
+	return out
+}
+
+// handlePageSetup reads or changes the paper of what is on the screen.
+//
+// On a part, reset=1 takes its own paper away and it follows the score's
+// again; anything else gives it paper of its own, starting from what it
+// was following.
 func (a *App) handlePageSetup(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		a.mu.RLock()
-		page := a.score.Page
+		page, sh := a.pageOnScreen()
 		a.mu.RUnlock()
-		writeJSON(w, pageAnswer(page))
+		writeJSON(w, pageReply(page, sh))
 		return
 	case http.MethodPost:
 	default:
@@ -51,15 +76,21 @@ func (a *App) handlePageSetup(w http.ResponseWriter, r *http.Request) {
 
 	a.lock()
 	defer a.mu.Unlock()
-	page := a.score.Page
+	page, sh := a.pageOnScreen()
 
 	// Back to whatever the program would do, which is not the same as
 	// setting every field to its default: a score that has chosen nothing
 	// follows the program as it changes, and one that has written the
-	// day's defaults into itself does not.
+	// day's defaults into itself does not. A part goes back to following
+	// the score.
 	if q.Get("reset") == "1" {
-		a.score.Page = model.Page{}
-		writeJSON(w, pageAnswer(a.score.Page))
+		if sh != nil {
+			sh.Page = nil
+		} else {
+			a.score.Page = model.Page{}
+		}
+		page, sh = a.pageOnScreen()
+		writeJSON(w, pageReply(page, sh))
 		return
 	}
 
@@ -135,8 +166,12 @@ func (a *App) handlePageSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	a.score.Page = page
-	writeJSON(w, pageAnswer(page))
+	if sh != nil {
+		sh.Page = &page
+	} else {
+		a.score.Page = page
+	}
+	writeJSON(w, pageReply(page, sh))
 }
 
 // pageAnswer is the setup as it stands, with the sizes on offer.

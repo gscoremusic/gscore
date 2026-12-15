@@ -293,6 +293,17 @@ type renderer struct {
 	// layouts and one document, so it is the document's first page that
 	// counts, not each layout's.
 	first bool
+	// baseTop and baseBottom are the document's own top and bottom
+	// margins, in points. A page whose rule gives it margins of its own is
+	// drawn with those in r.opt, and these are what the other pages have.
+	// See marginsAt. Only where based says they were set: a renderer that
+	// only cuts pages, as Fit's does, leaves r.opt as it is and its
+	// margins are the document's.
+	baseTop, baseBottom float64
+	based               bool
+	// flat says the options are a stand-in in staff spaces — see Bands —
+	// which have no millimetres to set a page's own margins in.
+	flat bool
 	// last says this renderer draws the last of the document's sections,
 	// so that its last page is the document's last and is the one the
 	// stamp goes on. A score and its parts are one document, and a stamp
@@ -305,10 +316,16 @@ func (r *renderer) run() {
 	// The mark goes on the first page of the document, and on the first
 	// page of anything that will be shared on its own.
 	first := r.first || r.opt.Label != ""
+	r.baseTop, r.baseBottom, r.based = r.opt.MarginTop, r.opt.MarginBottom, true
+	defer func() { r.opt.MarginTop, r.opt.MarginBottom = r.baseTop, r.baseBottom }()
 	bands := r.pages()
 	for n, band := range bands {
 		r.offset = band.top
 		r.shifts = r.spreadShifts(band)
+		// The page's own top and bottom, where its rule says: everything
+		// drawn on it — the music, the number at its foot, the mark at its
+		// head — is placed against them.
+		r.opt.MarginTop, r.opt.MarginBottom = r.marginsAt(band.top)
 		r.page = r.doc.NewPage(pdf.Point(r.opt.PageWidth), pdf.Point(r.opt.PageHeight))
 		r.page.SetGray(0)
 		if first {
@@ -569,10 +586,14 @@ type band struct{ top, bottom float64 }
 // further apart they are set than drawn: nothing on a page packed at the
 // top, and on a page spread to its foot the room that leaves shared out
 // between them. See spreadShifts.
+//
+// MarginTop and MarginBottom are the page's margins, in points: the
+// document's, or the ones its page rule gives it. See model.PageRule.
 type Band struct {
-	Top, Bottom float64
-	Systems     []float64
-	Gap         float64
+	Top, Bottom             float64
+	Systems                 []float64
+	Gap                     float64
+	MarginTop, MarginBottom float64
 }
 
 // Bands cuts a layout into the pieces that each go on one page, where a
@@ -583,13 +604,27 @@ type Band struct {
 // the middle of a staff — so the print page asks for these and puts each
 // one on a sheet of its own, and what comes out of the printer is what
 // comes out of the PDF.
+//
+// Every page the same height: the margins a page rule gives one page are
+// not seen. See PageBands, which has the paper to see them on.
 func Bands(lay *engrave.Layout, usable float64) []Band {
-	r := &renderer{lay: lay, opt: Options{
+	r := &renderer{lay: lay, flat: true, opt: Options{
 		PageHeight: usable, StaffSpace: 1,
 	}}
+	return r.bands()
+}
+
+// PageBands is Bands on the paper itself: the options the layout is
+// printed with, so that a page with margins of its own is cut to them.
+func PageBands(lay *engrave.Layout, opt Options) []Band {
+	return (&renderer{lay: lay, opt: opt}).bands()
+}
+
+func (r *renderer) bands() []Band {
 	var out []Band
 	for _, b := range r.pages() {
 		bd := Band{Top: b.top, Bottom: b.bottom}
+		bd.MarginTop, bd.MarginBottom = r.marginsAt(b.top)
 		for _, sys := range r.systemsIn(b) {
 			bd.Systems = append(bd.Systems, sys.Top)
 		}
@@ -618,6 +653,50 @@ func shiftAt(shifts []shift, v float64) float64 {
 	return by
 }
 
+// firstFrom is the first system that begins at a height of the drawing or
+// below it, which is the one a page beginning there begins with.
+func (r *renderer) firstFrom(top float64) (engrave.SystemPos, bool) {
+	for _, sys := range r.lay.Systems {
+		if sys.Top >= top-0.6 {
+			return sys, true
+		}
+	}
+	return engrave.SystemPos{}, false
+}
+
+// marginsAt is the top and bottom margins, in points, of the page that
+// begins at a height of the drawing: its rule's where it gives them, the
+// document's where not.
+func (r *renderer) marginsAt(top float64) (float64, float64) {
+	t, b := r.opt.MarginTop, r.opt.MarginBottom
+	if r.based {
+		t, b = r.baseTop, r.baseBottom
+	}
+	if r.flat {
+		return t, b
+	}
+	if sys, ok := r.firstFrom(top); ok {
+		if m := sys.Pages.MarginTop; m > 0 {
+			t = model.MMToPoints(m)
+		}
+		if m := sys.Pages.MarginBottom; m > 0 {
+			b = model.MMToPoints(m)
+		}
+	}
+	return t, b
+}
+
+// usableAt is how much of the page beginning at a height of the drawing
+// the music may fill, in staff spaces.
+func (r *renderer) usableAt(top float64) float64 {
+	t, b := r.marginsAt(top)
+	u := (r.opt.PageHeight - t - b) / r.opt.StaffSpace
+	if u <= 0 {
+		u = 1
+	}
+	return u
+}
+
 // systemsIn are the systems that begin on a page.
 func (r *renderer) systemsIn(b band) []engrave.SystemPos {
 	var out []engrave.SystemPos
@@ -642,7 +721,7 @@ func (r *renderer) spreadShifts(b band) []shift {
 	if len(systems) < 2 || !systems[0].Pages.Spread {
 		return nil
 	}
-	usable := (r.opt.PageHeight - r.opt.MarginTop - r.opt.MarginBottom) / r.opt.StaffSpace
+	usable := r.usableAt(b.top)
 	used := systems[len(systems)-1].Bottom - b.top
 	room := usable - used
 	if room <= 0 || used < systems[0].Pages.Full*usable {
@@ -749,7 +828,7 @@ func (r *renderer) pages() []band {
 			top, prev = at, at
 			continue
 		}
-		if at-top > usable {
+		if at-top > r.usableAt(top) {
 			if prev <= top {
 				// One piece too tall for a page even on its own, and
 				// nowhere to cut it. Print it and let it say so.
@@ -762,7 +841,7 @@ func (r *renderer) pages() []band {
 			out = append(out, band{top, prev - 0.5})
 			top = prev
 		}
-		if at-top <= usable {
+		if at-top <= r.usableAt(top) {
 			prev = at
 		}
 	}
