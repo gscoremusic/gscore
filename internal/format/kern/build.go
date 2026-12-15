@@ -199,9 +199,12 @@ func (r *reader) staff(st *staffOf, bounds []model.Duration, styles []string,
 				continue
 			}
 			voice, at := r.voice(evs, bounds[bi], length, v == 0)
+			// Known by its place in the bar, as the engraver knows it: a
+			// spine's second line with nothing in a bar is left out of it,
+			// and the third is then the bar's second.
 			for i, el := range voice.Elements {
 				if at[i] != nil {
-					list = append(list, placed{at: *at[i], voice: v, el: el, bar: bi})
+					list = append(list, placed{at: *at[i], voice: len(m.Voices), el: el, bar: bi})
 				}
 			}
 			m.Voices = append(m.Voices, voice)
@@ -211,7 +214,67 @@ func (r *reader) staff(st *staffOf, bounds []model.Duration, styles []string,
 
 	r.pedal(pedals, list)
 	r.octaves(octaves, list)
+	balanceSlurs(list)
 	return part, list
+}
+
+// balanceSlurs makes every slur of a staff one gscore can draw: begun and
+// ended in the same voice.
+//
+// Humdrum writes a slur where the music is and the voices come and go
+// under it: a phrase begun in the lower line of a divided staff ends after
+// the two have joined, in the one line left. gscore draws a slur within a
+// voice, so the end is moved to that voice's last note before it — the
+// same place, in the line the slur began in. A slur nothing ends is taken
+// off rather than drawn to the end of the piece.
+func balanceSlurs(list []placed) {
+	open := map[int][]*model.Marks{}
+	last := map[int]*model.Marks{}
+	for _, p := range list {
+		mk := marksOf(p.el)
+		if mk == nil {
+			continue
+		}
+		if mk.Grace != nil {
+			for _, g := range mk.Grace.Notes {
+				for k := 0; k < g.SlurStart; k++ {
+					open[p.voice] = append(open[p.voice], &g.Marks)
+				}
+			}
+		}
+		for k := mk.SlurStop; k > 0; k-- {
+			if n := len(open[p.voice]); n > 0 {
+				open[p.voice] = open[p.voice][:n-1]
+				continue
+			}
+			mk.SlurStop--
+			// The lowest voice with one open, so the answer is the same
+			// every time the file is read.
+			for v := 0; v < 16; v++ {
+				if starts := open[v]; len(starts) > 0 && last[v] != nil {
+					begun := starts[len(starts)-1]
+					open[v] = starts[:len(starts)-1]
+					if begun == last[v] {
+						// It would end on the note it begins on: a slur of
+						// one note is nothing, and is taken off.
+						begun.SlurStart--
+					} else {
+						last[v].SlurStop++
+					}
+					break
+				}
+			}
+		}
+		for k := 0; k < mk.SlurStart; k++ {
+			open[p.voice] = append(open[p.voice], mk)
+		}
+		last[p.voice] = mk
+	}
+	for _, starts := range open {
+		for _, mk := range starts {
+			mk.SlurStart--
+		}
+	}
 }
 
 // octaves draws the octave lines of a staff, and writes the notes under
@@ -299,6 +362,9 @@ func (r *reader) voice(evs []*event, start, length model.Duration, first bool) (
 	}
 	var graces []*model.Note
 	slashed := false
+	// Slurs that end on a grace note: gscore ends a slur on a note of the
+	// bar, so they end on the note the grace notes lean on.
+	graceStops := 0
 	var tupletFrom = -1
 	var tupletSum model.Duration
 	var tupletOf [2]int
@@ -318,10 +384,19 @@ func (r *reader) voice(evs []*event, start, length model.Duration, first bool) (
 			if t.rest {
 				continue
 			}
-			for _, n := range t.notes {
+			for i, n := range t.notes {
 				g := &model.Note{Pitch: n.pitch, Dur: model.Duration{Num: 1, Den: t.base}}
+				// A slur written on a grace note starts there — the curve
+				// from the small note into the one it leans on, or a phrase
+				// that begins with it. Left off, its end was left to close
+				// whatever other slur was open, which drew a line across
+				// four bars of the 32nd sonata.
+				if i == 0 {
+					g.SlurStart = t.slurStart
+				}
 				graces = append(graces, g)
 			}
+			graceStops += t.slurStop
 			slashed = slashed || t.slashed
 			continue
 		}
@@ -337,6 +412,8 @@ func (r *reader) voice(evs []*event, start, length model.Duration, first bool) (
 				mk.Grace = &model.GraceGroup{Notes: graces, Slashed: slashed}
 				graces, slashed = nil, false
 			}
+			mk.SlurStop += graceStops
+			graceStops = 0
 		}
 		v.Elements = append(v.Elements, el)
 		a := e.at

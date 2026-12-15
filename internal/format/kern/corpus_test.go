@@ -31,7 +31,7 @@ func TestCorpus(t *testing.T) {
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "*.krn"))
 	missed := map[string]int{}
-	bars, odd, failed := 0, 0, 0
+	bars, odd, failed, slurs := 0, 0, 0, 0
 	for _, f := range files {
 		fh, err := os.Open(f)
 		if err != nil {
@@ -50,6 +50,37 @@ func TestCorpus(t *testing.T) {
 			continue
 		}
 		for _, part := range s.Parts {
+			// Every slur begun is ended, in its own voice.
+			open := map[int]int{}
+			for _, m := range part.Measures {
+				for vi, v := range m.Voices {
+					for _, el := range v.Elements {
+						mk := marksOf(el)
+						if mk == nil {
+							continue
+						}
+						if mk.Grace != nil {
+							for _, g := range mk.Grace.Notes {
+								open[vi] += g.SlurStart
+							}
+						}
+						if open[vi] -= mk.SlurStop; open[vi] < 0 {
+							slurs++
+							if slurs <= 6 {
+								t.Logf("%s: a slur ends that was not begun, in voice %d", filepath.Base(f), vi)
+							}
+							open[vi] = 0
+						}
+						open[vi] += mk.SlurStart
+					}
+				}
+			}
+			for v, n := range open {
+				if n > 0 && slurs < 6 {
+					t.Logf("%s: %d slurs left open in voice %d", filepath.Base(f), n, v)
+				}
+				slurs += n
+			}
 			for mi, m := range part.Measures {
 				bars++
 				want := part.Measures[mi].Voices[0].Duration()
@@ -74,5 +105,8 @@ func TestCorpus(t *testing.T) {
 	for _, k := range keys {
 		t.Logf("%4d files: %s", missed[k], k)
 	}
-	t.Logf("%d files, %d failed; %d bars, %d whose voices disagree", len(files), failed, bars, odd)
+	t.Logf("%d files, %d failed; %d bars, %d whose voices disagree; %d slurs that do not pair", len(files), failed, bars, odd, slurs)
+	if slurs > 0 {
+		t.Errorf("%d slurs begun and not ended in their voice, or ended and not begun", slurs)
+	}
 }

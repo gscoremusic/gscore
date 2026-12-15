@@ -163,14 +163,12 @@ func (t *token) parseNote(s string, first bool) (noteTok, string, bool) {
 			default:
 				undo()
 			}
+		// A slur belongs to the event, and is written on whichever note of
+		// a chord the encoder put it on — the last as often as the first.
 		case c == '(':
-			if first {
-				t.slurStart++
-			}
+			t.slurStart++
 		case c == ')':
-			if first {
-				t.slurStop++
-			}
+			t.slurStop++
 		case c == '[':
 			n.tieStart = true
 		case c == ']':
