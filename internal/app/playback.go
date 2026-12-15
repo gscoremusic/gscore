@@ -597,6 +597,9 @@ func buildPlayback(s *model.Score) Playback {
 			}
 		}
 	}
+	// The chord symbols, where the score asks to hear them, over the same
+	// bars. See chordplay.go.
+	addChordSymbols(&out, s, order, starts, tempos)
 	trimTimes(out.Events)
 	return out
 }

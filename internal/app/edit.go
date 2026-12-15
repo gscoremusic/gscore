@@ -182,6 +182,19 @@ func (a *App) handleInsert(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case q.Get("kind") == "rest":
 		el = &model.Rest{Dur: dur}
+	case q.Get("kind") == "slash":
+		// A rhythmic slash, typed as a note is: on the middle line, as the
+		// slashes a bar is filled with are, whatever the cursor points at.
+		// A quarter or longer has no stem, which is the chart's slash on
+		// the beat; shorter ones keep theirs, for the beams that say the
+		// rhythm. Not played: see the chord symbols, which are.
+		n := &model.Note{
+			Pitch: engrave.PitchForStep(p.ClefAt(measIdx), 4),
+			Dur:   dur,
+			Head:  model.HeadSlash,
+		}
+		n.Stemless = dur.Cmp(model.Duration{Num: 1, Den: 4}) >= 0
+		el = n
 	case p.Clef == model.Percussion:
 		// A drum staff's lines carry no pitches: a position names an
 		// instrument. The note still has a pitch, because everything else —
@@ -2523,6 +2536,12 @@ func (a *App) handleStaff(w http.ResponseWriter, r *http.Request) {
 			restringPart(p)
 			changed = append(changed, "tablature")
 		}
+	}
+	// Whether this staff's chord symbols are the piece's — printed in every
+	// part — or its own. See model.Part.ChordStaff.
+	if v := q.Get("chordStaff"); v != "" {
+		p.ChordStaff = v == "1"
+		changed = append(changed, "chordStaff")
 	}
 	if v := q.Get("hidden"); v != "" {
 		// A decision about the page, not about the music: a hidden staff

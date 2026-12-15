@@ -1956,9 +1956,6 @@ async function action(name) {
     case "set-tempo":
       await setTempoDialog();
       break;
-    case "set-header":
-      await setHeaderDialog();
-      break;
     case "set-key":
       await openKeyPicker(state.selection?.part ?? 0);
       break;
@@ -2009,10 +2006,13 @@ async function action(name) {
     case "pair-tab": await pairTabDialog(); break;
     case "remove-staff": await removeStaff(); break;
     case "hide-staff": await toggleStaffShown(); break;
+    case "chord-staff": await chordStaffDialog(); break;
+    case "chord-sound": await chordSoundDialog(); break;
     case "show-all-staves": await showAllStaves(); break;
     case "staff-up": await moveStaff(-1); break;
     case "staff-down": await moveStaff(1); break;
     case "page-setup": await pageSetupDialog(); break;
+    case "space-pages": await spacePagesDialog(); break;
     case "play-in": await playInDialog(); break;
     case "midi-input": await midiDialog(); midiTick(); break;
     case "voice-input": if (voiceIn.on) stopVoice(); else await startVoice(); break;
@@ -2145,4 +2145,7 @@ function markMode() {
   const tick = document.createElement("kbd");
   tick.textContent = "✓";
   target.appendChild(tick);
+  // The printed pages are spaced from the paginated view, which stands for
+  // them; the strip has no pages to space.
+  for (const b of $$('[data-action="space-pages"]')) b.disabled = state.mode === "strip";
 }

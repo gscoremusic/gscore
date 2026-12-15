@@ -284,6 +284,10 @@ type renderer struct {
 	page *pdf.Page
 	// offset is how far down the layout this page starts, in staff spaces.
 	offset float64
+	// shifts are how far each system on this page is moved down to spread
+	// them to its foot, from the height in the drawing it begins at. Empty
+	// on a page that is not spread. See spreadShifts.
+	shifts []shift
 	// first says this renderer draws the first page of the document, which
 	// is the one that carries the maker's mark. A book of tunes is many
 	// layouts and one document, so it is the document's first page that
@@ -304,6 +308,7 @@ func (r *renderer) run() {
 	bands := r.pages()
 	for n, band := range bands {
 		r.offset = band.top
+		r.shifts = r.spreadShifts(band)
 		r.page = r.doc.NewPage(pdf.Point(r.opt.PageWidth), pdf.Point(r.opt.PageHeight))
 		r.page.SetGray(0)
 		if first {
@@ -328,7 +333,7 @@ func (r *renderer) run() {
 		r.page.Restore()
 		r.pageNumber(n+1, len(bands))
 		if n == 0 {
-			r.copyright()
+			r.copyright(len(bands))
 		}
 		// The foot of the document's last page, which is where a printer
 		// puts a block of their own.
@@ -378,15 +383,75 @@ func (r *renderer) pageNumber(n, total int) {
 // copyright writes the score's copyright along the foot of its first page,
 // centred, over where the page number goes: the place a published score
 // prints it, and the one place it is looked for.
-func (r *renderer) copyright() {
-	c := strings.TrimSpace(r.opt.Copyright)
+//
+// Within the page margins, wrapped onto as many lines as it takes and set
+// smaller where the margin has not the room for them at full size. Drawn as
+// one line, a long notice — an edition, its sources and its licence — ran
+// off both edges of the paper.
+func (r *renderer) copyright(total int) {
+	c := strings.Join(strings.Fields(r.opt.Copyright), " ")
 	if c == "" {
 		return
 	}
-	w := float64(r.page.TextWidth(r.text, pdf.Point(numberSize), c))
-	baseline := r.opt.MarginBottom/2 - numberSize*0.36 + numberSize*1.5
-	r.page.Text(r.text, pdf.Point(numberSize),
-		pdf.Point((r.opt.PageWidth-w)/2), pdf.Point(baseline), c)
+	width := r.opt.PageWidth - r.opt.MarginLeft - r.opt.MarginRight
+	if width <= 0 {
+		width = r.opt.PageWidth
+	}
+	// The room it has: from just under the music down to just over the
+	// page number, or to near the edge of the paper where there is none.
+	top := r.opt.MarginBottom - 2
+	bottom := 6.0
+	if r.opt.PageNumbers && total >= 2 {
+		bottom = r.opt.MarginBottom/2 - numberSize*0.36 + numberSize*0.75 + 2
+	}
+	room := top - bottom
+
+	size, lines := copyrightSmallest, []string(nil)
+	for s := float64(numberSize); s >= copyrightSmallest; s -= 0.5 {
+		lines = r.wrap(c, s, width)
+		if float64(len(lines))*s*copyrightLeading <= room {
+			size = s
+			break
+		}
+		size = s
+	}
+	baseline := top - size*0.75
+	for _, line := range lines {
+		w := float64(r.page.TextWidth(r.text, pdf.Point(size), line))
+		r.page.Text(r.text, pdf.Point(size),
+			pdf.Point((r.opt.PageWidth-w)/2), pdf.Point(baseline), line)
+		baseline -= size * copyrightLeading
+	}
+}
+
+// copyrightSmallest is as small as a copyright notice is set, in points,
+// and copyrightLeading is its line spacing, as a share of the type size.
+const (
+	copyrightSmallest = 5.0
+	copyrightLeading  = 1.15
+)
+
+// wrap breaks words into lines no wider than width at this size. A word
+// wider than the line on its own has a line to itself.
+func (r *renderer) wrap(text string, size, width float64) []string {
+	var lines []string
+	line := ""
+	for _, word := range strings.Fields(text) {
+		try := word
+		if line != "" {
+			try = line + " " + word
+		}
+		if line != "" && float64(r.page.TextWidth(r.text, pdf.Point(size), try)) > width {
+			lines = append(lines, line)
+			line = word
+			continue
+		}
+		line = try
+	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	return lines
 }
 
 // labelSize is the type an instrument's name is set in, in points.
@@ -499,7 +564,16 @@ func (r *renderer) stamp() {
 type band struct{ top, bottom float64 }
 
 // Band is a stretch of a drawing that goes on one page, in staff spaces.
-type Band struct{ Top, Bottom float64 }
+//
+// Systems are where each system on it begins, top first, and Gap how much
+// further apart they are set than drawn: nothing on a page packed at the
+// top, and on a page spread to its foot the room that leaves shared out
+// between them. See spreadShifts.
+type Band struct {
+	Top, Bottom float64
+	Systems     []float64
+	Gap         float64
+}
 
 // Bands cuts a layout into the pieces that each go on one page, where a
 // page holds `usable` staff spaces of height.
@@ -515,7 +589,69 @@ func Bands(lay *engrave.Layout, usable float64) []Band {
 	}}
 	var out []Band
 	for _, b := range r.pages() {
-		out = append(out, Band{Top: b.top, Bottom: b.bottom})
+		bd := Band{Top: b.top, Bottom: b.bottom}
+		for _, sys := range r.systemsIn(b) {
+			bd.Systems = append(bd.Systems, sys.Top)
+		}
+		if sh := r.spreadShifts(b); len(sh) > 0 {
+			bd.Gap = sh[0].by
+		}
+		out = append(out, bd)
+	}
+	return out
+}
+
+// shift is how far the systems from one height of the drawing down are
+// moved on the page.
+type shift struct{ at, by float64 }
+
+// shiftAt is how far a height of the drawing is moved on the page: by the
+// last system beginning at or above it.
+func shiftAt(shifts []shift, v float64) float64 {
+	by := 0.0
+	for _, s := range shifts {
+		if v+1e-6 < s.at {
+			break
+		}
+		by = s.by
+	}
+	return by
+}
+
+// systemsIn are the systems that begin on a page.
+func (r *renderer) systemsIn(b band) []engrave.SystemPos {
+	var out []engrave.SystemPos
+	for _, sys := range r.lay.Systems {
+		if sys.Top >= b.top-0.6 && sys.Top < b.bottom {
+			out = append(out, sys)
+		}
+	}
+	return out
+}
+
+// spreadShifts spreads a page's systems down to its foot, where the page
+// rule over it says to and its music fills enough of it: the room left
+// under the last of them shared out evenly between them all, the first
+// staying where it is. See model.PageRule.
+//
+// Only a page with two systems or more, since one system has nothing to be
+// spread from; and never further than the page, so a page that is already
+// full is left as it is.
+func (r *renderer) spreadShifts(b band) []shift {
+	systems := r.systemsIn(b)
+	if len(systems) < 2 || !systems[0].Pages.Spread {
+		return nil
+	}
+	usable := (r.opt.PageHeight - r.opt.MarginTop - r.opt.MarginBottom) / r.opt.StaffSpace
+	used := systems[len(systems)-1].Bottom - b.top
+	room := usable - used
+	if room <= 0 || used < systems[0].Pages.Full*usable {
+		return nil
+	}
+	gap := room / float64(len(systems)-1)
+	var out []shift
+	for i, sys := range systems[1:] {
+		out = append(out, shift{at: sys.Top, by: gap * float64(i+1)})
 	}
 	return out
 }
@@ -548,20 +684,39 @@ func (r *renderer) pages() []band {
 	// ends and another begins, and a movement begins on a page of its own:
 	// run on, the Presto of the Moonlight sonata started halfway along a
 	// system that ends the Allegretto, in another key and another meter.
+	//
+	// And so is the one a page rule makes: a page begins where one is
+	// written, and turns once it holds as many systems as the rule says.
+	// See model.PageRule.
 	type cut struct {
 		at     float64
 		forced bool
+		system int // the system beginning here, or -1 between staves
 	}
 	cuts := []cut{}
 	for i, sys := range systems {
 		if i > 0 {
-			cuts = append(cuts, cut{sys.Top, sys.StartsSection})
+			cuts = append(cuts, cut{sys.Top, sys.StartsSection || sys.StartsPage, i})
 		}
 		if sys.Bottom-sys.Top > usable {
 			for _, at := range r.staffCuts(sys, usable) {
-				cuts = append(cuts, cut{at, false})
+				cuts = append(cuts, cut{at, false, -1})
 			}
 		}
+	}
+	// full says the page from top already holds as many systems as the
+	// rule over its first one allows, before system i.
+	full := func(top float64, i int) bool {
+		first, held := -1, 0
+		for j := 0; j < i; j++ {
+			if systems[j].Top >= top-0.6 {
+				if first < 0 {
+					first = j
+				}
+				held++
+			}
+		}
+		return first >= 0 && systems[first].Pages.Systems > 0 && held >= systems[first].Pages.Systems
 	}
 	// The drawing ends where the music does, not where its canvas does.
 	// The white under the last system is the drawing's own margin and the
@@ -573,7 +728,7 @@ func (r *renderer) pages() []band {
 	if end <= 0 || end > r.lay.Height {
 		end = r.lay.Height
 	}
-	cuts = append(cuts, cut{end, false})
+	cuts = append(cuts, cut{end, false, -1})
 	sort.Slice(cuts, func(a, b int) bool { return cuts[a].at < cuts[b].at })
 
 	var out []band
@@ -589,7 +744,7 @@ func (r *renderer) pages() []band {
 		at := c.at
 		// A movement begins a page whether or not the one before it is
 		// full.
-		if c.forced && at > top {
+		if (c.forced || c.system > 0 && full(top, c.system)) && at > top {
 			out = append(out, band{top, at - 0.5})
 			top, prev = at, at
 			continue
@@ -723,7 +878,7 @@ func (r *renderer) x(v float64) pdf.Point {
 }
 
 func (r *renderer) y(v float64) pdf.Point {
-	return pdf.Point(r.opt.PageHeight-r.opt.MarginTop) - pdf.Point(v-r.offset)*r.s
+	return pdf.Point(r.opt.PageHeight-r.opt.MarginTop) - pdf.Point(v-r.offset+shiftAt(r.shifts, v))*r.s
 }
 
 // visible says whether something at this height belongs on this page.

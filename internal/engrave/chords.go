@@ -12,6 +12,7 @@ package engrave
 
 import (
 	"math"
+	"sort"
 	"strings"
 
 	"github.com/stricaud/gscore/internal/smufl"
@@ -115,6 +116,28 @@ func (e *engraver) partChordRoom(p *model.Part, start, end int) float64 {
 		return 0
 	}
 	room := 0.0
+	// The top staff of a system prints the chord staves' chords where they
+	// are not drawn, and needs their room as well as its own.
+	if p == e.borrower {
+		for _, l := range e.chordLenders() {
+			if l == p {
+				continue
+			}
+			if r := e.ownChordRoom(l, start, end); r > room {
+				room = r
+			}
+		}
+	}
+	if r := e.ownChordRoom(p, start, end); r > room {
+		room = r
+	}
+	return room
+}
+
+// ownChordRoom is how much room the chord symbols written on one staff
+// need above it.
+func (e *engraver) ownChordRoom(p *model.Part, start, end int) float64 {
+	room := 0.0
 	{
 		for mi := start; mi < end && mi < len(p.Measures); mi++ {
 			for _, v := range p.Measures[mi].Voices {
@@ -195,6 +218,9 @@ type pendingChord struct {
 	// Which element it belongs to, so that what is drawn can be pointed at
 	// afterwards.
 	part, measure, ref int
+	// borrowed says it was written on a chord staff that is not drawn
+	// here: it is printed for reading and is not this staff's to edit.
+	borrowed bool
 }
 
 // waitChord holds a chord symbol back until the staff is drawn.
@@ -251,9 +277,20 @@ func (e *engraver) placeChords(sky *skyline, x0, x1 float64) {
 	if plain := e.y - chordRise; y > plain {
 		y = plain
 	}
+	// Left to right, so a symbol lent by a chord staff can be kept clear of
+	// the one before it. A staff's own symbols booked their room when the
+	// bar was spaced; a lent one lands wherever its moment falls over
+	// music it was not spaced with, and is moved along rather than
+	// printed through its neighbour.
+	sort.SliceStable(row, func(i, j int) bool { return row[i].x < row[j].x })
+	clear := math.Inf(-1)
 	for _, p := range row {
+		if p.borrowed && p.x < clear {
+			p.x = clear
+		}
 		e.drawChordSymbol(p.c, p.x, y)
 		w := e.chordWidth(p.c)
+		clear = p.x + w + chordSymbolGap
 		top := y - chordSize
 		if p.c.Frame != nil {
 			top -= frameRise + frameHeight
@@ -263,7 +300,7 @@ func (e *engraver) placeChords(sky *skyline, x0, x1 float64) {
 		// Where it landed, so the editor can point at it. The same box the
 		// outline uses, since that is the room the symbol occupies.
 		e.lay.Chords = append(e.lay.Chords, ChordPos{
-			Part: p.part, Measure: p.measure, Ref: p.ref,
+			Part: p.part, Measure: p.measure, Ref: p.ref, Lent: p.borrowed,
 			X: p.x, Y: top, Width: w, Height: bottom - top,
 			Name: p.c.String(), Frets: p.c.Frame.Spell(),
 		})
@@ -864,4 +901,148 @@ func maxInt(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// chordLenders are the chord staves of the score that are not drawn in this
+// engraving: a part leaves out every staff that is not its own, and a
+// chord staff can be hidden in the score. Their chord symbols are printed
+// over the top staff of each system instead. See model.Part.ChordStaff.
+func (e *engraver) chordLenders() []*model.Part {
+	if e.lendersKnown {
+		return e.lenders
+	}
+	e.lendersKnown = true
+	for _, p := range e.score.Parts {
+		if p.ChordStaff && p.Hidden && !p.Mirrors() {
+			e.lenders = append(e.lenders, p)
+		}
+	}
+	return e.lenders
+}
+
+// borrowChords queues, over the top staff of a system, the chord symbols
+// the chord staves not drawn here have in this bar.
+//
+// Each goes at its own moment of the bar: over the note of this staff
+// that starts there, and between two notes in proportion where none does
+// — a horn holding a whole note under two changes still reads both, each
+// over the beat it falls on. Where this staff already has a chord symbol
+// of its own at that moment, its own is the one printed.
+func (e *engraver) borrowChords(part *model.Part, b measureBox, items []*placed, end float64) {
+	if part != e.borrower || e.staffMirrors {
+		return
+	}
+	lenders := e.chordLenders()
+	if len(lenders) == 0 {
+		return
+	}
+	key := func(d model.Duration) int64 { return int64(math.Round(d.Float() * 1e6)) }
+	taken := map[int64]bool{}
+	for _, p := range items {
+		if m := p.marks(); m != nil && m.Chord != nil {
+			taken[key(p.start)] = true
+		}
+	}
+	bar := e.score.MeasureDuration(b.index)
+	for _, l := range lenders {
+		if l == part || b.index >= len(l.Measures) {
+			continue
+		}
+		for _, v := range l.Measures[b.index].Voices {
+			if v == nil {
+				continue
+			}
+			at := model.Duration{Num: 0, Den: 1}
+			for _, el := range v.Elements {
+				if mk := marksOf(el); mk != nil && mk.Chord != nil && !taken[key(at)] {
+					taken[key(at)] = true
+					e.chordRow = append(e.chordRow, pendingChord{
+						c: mk.Chord, x: e.chordTimeX(items, at, bar, end),
+						part: e.partIndex, measure: b.index, ref: -1,
+						borrowed: true,
+					})
+				}
+				at = at.Add(el.Duration())
+			}
+		}
+	}
+}
+
+// chordTimeX is where a chord symbol falling at a moment of the bar starts:
+// where the note that begins there starts, as a staff's own symbol does,
+// and in proportion between two notes where none begins there.
+func (e *engraver) chordTimeX(items []*placed, at, bar model.Duration, end float64) float64 {
+	for _, p := range items {
+		if p.symbol == nil && p.start.Cmp(at) == 0 {
+			if p.fullBar {
+				return p.beatX
+			}
+			return p.x
+		}
+	}
+	return e.figureTime(items, at, bar, end) - e.noteheadWidth(model.Quarter)/2
+}
+
+// lentChordRoom is how wide a bar of the top staff has to be to print the
+// chords lent to it by the chord staves not drawn here, each at its own
+// moment of the bar and clear of the next.
+//
+// A lent chord is placed by when it falls, so the bar is wide enough when
+// the stretch of it from one chord's moment to the next holds that chord:
+// the bar is the widest of those stretches, scaled up to the whole bar.
+// Nothing where nothing is lent.
+func (e *engraver) lentChordRoom(top *model.Part, mi int) float64 {
+	lenders := e.chordLenders()
+	if len(lenders) == 0 || top.Mirrors() {
+		return 0
+	}
+	bar := e.score.MeasureDuration(mi).Float()
+	if bar <= 0 {
+		return 0
+	}
+	type lent struct{ at, width float64 }
+	var row []lent
+	seen := map[int64]bool{}
+	for _, l := range lenders {
+		if l == top || mi >= len(l.Measures) {
+			continue
+		}
+		for _, v := range l.Measures[mi].Voices {
+			if v == nil {
+				continue
+			}
+			at := 0.0
+			for _, el := range v.Elements {
+				if mk := marksOf(el); mk != nil && mk.Chord != nil {
+					key := int64(math.Round(at * 1e6))
+					if !seen[key] {
+						seen[key] = true
+						row = append(row, lent{at, e.chordWidth(mk.Chord)})
+					}
+				}
+				at += el.Duration().Float()
+			}
+		}
+	}
+	if len(row) == 0 {
+		return 0
+	}
+	sort.Slice(row, func(i, j int) bool { return row[i].at < row[j].at })
+	need := 0.0
+	for i, c := range row {
+		next := bar
+		if i+1 < len(row) {
+			next = row[i+1].at
+		}
+		span := next - c.at
+		if span <= 1e-9 {
+			continue
+		}
+		if w := (c.width + chordSymbolGap) * bar / span; w > need {
+			need = w
+		}
+	}
+	// And the air at the head of the bar before its first note, which the
+	// bar's own spacing leaves and the chord at its first beat starts from.
+	return need + e.opt.Spacings.AfterBarline
 }

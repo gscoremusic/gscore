@@ -753,6 +753,8 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 		"/api/drumcycle":        a.handleDrumCycle,
 		"/api/retune":           a.handleRetune,
 		"/api/pagesetup":        a.handlePageSetup,
+		"/api/chordsound":       a.handleChordSound,
+		"/api/pages":            a.handlePages,
 		"/api/crossstaff":       a.handleCrossStaff,
 		"/api/fretchord":        a.handleFretChord,
 		"/api/dynamic":          a.handleDynamic,
@@ -1271,6 +1273,8 @@ type partInfo struct {
 	TransposeSemitones int `json:"transposeSemitones"`
 	// Hidden says the staff is out of the drawing but still in the score.
 	Hidden bool `json:"hidden,omitempty"`
+	// ChordStaff says its chord symbols are printed in every part.
+	ChordStaff bool `json:"chordStaff,omitempty"`
 	// StaffLines is how many lines the staff is ruled with where it is not
 	// the usual five: one, for a drum that has no pitch.
 	StaffLines int `json:"staffLines,omitempty"`
@@ -1450,6 +1454,7 @@ func (a *App) handleInfo(w http.ResponseWriter, r *http.Request) {
 			Time: p.Time.String(), Measures: len(p.Measures), Notes: notes,
 			TransposeSemitones: p.Transpose.Semitones(),
 			Hidden:             p.Hidden,
+			ChordStaff:         p.ChordStaff,
 			StaffLines:         p.StaffLines,
 			Tab:                tabOf(p),
 			MirrorOf:           p.MirrorOf,
@@ -1836,18 +1841,47 @@ func (a *App) handlePrint(w http.ResponseWriter, r *http.Request) {
 		// PDF makes, so the two come out the same.
 		usable := (po.PageHeight - po.MarginTop - po.MarginBottom) / po.StaffSpace
 		for b, band := range gpdf.Bands(lay, usable) {
+			// One drawing for the page, or — where the page is spread to
+			// its foot — one for each system, set in a column as tall as
+			// the page with the room shared out between them, which is
+			// what the PDF does with the same page.
+			slices := [][2]float64{{band.Top, band.Bottom}}
+			spread := band.Gap > 0 && len(band.Systems) > 1
+			if spread {
+				slices = slices[:0]
+				for k := range band.Systems {
+					from, to := band.Systems[k], band.Bottom
+					if k == 0 {
+						from = band.Top
+					}
+					if k+1 < len(band.Systems) {
+						to = band.Systems[k+1]
+					}
+					slices = append(slices, [2]float64{from, to})
+				}
+			}
 			var drawing strings.Builder
-			// Less the engraver's own border at the sides, as the PDF
-			// leaves it off: the page margins are the margins.
-			ropt.Crop = &svg.Box{
-				X0: lay.Inset, Y0: band.Top,
-				X1: lay.Width - lay.Inset, Y1: band.Bottom,
+			for _, sl := range slices {
+				// Less the engraver's own border at the sides, as the PDF
+				// leaves it off: the page margins are the margins.
+				ropt.Crop = &svg.Box{
+					X0: lay.Inset, Y0: sl[0],
+					X1: lay.Width - lay.Inset, Y1: sl[1],
+				}
+				if err := svg.Render(&drawing, lay, ropt); err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+				ropt.EmbedFont = false
 			}
-			if err := svg.Render(&drawing, lay, ropt); err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
+			if spread {
+				// A hair under the page, so rounding cannot push the
+				// last system onto a sheet of its own.
+				tall := model.PointsToMM(po.PageHeight-po.MarginTop-po.MarginBottom) - 1
+				fmt.Fprintf(&body, `<section class="spread" style="height:%.1fmm">`, tall)
+			} else {
+				body.WriteString(`<section>`)
 			}
-			body.WriteString(`<section>`)
 			// The maker's mark, on the first sheet and nowhere else —
 			// where the PDF of the same score puts it, so that printing
 			// and exporting give the same document. In the top corner,
@@ -1859,7 +1893,13 @@ func (a *App) handlePrint(w http.ResponseWriter, r *http.Request) {
 			if sec.heading != "" && b == 0 {
 				fmt.Fprintf(&body, `<h2>%s</h2>`, html.EscapeString(sec.heading))
 			}
-			body.WriteString(drawing.String())
+			if spread {
+				body.WriteString(`<div class="systems">`)
+				body.WriteString(drawing.String())
+				body.WriteString(`</div>`)
+			} else {
+				body.WriteString(drawing.String())
+			}
 			body.WriteString(`</section>`)
 			ropt.EmbedFont = false
 		}
@@ -1886,6 +1926,11 @@ func (a *App) handlePrint(w http.ResponseWriter, r *http.Request) {
             break-inside: avoid; page-break-inside: avoid; }
   section:first-of-type { break-before: auto; page-break-before: auto; }
   h2 { font: 600 14pt Georgia, "Times New Roman", serif; margin: 0 0 6mm; }
+  /* A page spread to its foot: its systems in a column as tall as the
+     page, the room left over shared out between them. */
+  section.spread { display: flex; flex-direction: column; }
+  section.spread .systems { flex: 1; display: flex; flex-direction: column;
+                            justify-content: space-between; }
   @media screen { body { padding: 16px; } section { margin-bottom: 24px; } }
 </style></head>
 <body>%s<script>
@@ -1936,6 +1981,16 @@ func partLabel(p *model.Part) string {
 func onePart(s *model.Score, p *model.Part) *model.Score {
 	out := *s
 	out.Parts = []*model.Part{p}
+	// The chord staves go with it, put away: their chord symbols are
+	// printed over this part's staff, which is what a chord staff is for.
+	// See model.Part.ChordStaff.
+	for _, c := range s.Parts {
+		if c.ChordStaff && c != p {
+			lent := *c
+			lent.Hidden = true
+			out.Parts = append(out.Parts, &lent)
+		}
+	}
 	// The subtitle is left as the score's own. It used to be overwritten
 	// with the name of the instrument, which is a second place to say what
 	// is already written in the margin of the first page — and it was

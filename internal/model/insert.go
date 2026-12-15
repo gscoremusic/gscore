@@ -136,6 +136,11 @@ func (s *Score) shiftBarIndices(at, count, onlyPart int) {
 					sh.Breaks[i] = b + count
 				}
 			}
+			for i := range sh.Pages {
+				if sh.Pages[i].At >= at {
+					sh.Pages[i].At += count
+				}
+			}
 		}
 		// A cue names bars of the staff it is taken from.
 		for i := range sh.Cues {
@@ -279,6 +284,20 @@ func (s *Score) clampBarIndices(at int) {
 			kept = append(kept, b)
 		}
 		sh.Breaks = kept
+		// The page rules the same way, the later of two that land on one
+		// bar being the one kept: it is the one in force after it.
+		if sh.Pages != nil {
+			kept := sh.Pages[:0]
+			for _, r := range sh.Pages {
+				r.At = hold(r.At)
+				if n := len(kept); n > 0 && kept[n-1].At == r.At {
+					kept[n-1] = r
+					continue
+				}
+				kept = append(kept, r)
+			}
+			sh.Pages = kept
+		}
 		for i := range sh.Cues {
 			sh.Cues[i].At = hold(sh.Cues[i].At)
 		}

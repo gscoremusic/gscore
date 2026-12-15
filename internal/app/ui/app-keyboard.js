@@ -1020,6 +1020,9 @@ const KEY_BINDINGS = [
             : state.selection?.clefChange || state.selection?.signChange
               ? openChange()
               : insertAtSelection(true)) },
+  { id: "write-slash", keys: "/", group: "Writing",
+    label: "Write a rhythmic slash of the same length",
+    run: () => void insertAtSelection(false, false, true) },
   { id: "chord-note", keys: "Mod+Space", group: "Writing",
     label: "Add another notehead to the note just written",
     run: () => void chordAtCursor() },
@@ -1149,11 +1152,10 @@ const KEY_BINDINGS = [
     label: "Crescendo over what is picked up", run: () => action("hairpin-cresc") },
   { id: "hairpin-dim", menu: "hairpin-dim", keys: ">", group: "Marks",
     label: "Diminuendo over what is picked up", run: () => action("hairpin-dim") },
-  // The tie and the slur already answer to T and S. These are the keys
-  // NoteWorthy uses, kept as well rather than instead: a second key for a
-  // thing already bound costs nothing, and either hand is right.
-  { id: "tie-slash", keys: "/", group: "Marks",
-    label: "Tie — the same as T", run: () => action("tie") },
+  // The slur already answers to S. This is the key NoteWorthy uses, kept
+  // as well rather than instead: a second key for a thing already bound
+  // costs nothing, and either hand is right. / was the tie's second key the
+  // same way, and gave it up to the slash it pictures: T still ties.
   { id: "slur-semicolon", keys: ";", group: "Marks",
     label: "Slur — the same as S", run: () => action("slur") },
 

@@ -47,5 +47,18 @@ test("filling writes the voice the cursor is on, run by run", () => {
 test("rhythmic slashes go on and come off with one command, a bar at a time too", () => {
   const toggle = grab("toggleRhythmicSlashes");
   assert.ok(toggle.includes('shape: "slash", toggle: "1"'));
-  assert.ok(toggle.includes("selectedBars(sel)"), "a bar picked up is not every note in it");
+  assert.ok(toggle.includes("markBarNotes("), "a bar picked up is not every note in it");
+  assert.ok(grab("markBarNotes").includes("selectedBars(sel)"));
+});
+
+test("a notehead from the Notehead menu goes on every note of the bars picked up", () => {
+  for (const name of ["setNotehead", "bracketNotehead"]) {
+    const fn = grab(name);
+    assert.ok(fn.includes("state.selection?.bar") && fn.includes('markBarNotes("notehead"'),
+      `${name} changes one note of a bar picked up`);
+  }
+  // Every note, in every voice, in one request.
+  const each = grab("markBarNotes");
+  assert.ok(each.includes("e.voice || 0"));
+  assert.ok(each.includes('sel: targets.join(",")'));
 });

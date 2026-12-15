@@ -288,11 +288,13 @@ test("a score nobody has started yet opens on an empty list", () => {
  */
 
 test("over a score with music, nothing lays the staves out again", () => {
+  // One OK, and over a score with music what it does to the staves is name
+  // them: making them again is only for a score with none.
+  const ok = grab("applySetupAll");
+  assert.match(ok, /if \(setupLive\(\)\) \{\s*const done = await applySetupInstruments\(\)/);
+  assert.match(ok, /\} else if \(setupChosen\.length\) \{\s*const done = await applyScoreSetup\(\)/);
   const body = grab("drawSetupBar");
   assert.match(body, /const live = setupLive\(\)/);
-  // The button that replaces the score is not merely demoted. It is gone.
-  assert.match(body, /apply\.hidden = live/);
-  assert.match(body, /inst\.hidden = !live/);
   // And the list is redrawn through the bar, so the bar cannot fall behind
   // the list it describes.
   assert.match(grab("drawSetupChosen"), /drawSetupBar\(\)/);
@@ -418,6 +420,15 @@ test("it asks before throwing music away", () => {
 test("the server is told to keep the order when the dialog has arranged it", () => {
   const body = grab("applyScoreSetup");
   assert.match(body, /if \(!\$\("#setup-order"\)\?\.checked\) p\.set\("order", "keep"\)/);
+});
+
+test("the key is picked by seeing it, as Insert's picker does", () => {
+  // A slider along the drawn signatures, not a list of names.
+  assert.match(html, /<input type="range" id="setup-key" min="-7" max="7"/);
+  assert.ok(html.includes('id="setup-key-art"'));
+  const fill = grab("setupStartFill");
+  assert.match(fill, /fetch\("\/keysig\.svg\?"/);
+  assert.match(fill, /key\.oninput = show/);
 });
 
 test("the picker is grouped the way the instrument list is", () => {

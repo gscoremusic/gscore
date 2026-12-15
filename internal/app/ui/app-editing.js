@@ -212,6 +212,8 @@ function textMarkAt(x, y) {
 // notes and, with a note tool in hand, write a note into it.
 function chordSymbolAt(x, y) {
   for (const c of state.chordMarks || []) {
+    // One lent by a chord staff is changed on that staff, not here.
+    if (c.lent) continue;
     if (x >= c.x - 0.4 && x <= c.x + c.width + 0.4 &&
         y >= c.y - 0.4 && y <= c.y + c.height + 0.4) {
       return c;
@@ -2391,6 +2393,94 @@ async function pageSetupDialog() {
 
 // readLayout is the engraver's settings for what is on the screen, by name,
 // with the part they belong to where a part is showing.
+// spacePagesDialog spaces the systems of the printed pages evenly: so many
+// to a page, and spread down to the bottom margin. The pages are the ones
+// the PDF prints, of the score or of the part on the screen. See
+// pagespace.go.
+async function spacePagesDialog() {
+  if (state.mode === "strip") {
+    status("The continuous strip has no pages: switch to Paginated");
+    return;
+  }
+  const res = await fetch("/api/pages").catch(() => null);
+  if (!res || !res.ok) {
+    status("Could not read the printed pages");
+    return;
+  }
+  const now = await res.json();
+  const pages = now.pages || [];
+  if (!pages.length) {
+    status("There is nothing written yet");
+    return;
+  }
+  const dlg = $("#spacepages");
+  const n = pages.length;
+  $("#spacepages-of").textContent = (now.of
+    ? t("The printed pages of the part {part}: {n}.")
+    : t("The printed pages of the score: {n}."))
+    .replace("{part}", now.of).replace("{n}", String(n));
+  // The page the selection is on, which is the one most likely meant.
+  const bar = state.selection?.measure ?? 0;
+  const here = pages.find((p) => bar >= p.first && bar <= p.last) || pages[0];
+  for (const id of ["#spacepages-page", "#spacepages-from", "#spacepages-to"]) {
+    $(id).max = String(n);
+  }
+  $("#spacepages-page").value = String(here.number);
+  $("#spacepages-from").value = String(here.number);
+  $("#spacepages-to").value = String(n);
+  const rule = here.rule || {};
+  if (rule.Systems) $("#spacepages-n").value = String(rule.Systems);
+  if (rule.Spread) $("#spacepages-full").value = String(Math.round((rule.Full || 0) * 100));
+  // A number typed in picks the choice it belongs to.
+  for (const [box, value] of [["#spacepages-page", "one"], ["#spacepages-from", "range"],
+    ["#spacepages-to", "range"]]) {
+    $(box).onfocus = () => { $(`[name="spacepages-range"][value="${value}"]`).checked = true; };
+  }
+  $("#spacepages-n").onfocus = () => { $('[name="spacepages-systems"][value="n"]').checked = true; };
+
+  const answer = await new Promise((resolve) => {
+    const done = () => {
+      dlg.removeEventListener("close", done);
+      resolve(dlg.returnValue);
+    };
+    dlg.addEventListener("close", done);
+    dlg.returnValue = "";
+    dlg.showModal();
+  });
+  if (answer !== "ok" && answer !== "clear") {
+    status("Ready");
+    return;
+  }
+  const p = new URLSearchParams();
+  const range = $('[name="spacepages-range"]:checked').value;
+  if (range === "one") {
+    p.set("from", $("#spacepages-page").value);
+    p.set("to", $("#spacepages-page").value);
+  } else if (range === "range") {
+    p.set("from", $("#spacepages-from").value);
+    p.set("to", $("#spacepages-to").value);
+  }
+  if (answer === "clear") {
+    p.set("clear", "1");
+  } else {
+    const systems = $('[name="spacepages-systems"]:checked').value;
+    p.set("systems", systems === "n" ? $("#spacepages-n").value : systems);
+    // Not spread at all is spread only where the page is more than full,
+    // which none is.
+    p.set("full", $("#spacepages-spread").checked ? $("#spacepages-full").value : "100");
+  }
+  const set = await fetch("/api/pages?" + p, { method: "POST" });
+  if (!set.ok) {
+    status(t("Could not space them: ") + (await set.text()).trim());
+    return;
+  }
+  const after = (await set.json()).pages || [];
+  await refreshScore();
+  status(answer === "clear"
+    ? t("The pages are back as they fall")
+    : t("Spaced: the document is now {n} pages").replace("{n}", String(after.length)));
+}
+
 async function readLayout() {
   const res = await fetch("/api/engraving").catch(() => null);
   const d = res && res.ok ? await res.json() : { knobs: [] };

@@ -102,6 +102,10 @@ type scoreDoc struct {
 	// would do, and that is not a decision to freeze into a file.
 	Page *pageDoc `json:"page,omitempty"`
 
+	// ChordSound is whether the chord symbols are played, on what and how
+	// loud. Absent is silent. See model.ChordSound.
+	ChordSound *chordSoundDoc `json:"chordSound,omitempty"`
+
 	// Cover is the picture printed as the first page of a PDF, and Stamp
 	// the one printed at the foot of the last page. The file itself, in
 	// base64, rather than a path to it: a score that is copied or sent to
@@ -137,6 +141,21 @@ type scoreDoc struct {
 }
 
 // One printed part.
+// pageRuleDoc is a model.PageRule, with the bar it begins at where it is
+// a part's.
+type pageRuleDoc struct {
+	At      int     `json:"at,omitempty"`
+	Systems int     `json:"systems,omitempty"`
+	Spread  bool    `json:"spread,omitempty"`
+	Full    float64 `json:"full,omitempty"`
+}
+
+type chordSoundDoc struct {
+	Play    bool    `json:"play,omitempty"`
+	Program int     `json:"program,omitempty"`
+	Level   float64 `json:"level,omitempty"`
+}
+
 type sheetDoc struct {
 	Name   string `json:"name,omitempty"`
 	Staves []int  `json:"staves,omitempty"`
@@ -151,6 +170,8 @@ type sheetDoc struct {
 	// Breaks are the bars this part begins a system at. Its own, because
 	// the score's fall wherever its fuller systems ran out of room.
 	Breaks []int `json:"breaks,omitempty"`
+	// Pages are its own page rules, each with the bar it begins at.
+	Pages []pageRuleDoc `json:"pages,omitempty"`
 	// Cues are the bars of somebody else's line printed small in this part
 	// so the player can hear their entry coming. Which bars of which staff,
 	// and no notes: the notes are fetched from that staff every time the
@@ -272,8 +293,11 @@ type partDoc struct {
 	StaffLines int `json:"staffLines,omitempty"`
 	// Divisi says the staff is a divided section's own, drawn only on the
 	// systems where it plays. See model.Part.Divisi.
-	Divisi   bool         `json:"divisi,omitempty"`
-	Measures []measureDoc `json:"measures"`
+	Divisi bool `json:"divisi,omitempty"`
+	// ChordStaff says the chord symbols on this staff are the piece's,
+	// printed in every part. See model.Part.ChordStaff.
+	ChordStaff bool         `json:"chordStaff,omitempty"`
+	Measures   []measureDoc `json:"measures"`
 }
 
 type transposeDoc struct {
@@ -319,6 +343,9 @@ type measureDoc struct {
 	NumberFrom *int `json:"numberFrom,omitempty"`
 	// SystemBreak starts a new line of music at this bar.
 	SystemBreak bool `json:"systemBreak,omitempty"`
+	// Pages is how the printed pages are laid out from this bar on, where
+	// it was said. See model.PageRule.
+	Pages *pageRuleDoc `json:"pages,omitempty"`
 	// Review is how far checking this bar has got: "good", "check" or
 	// "fix". See model.Measure.Review.
 	Review string `json:"review,omitempty"`
@@ -783,6 +810,11 @@ func encodeScore(s *model.Score) *scoreDoc {
 		if sh.Breaks != nil {
 			d.Breaks = append([]int(nil), sh.Breaks...)
 		}
+		for _, r := range sh.Pages {
+			d.Pages = append(d.Pages, pageRuleDoc{
+				At: r.At, Systems: r.Systems, Spread: r.Spread, Full: r.Full,
+			})
+		}
 		for _, c := range sh.Cues {
 			d.Cues = append(d.Cues, cueDoc{
 				At: c.At, Bars: c.Bars, From: c.From, Label: c.Label,
@@ -816,6 +848,12 @@ func encodeScore(s *model.Score) *scoreDoc {
 		}
 	}
 	doc.Cover, doc.Stamp = artToDoc(s.Cover), artToDoc(s.Stamp)
+	if s.ChordSound != (model.ChordSound{}) {
+		doc.ChordSound = &chordSoundDoc{
+			Play: s.ChordSound.Play, Program: int(s.ChordSound.Program),
+			Level: s.ChordSound.Level,
+		}
+	}
 	if !s.Page.IsZero() {
 		doc.Page = &pageDoc{
 			Paper: s.Page.Paper, Landscape: s.Page.Landscape,
@@ -848,6 +886,7 @@ func encodeScore(s *model.Score) *scoreDoc {
 			TimeSym:    timeSymNames[p.Time.Symbol],
 			StaffLines: p.StaffLines,
 			Divisi:     p.Divisi,
+			ChordStaff: p.ChordStaff,
 		}
 		if !p.Transpose.IsZero() {
 			pd.Transpose = &transposeDoc{
@@ -891,6 +930,9 @@ func encodeScore(s *model.Score) *scoreDoc {
 			md.MarkerAuto = m.MarkerAuto
 			md.NumberFrom = m.NumberFrom
 			md.SystemBreak = m.SystemBreak
+			if r := m.Pages; r != nil {
+				md.Pages = &pageRuleDoc{Systems: r.Systems, Spread: r.Spread, Full: r.Full}
+			}
 			if m.Sign != model.NoSign {
 				md.Sign = m.Sign.String()
 				md.SignAtEnd = m.SignAtEnd
@@ -1222,6 +1264,11 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 		if d.Breaks != nil {
 			sh.Breaks = append([]int(nil), d.Breaks...)
 		}
+		for _, r := range d.Pages {
+			sh.Pages = append(sh.Pages, model.PageRuleAt{At: r.At, PageRule: model.PageRule{
+				Systems: r.Systems, Spread: r.Spread, Full: r.Full,
+			}})
+		}
 		for _, c := range d.Cues {
 			sh.Cues = append(sh.Cues, model.Cue{
 				At: c.At, Bars: c.Bars, From: c.From, Label: c.Label,
@@ -1262,6 +1309,11 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 		}
 		s.View = st
 	}
+	if c := doc.ChordSound; c != nil {
+		s.ChordSound = model.ChordSound{
+			Play: c.Play, Program: model.Instrument(c.Program), Level: c.Level,
+		}
+	}
 	if p := doc.Page; p != nil {
 		s.Page = model.Page{
 			Paper: p.Paper, Landscape: p.Landscape,
@@ -1300,6 +1352,7 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 			},
 			StaffLines: pd.StaffLines,
 			Divisi:     pd.Divisi,
+			ChordStaff: pd.ChordStaff,
 		}
 		if p.Time.BeatValue == 0 {
 			p.Time = model.TimeSignature{Beats: 4, BeatValue: 4}
@@ -1363,6 +1416,9 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 			}
 			m.NumberFrom = md.NumberFrom
 			m.SystemBreak = md.SystemBreak
+			if r := md.Pages; r != nil {
+				m.Pages = &model.PageRule{Systems: r.Systems, Spread: r.Spread, Full: r.Full}
+			}
 			if sign, ok := model.SignFromName(md.Sign); ok {
 				m.Sign = sign
 				m.SignAtEnd = md.SignAtEnd

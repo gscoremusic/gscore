@@ -106,6 +106,9 @@ func (sh Sheet) Clone() Sheet {
 	if sh.Breaks != nil {
 		out.Breaks = append([]int(nil), sh.Breaks...)
 	}
+	if sh.Pages != nil {
+		out.Pages = append([]PageRuleAt(nil), sh.Pages...)
+	}
 	if sh.Cues != nil {
 		out.Cues = append([]Cue(nil), sh.Cues...)
 	}
@@ -137,6 +140,10 @@ func (m *Measure) Clone() *Measure {
 		return nil
 	}
 	out := *m
+	if m.Pages != nil {
+		r := *m.Pages
+		out.Pages = &r
+	}
 	if m.Key != nil {
 		k := *m.Key
 		out.Key = &k

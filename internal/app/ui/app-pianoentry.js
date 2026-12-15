@@ -1507,7 +1507,9 @@ function markPianoKeys() {
   }
 }
 
-async function insertAtSelection(rest, keepSelection) {
+// slash writes a rhythmic slash of the length the palette shows instead
+// of a note: the / key.
+async function insertAtSelection(rest, keepSelection, slash) {
   const sel = state.selection;
   if (!sel) {
     status("Click a bar first");
@@ -1523,17 +1525,17 @@ async function insertAtSelection(rest, keepSelection) {
     at: String(replacing ? sel.at - 1 : sel.at),
     step: String(sel.step),
     dur: state.tool.duration,
-    kind: rest ? "rest" : "note",
+    kind: rest ? "rest" : slash ? "slash" : "note",
   });
   if (state.tool.dots > 0) p.set("dots", String(state.tool.dots));
   if (replacing) p.set("replace", "1");
-  if (!rest && state.tool.accidental !== "none") {
+  if (!rest && !slash && state.tool.accidental !== "none") {
     p.set("accidental", state.tool.accidental);
   }
   // On a drum staff, which drum rather than where the click landed. A
   // drummer picks the snare and then says where in the bar; making them
   // remember which line it is on and hit it is the wrong way round.
-  if (!rest && state.tool.drum !== null && isDrumStaff(sel.part)) {
+  if (!rest && !slash && state.tool.drum !== null && isDrumStaff(sel.part)) {
     p.set("drum", String(state.tool.drum));
   }
   withVoice(p);
@@ -1544,7 +1546,7 @@ async function insertAtSelection(rest, keepSelection) {
   }
   // The note is written, so the accidental that was held has been used up.
   // Not after a rest, which never carried it.
-  if (!rest) useAccidental();
+  if (!rest && !slash) useAccidental();
   // A bar that is already full sends what is written next into the bar after
   // it, making one if there is none, so the answer says where the note ended
   // up rather than where it was aimed. The cursor follows it there, which is
@@ -1618,13 +1620,13 @@ async function insertAtSelection(rest, keepSelection) {
   // Writing is the one thing that moves the caret a note at a time, and the
   // only thing that moves it without anybody having asked to go anywhere.
   scrollSelectionIntoView();
-  let what = rest ? "Rest" : state.tool.duration + " note";
+  let what = rest ? "Rest" : slash ? state.tool.duration + " slash" : state.tool.duration + " note";
   if (replacing) {
-    what = "Replaced with a " + (rest ? "rest" : state.tool.duration + " note");
+    what = "Replaced with a " + (rest ? "rest" : state.tool.duration + (slash ? " slash" : " note"));
   }
   // On a drum staff, say which drum. "quarter note" tells a drummer nothing
   // about what they just wrote.
-  if (!rest && isDrumStaff(sel.part)) {
+  if (!rest && !slash && isDrumStaff(sel.part)) {
     const name = drumName(state.tool.drum, sel.step);
     if (name) what = name + ", " + state.tool.duration;
   }
@@ -3909,9 +3911,11 @@ const NOTEHEADS = {
 };
 
 // setNotehead draws what is picked up with one of those shapes. One
-// notehead of a chord picked up is that notehead and not the chord.
+// notehead of a chord picked up is that notehead and not the chord; a bar
+// picked up is every note in it.
 function setNotehead(which) {
   const [shape, said] = NOTEHEADS[which];
+  if (state.selection?.bar) return markBarNotes("notehead", { shape }, said);
   return mark("notehead", { shape, ...pickedHead() }, said);
 }
 
@@ -3919,7 +3923,41 @@ function setNotehead(which) {
 // every note picked up has them: a note that may be left out, or one that
 // is heard without being played. Its accidental goes inside them.
 async function bracketNotehead() {
-  const d = await mark("notehead", { brackets: "toggle", ...pickedHead() }, "");
+  const d = state.selection?.bar
+    ? await markBarNotes("notehead", { brackets: "toggle" }, "")
+    : await mark("notehead", { brackets: "toggle", ...pickedHead() }, "");
   if (d) status(d.brackets ? "Notehead in brackets" : "Brackets taken off");
+  return d;
+}
+
+// markBarNotes is mark for bars picked up: every note in them, in every
+// voice, in one request. mark alone sends where the caret is, which in a
+// bar picked up is one note at most — the Slash notehead changed the last
+// note of the bar, or said it was not a note when that was a rest.
+async function markBarNotes(endpoint, params, said) {
+  const sel = state.selection;
+  const targets = [];
+  for (const b of selectedBars(sel)) {
+    const hit = state.hits.find((h) => h.part === b.part && h.measure === b.measure);
+    for (const e of (hit && hit.elements) || []) {
+      targets.push(selOf(b.part, b.measure, e.index, e.voice || 0));
+    }
+  }
+  if (!targets.length) {
+    status("There are no notes in that bar");
+    return null;
+  }
+  const p = new URLSearchParams({
+    part: String(sel.part), measure: String(sel.measure), at: "0",
+    ...params, sel: targets.join(","),
+  });
+  const res = await fetch(`/api/${endpoint}?` + p.toString(), { method: "POST" });
+  if (!res.ok) {
+    status("Could not apply: " + (await res.text()).trim());
+    return null;
+  }
+  const d = await res.json().catch(() => ({}));
+  await refreshScore();
+  status(said);
   return d;
 }

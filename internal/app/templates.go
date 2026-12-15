@@ -213,6 +213,10 @@ func templateScore(t builtinTemplate) (*model.Score, error) {
 				s.Parts[0].AppendMeasure()
 			}
 			s.Engraving = map[string]float64{"barsPerLine": 4}
+			// And its chords are heard: a lead sheet is a tune and the
+			// harmony under it, and played without the second it is half
+			// of what was written.
+			s.ChordSound = model.ChordSound{Play: true}
 		}
 		return s, nil
 	}

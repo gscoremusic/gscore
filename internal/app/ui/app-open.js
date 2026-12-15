@@ -660,7 +660,7 @@ function setupPDFReview() {
 async function offerScoreSetup() {
   const parts = state.info?.parts || [];
   if (parts.length < 2 || parts.some((p) => p.sound)) return;
-  await scoreSetupDialog();
+  await scoreSetupDialog("instruments");
 }
 
 // pdfStaffBox is what the number box says, held to what the server accepts.
@@ -1600,7 +1600,13 @@ async function templateGallery() {
     status("Not started: the score is as it was");
     return;
   }
-  if (await newFromTemplate(chosen)) await newScoreNames();
+  // And then what it is called: Score setup, on its title. Not while the
+  // first-score guide is up, which asks for the title itself a few steps
+  // later.
+  if (await newFromTemplate(chosen) &&
+      !(typeof firstScore !== "undefined" && firstScore.open)) {
+    await scoreSetupDialog("title");
+  }
 }
 
 // newFromTemplate starts the new score, and says whether it did.
@@ -1613,49 +1619,6 @@ async function newFromTemplate(id) {
   await reopen();
   status(id === "builtin:blank" ? "New score" : "New score from the template");
   return true;
-}
-
-// NEW_SCORE_NAMES are the title block's words a new score is asked for,
-// by the name the header endpoint and the score's info both use.
-const NEW_SCORE_NAMES = ["title", "subtitle", "composer", "lyricist", "copyright"];
-
-// newScoreNames asks what a score just started is called and who wrote it.
-//
-// Filled in with whatever the template already says, and only what is
-// changed is sent: a template's title set in its own type keeps it unless
-// somebody types over it. Not while the first-score guide is up, which
-// asks for the title and composer itself, a few steps later.
-async function newScoreNames() {
-  const dlg = $("#newscore");
-  if (!dlg || (typeof firstScore !== "undefined" && firstScore.open)) return;
-  const info = state.info || {};
-  for (const name of NEW_SCORE_NAMES) {
-    $("#newscore-" + name).value = info[name] || "";
-  }
-  const answer = await new Promise((resolve) => {
-    const done = () => {
-      dlg.removeEventListener("close", done);
-      resolve(dlg.returnValue);
-    };
-    dlg.addEventListener("close", done);
-    dlg.returnValue = "";
-    dlg.showModal();
-    $("#newscore-title").focus();
-  });
-  if (answer !== "ok") return;
-  const p = new URLSearchParams();
-  for (const name of NEW_SCORE_NAMES) {
-    const v = $("#newscore-" + name).value.trim();
-    if (v !== (info[name] || "")) p.set(name, v);
-  }
-  if (![...p.keys()].length) return;
-  const res = await fetch("/api/header?" + p.toString(), { method: "POST" });
-  if (!res.ok) {
-    status("Could not name it: " + (await res.text()).trim());
-    return;
-  }
-  await refreshScore();
-  status(p.get("title") || info.title || "New score");
 }
 
 // saveTemplateDialog keeps the score as a template, under a name and in a

@@ -987,7 +987,7 @@ paths:
           schema: { $ref: "#/components/schemas/NoteValue" }
         - name: kind
           in: query
-          schema: { type: string, enum: [note, rest], default: note }
+          schema: { type: string, enum: [note, rest, slash], default: note }
         - name: dots
           in: query
           schema: { type: integer, minimum: 0, maximum: 3 }
@@ -2529,6 +2529,75 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PageSetup" }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /api/chordsound:
+    get:
+      tags: [structure]
+      summary: Whether the chord symbols are played, on what and how loud
+      responses:
+        "200":
+          description: The setting as it stands.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChordSound" }
+    post:
+      tags: [structure]
+      summary: Change how the chord symbols are played
+      description: >-
+        Each chord symbol is played from its beat until the next, struck
+        again at every bar it is still in force, and in the rhythm of the
+        slashes where the staff it is written on has them. Kept with the
+        score; nothing is written into the music. Anything left out is left
+        as it was.
+      parameters:
+        - { name: play, in: query, schema: { type: string, enum: ["0", "1"] } }
+        - { name: program, in: query, description: "The General MIDI instrument.", schema: { type: integer, minimum: 0, maximum: 127 } }
+        - { name: level, in: query, description: "How loud against the written music.", schema: { type: number, minimum: 0.1, maximum: 1.5 } }
+      responses:
+        "200":
+          description: The setting as it now stands.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChordSound" }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /api/pages:
+    get:
+      tags: [structure]
+      summary: The printed pages of what is on the screen
+      description: >-
+        The pages of the score, or of the part on the screen, numbered and
+        cut exactly as the PDF of it cuts them.
+      responses:
+        "200":
+          description: The pages.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrintedPages" }
+    post:
+      tags: [structure]
+      summary: Space the systems of some printed pages evenly
+      description: >-
+        Writes a page rule on the bar the first page of the stretch begins
+        at: how many systems go on a page, and that a page whose music fills
+        more than `full` of it has its systems spread down to the bottom
+        margin. Where `to` is given, the rule that was in force after the
+        stretch is put back on the bar the page after it then begins at, so
+        the pages after it go on as they were. A part on the screen keeps
+        its own rules. Only the printed pages change: the PDF, and printing.
+      parameters:
+        - { name: from, in: query, description: "The first page, numbered as printed. The first where unsaid.", schema: { type: integer, minimum: 1 } }
+        - { name: to, in: query, description: "The last page. Unsaid, the rule runs on to the end.", schema: { type: integer, minimum: 1 } }
+        - { name: systems, in: query, description: "N systems on each page, fit for as many as fit, or keep for as many as the rule over them says.", schema: { type: string } }
+        - { name: full, in: query, description: "Spread only the pages more than this per cent full.", schema: { type: number, minimum: 0, maximum: 100, default: 60 } }
+        - { name: clear, in: query, description: "1 lays the pages back as they fall: packed at the top, as many systems as fit.", schema: { type: string, enum: ["1"] } }
+      responses:
+        "200":
+          description: The pages as they now stand.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrintedPages" }
         "400": { $ref: "#/components/responses/Error" }
 
   /api/retune:
@@ -4282,6 +4351,7 @@ paths:
         - { name: at, in: query, description: "The bar a meter or clef change begins at.", schema: { type: integer } }
         - { name: transpose, in: query, description: "Semitones below what is written.", schema: { type: integer } }
         - { name: hidden, in: query, description: "Out of the drawing, still in the score.", schema: { type: string, enum: ["0", "1"] } }
+        - { name: chordStaff, in: query, description: "Its chord symbols are the piece's: printed over this staff in the score and over the top staff of every other part.", schema: { type: string, enum: ["0", "1"] } }
       responses:
         "200":
           description: What changed.
@@ -6285,6 +6355,34 @@ components:
                   notation-and-tablature pair. Absent where the staff has
                   its own music.
 
+    ChordSound:
+      type: object
+      properties:
+        play: { type: boolean }
+        program: { type: integer, description: "The General MIDI instrument." }
+        level: { type: number, description: "How loud against the written music." }
+    PrintedPages:
+      type: object
+      properties:
+        of: { type: string, description: "The part the pages are of, or empty for the score." }
+        pages:
+          type: array
+          items:
+            type: object
+            properties:
+              number: { type: integer }
+              first: { type: integer, description: "The first bar on it, by index." }
+              last: { type: integer }
+              systems: { type: integer }
+              full: { type: number, description: "How much of the page the music fills, 0 to 1." }
+              spread: { type: boolean }
+              fixed: { type: boolean, description: "A page rule begins with this page." }
+              rule:
+                type: object
+                properties:
+                  Systems: { type: integer, description: "Systems to a page, 0 for as many as fit." }
+                  Spread: { type: boolean }
+                  Full: { type: number }
     PageSetup:
       type: object
       properties:

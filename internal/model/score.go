@@ -698,6 +698,15 @@ type Measure struct {
 	// mark: a line of music is a line on every staff at once.
 	SystemBreak bool
 
+	// Pages is how the printed pages are laid out from this bar on, where
+	// somebody has said: a page begins here, and it and the pages after it
+	// follow the rule until a bar with another. Nil everywhere else. See
+	// PageRule.
+	//
+	// On the bar and on every staff, like a line break, so it stays with
+	// the music when bars are added or taken away before it.
+	Pages *PageRule `json:",omitempty"`
+
 	// NumberFrom restarts the bar numbering here, at the number it holds.
 	//
 	// A movement already restarts the count on its own, and that covers
@@ -837,6 +846,18 @@ type Part struct {
 	//
 	// By index into Score.Parts, and a pointer because zero is a staff.
 	MirrorOf *int `json:",omitempty"`
+
+	// ChordStaff says the chord symbols written on this staff are the
+	// piece's, not this staff's alone. In the score they are printed over
+	// this staff only, wherever it stands in the score; every part that
+	// does not hold this staff prints them over its own top staff, at the
+	// same moments of the bar.
+	//
+	// The usual chart: the chords written once, over the piano or on a
+	// staff of slashes of their own, and every horn player's part carrying
+	// them to solo over. Without it they either crowd every staff of the
+	// score or are missing from every part.
+	ChordStaff bool `json:",omitempty"`
 
 	Measures []*Measure
 }
@@ -1502,6 +1523,11 @@ type Score struct {
 	// like.
 	Page Page `json:",omitempty"`
 
+	// ChordSound says whether the chord symbols are played, and how. See
+	// ChordSound. Zero is silent, which is every score written before they
+	// could be played.
+	ChordSound ChordSound `json:",omitempty"`
+
 	// Cover is a picture printed as the first page of a PDF, and Stamp one
 	// printed at the foot of the last page. Both are nil in nearly every
 	// score.
@@ -1631,6 +1657,10 @@ type Sheet struct {
 	// turn has to fall where there are bars of rest to turn in, and the
 	// score's turns fall wherever its own fuller systems ran out of room.
 	Breaks []int
+
+	// Pages are the part's own page rules, by the bar each begins at. Its
+	// own, for the reason Breaks is. See Measure.Pages.
+	Pages []PageRuleAt `json:",omitempty"`
 
 	// Cues are the bars of somebody else's line printed small in this part
 	// so the player can hear their entry coming.

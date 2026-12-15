@@ -540,6 +540,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 			e.waitChord(m.Chord, cx, b.index, p.index)
 		}
 	}
+	e.borrowChords(part, b, items, end)
 
 	e.drawWholeNoteTremolos(items)
 	e.drawTuplets(items, time)

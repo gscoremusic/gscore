@@ -124,7 +124,14 @@ test("every window with a formatted box in it puts the music aside first", () =>
   // The rule is about the boxes and not about one dialog: both windows that
   // hold one have to do it, and before showing themselves, because the
   // caret goes into the box in the same breath as the window opens.
-  for (const name of ["setHeaderDialog", "textDialog"]) {
+  // Score setup holds the title boxes on one of its tabs: showing that tab
+  // is what takes the music aside, and it is shown before the window is.
+  const setup = grab("scoreSetupDialog");
+  assert.ok(setup.indexOf("setupTab(first)") >= 0 &&
+    setup.indexOf("setupTab(first)") < setup.indexOf("dlg.showModal()"),
+    "Score setup shows its window before taking the music aside");
+  assert.match(grab("setupTab"), /if \(name === "title"\) setupAside\(\)/);
+  for (const name of ["textDialog"]) {
     const body = grab(name);
     const aside = body.indexOf("scoreAside(dlg)");
     const shown = body.indexOf("dlg.showModal()");

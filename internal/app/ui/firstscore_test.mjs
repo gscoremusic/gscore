@@ -346,7 +346,7 @@ test("every key, menu entry and button a step names exists", () => {
     }
   }
   // And every dialog a step waits for.
-  for (const id of ["score-setup", "score-about", "keysig", "pickup"]) {
+  for (const id of ["score-setup", "keysig", "pickup"]) {
     assert.ok(html.includes(`<dialog id="${id}"`), `there is no ${id} window`);
     assert.ok(src.includes(`"${id}"`), `no step waits for ${id}`);
   }

@@ -288,6 +288,7 @@ type Layout struct {
 	// whatever prints this on a sheet leaves the border off, so that the
 	// margin set for the page is where the music starts.
 	Inset, InsetTop float64
+
 	Glyphs  []Glyph
 	Lines   []Line
 	Texts   []Text
@@ -494,6 +495,10 @@ type ChordPos struct {
 	// has one, so the editor can offer what is there when it is changed.
 	Name  string `json:"name"`
 	Frets string `json:"frets,omitempty"`
+	// Lent says it was written on a chord staff not drawn here and is
+	// printed over this staff for reading: it is changed where it was
+	// written, so the editor does not offer to change it here.
+	Lent bool `json:"lent,omitempty"`
 }
 
 // HairpinPos is one swell's box on the page, in staff spaces.
@@ -872,6 +877,12 @@ type SystemPos struct {
 	// system that ends the Allegretto, in another key and another meter,
 	// with nothing but a double barline to say so.
 	StartsSection bool `json:"startsSection,omitempty"`
+	// StartsPage says a page rule begins with this system, so a page
+	// does, and Pages is the rule in force over it: how many systems go
+	// on a page, and whether a page beginning with it is spread to its
+	// foot. See model.PageRule.
+	StartsPage bool           `json:"startsPage,omitempty"`
+	Pages      model.PageRule `json:"pages,omitempty"`
 }
 
 // HeaderPos is a clef, key signature or meter at the head of a system.
@@ -1512,6 +1523,12 @@ type engraver struct {
 	// chordRow is this staff's chord symbols, waiting for it to be finished
 	// so that they can be written above whatever turned out to be on it.
 	chordRow []pendingChord
+	// lenders are the chord staves not drawn here, whose chord symbols the
+	// top staff of each system prints instead; borrower is that staff on
+	// the system being drawn. See borrowChords.
+	lenders      []*model.Part
+	lendersKnown bool
+	borrower     *model.Part
 
 	// stretch is how far the system being drawn is pulled out to reach the
 	// margin. It belongs to the system rather than to any staff on it, which
@@ -2454,6 +2471,18 @@ func (e *engraver) layout() {
 				least[mi] = boxes[pi][mi].minimum
 			}
 		}
+		// The chords a chord staff not drawn here lends the top staff
+		// need their room as much as its own do: a horn holding a whole
+		// note under four changes is a bar spaced for one note and read
+		// for four. See lentChordRoom.
+		if len(parts) > 0 && mi < len(boxes[0]) {
+			if need := boxes[0][mi].prefix + e.lentChordRoom(parts[0], mi); need > widths[mi] {
+				widths[mi] = need
+				if need > least[mi] {
+					least[mi] = need
+				}
+			}
+		}
 	}
 
 	// A run of silent bars takes the room of one sign, and the bars it
@@ -2541,6 +2570,12 @@ func (e *engraver) layout() {
 		// And never past a coda, which begins a line of its own on the
 		// page. See codaBefore.
 		if to := e.codaBefore(parts, start, maxMeasures); to-start < n {
+			n = to - start
+		}
+		// Nor past a page somebody asked to begin: a limit, like the coda,
+		// and not a line break. The bars before it still fall into lines as
+		// they fit; only the line that would run on over it is cut short.
+		if to := pageBefore(parts, start, maxMeasures); to-start < n {
 			n = to - start
 		}
 		// A line break the writer asked for. It may take bars off this
@@ -4492,6 +4527,12 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 	last, forced bool) {
 
 	sp := e.opt.Spacings
+	// The staff the chord staves not drawn here lend their chords to: the
+	// top one of this system. Set before the room above it is measured.
+	e.borrower = nil
+	if len(parts) > 0 && len(e.chordLenders()) > 0 {
+		e.borrower = parts[0]
+	}
 	// Where this system begins: the margin, or further in for a line set
 	// in from it — the coda's. Everything that starts at the margin starts
 	// here instead; the margin itself is still where the page ends.
@@ -5065,6 +5106,8 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 		Left:   left + lead,
 		Bottom: e.y, First: start, Last: end - 1,
 		StartsSection: e.opensSection(parts, start),
+		StartsPage:    pageRuleAt(parts, start) != nil,
+		Pages:         pageRuleInForce(parts, start),
 	})
 	// A movement's heading belongs to the system it heads.
 	if e.headingTop > 0 {
@@ -5444,4 +5487,36 @@ func marksOfElement(el model.Element) *model.Marks {
 		return &e.Marks
 	}
 	return nil
+}
+
+// pageRuleAt is the page rule written at a bar, on any staff, or nil.
+func pageRuleAt(parts []*model.Part, at int) *model.PageRule {
+	for _, p := range parts {
+		if at < len(p.Measures) && p.Measures[at] != nil && p.Measures[at].Pages != nil {
+			return p.Measures[at].Pages
+		}
+	}
+	return nil
+}
+
+// pageRuleInForce is the page rule over a bar: the last written at it or
+// before it, or the program's own where none is.
+func pageRuleInForce(parts []*model.Part, at int) model.PageRule {
+	for mi := at; mi >= 0; mi-- {
+		if r := pageRuleAt(parts, mi); r != nil {
+			return *r
+		}
+	}
+	return model.PageRule{}
+}
+
+// pageBefore is the first bar after start that carries a page rule, and
+// so begins a page, or n where none does. See model.PageRule.
+func pageBefore(parts []*model.Part, start, n int) int {
+	for mi := start + 1; mi < n; mi++ {
+		if pageRuleAt(parts, mi) != nil {
+			return mi
+		}
+	}
+	return n
 }

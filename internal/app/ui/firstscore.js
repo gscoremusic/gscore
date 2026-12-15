@@ -198,7 +198,7 @@ const FIRST_SCORE_STEPS = [
         ok: (c) => (c.ui.filter || "").trim() !== "" || c.ui.chosen > 0 || firstScoreIs.piano(c) },
       { say: "Click <b>piano</b> in the list of instruments, then press {l:Add →}.",
         ok: (c) => c.ui.chosen > 0 || firstScoreIs.piano(c) },
-      { say: "Press {l:Make the staves}.", ok: (c) => firstScoreIs.piano(c) },
+      { say: "Press {l:OK}.", ok: (c) => firstScoreIs.piano(c) },
     ],
     note: (c) => (c.parts.length === 1 && c.written > 0 ? FIRST_SCORE_NOTES.written : ""),
     ring: (c) => {
@@ -217,19 +217,20 @@ const FIRST_SCORE_STEPS = [
       "What the piece is called and who wrote it are printed at the top of the first page.",
     ],
     todos: [
-      { say: "Choose {m:set-header}.",
-        ok: (c) => c.ui.open === "score-about" || firstScoreIs.named(c) },
+      { say: "Choose {m:score-setup}, and its {l:Title} tab.",
+        ok: (c) => (c.ui.open === "score-setup" && c.ui.tab === "title") || firstScoreIs.named(c) },
       { say: "In the {l:Title} box, type <b>Black and Tan Fantasy</b>.",
         ok: (c) => !!c.ui.titleTyped || firstScoreIs.named(c) },
       { say: "Click the {l:Composer} box and type <b>Bub Miley and Duke Ellington</b>.",
         ok: (c) => !!c.ui.composerTyped || firstScoreIs.named(c) },
-      { say: "Press {l:Save}.", ok: (c) => firstScoreIs.named(c) },
+      { say: "Press {l:OK}.", ok: (c) => firstScoreIs.named(c) },
     ],
     ring: (c) => {
-      if (c.ui.open !== "score-about") return { menu: "set-header" };
+      if (c.ui.open !== "score-setup") return { menu: "score-setup" };
+      if (c.ui.tab !== "title") return { el: "#setup-tab-title" };
       if (!c.ui.titleTyped) return { el: "#score-about-title" };
       if (!c.ui.composerTyped) return { el: "#score-about-composer" };
-      return { el: '#score-about-form button[value="ok"]' };
+      return { el: "#setup-apply" };
     },
     done: (c) => firstScoreIs.named(c),
   },
@@ -652,6 +653,7 @@ function firstScoreLook() {
     picked: document.getElementById("setup-pick")?.value || "",
     chosen: document.querySelectorAll("#setup-chosen option").length,
     slider: Number(document.getElementById("keysig-slider")?.value),
+    tab: document.getElementById("score-setup")?.dataset.tab || "",
     titleTyped: typed("score-about-title"),
     composerTyped: typed("score-about-composer"),
     played: firstScore.played,

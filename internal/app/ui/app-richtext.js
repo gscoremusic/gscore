@@ -600,8 +600,9 @@ function richHex(colour) {
   return "#" + hex(parts[0]) + hex(parts[1]) + hex(parts[2]);
 }
 
-async function setHeaderDialog() {
-  const dlg = $("#score-about");
+// setupAboutFill puts what the score says it is into the Title and the
+// Cover and notes parts of Score setup.
+function setupAboutFill() {
   const i = state.info || {};
   const field = (id, v) => { $("#score-about-" + id).value = v || ""; };
   richFields();
@@ -650,30 +651,24 @@ async function setHeaderDialog() {
   };
   tags.oninput = preview;
   preview();
+  // What the boxes said when they were filled, so that OK sends nothing
+  // where nothing was changed.
+  setupAboutWas = setupAboutParams().toString();
+}
 
-  const answer = await new Promise((resolve) => {
-    const done = () => {
-      dlg.removeEventListener("close", done);
-      resolve(dlg.returnValue);
-    };
-    dlg.addEventListener("close", done);
-    scoreAside(dlg);
-    dlg.showModal();
-    richBoxes.title.focus();
-  });
-  if (answer !== "ok") {
-    status("Ready");
-    return;
-  }
+let setupAboutWas = "";
 
-  // The words and their formatting go together: each field is sent as the
-  // text it holds and the runs that spell it, and the server refuses a pair
-  // that disagree rather than keeping formatting of words nobody wrote.
+// setupAboutParams is what the boxes say, as the header endpoint takes it.
+//
+// The words and their formatting go together: each field is sent as the
+// text it holds and the runs that spell it, and the server refuses a pair
+// that disagree rather than keeping formatting of words nobody wrote.
+function setupAboutParams() {
   const p = new URLSearchParams({
     copyright: $("#score-about-copyright").value,
     description: $("#score-about-description").value,
     reference: $("#score-about-reference").value,
-    tags: tags.value,
+    tags: $("#score-about-tags").value,
   });
   for (const name of ["title", "subtitle", "composer", "arranger", "lyricist"]) {
     const runs = richRuns(richBoxes[name]);
@@ -683,13 +678,22 @@ async function setHeaderDialog() {
     // nobody formatted exactly as small and as readable as it was.
     if (runs.some(richFormatted)) p.set(name + "Runs", JSON.stringify(runs));
   }
+  return p;
+}
+
+// setupAboutSave sends the title, the credits and the notes, where any of
+// them was changed. True where it sent them, false where there was nothing
+// to send, and null where the server said no.
+async function setupAboutSave() {
+  const p = setupAboutParams();
+  if (p.toString() === setupAboutWas) return false;
   const res = await fetch("/api/header?" + p.toString(), { method: "POST" });
   if (!res.ok) {
     status("Could not set it: " + (await res.text()).trim());
-    return;
+    return null;
   }
-  await refreshScore();
-  status("Saved what this score is");
+  setupAboutWas = p.toString();
+  return true;
 }
 
 // showReferenceLink puts a link under the reference box when what is in

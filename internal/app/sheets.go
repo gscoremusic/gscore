@@ -134,6 +134,22 @@ func sheetOf(s *model.Score, which int) *model.Score {
 			}
 		}
 	}
+	// And its own pages, for the same reason: how the score's pages are
+	// laid out means nothing to a part, whose pages are laid out on their
+	// own.
+	for _, p := range out.Parts {
+		for _, m := range p.Measures {
+			m.Pages = nil
+		}
+	}
+	for _, r := range sh.Pages {
+		rule := r.PageRule
+		for _, p := range out.Parts {
+			if r.At >= 0 && r.At < len(p.Measures) {
+				p.Measures[r.At].Pages = &rule
+			}
+		}
+	}
 
 	// Which of a shared staff's notes this part prints. Done on the copy
 	// and never on the score, like everything else about a part: the rule

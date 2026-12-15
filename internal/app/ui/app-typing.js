@@ -183,6 +183,9 @@ const MENU_DRAWINGS = {
     '<path d="M16 9.5a4 4 0 0 1 0 5"/><path d="M18.6 7a7.5 7.5 0 0 1 0 10"/>',
 
   /* Printing, and the page it goes on. */
+  // A page with its lines set evenly down it, to the foot.
+  "space-pages": '<rect x="4.5" y="3" width="15" height="18" rx="1.5"/>' +
+    '<path d="M8 7h8M8 12h8M8 17h8"/>',
   "page-setup": '<rect x="4.5" y="3" width="15" height="18" rx="1.5"/>' +
     '<rect x="8" y="7" width="8" height="10" stroke-dasharray="2.5 2"/>',
   "print": '<path d="M7 9V3.5h10V9"/>' +
@@ -404,10 +407,6 @@ const MENU_DRAWINGS = {
     '<path d="M12 14.5v-11"/><path d="M8 7.5l4-4 4 4"/>',
 
   /* What belongs to the whole score. */
-  "set-header": '<path d="M4.5 5.5h15M7 9.5h10"/>' +
-    '<path d="M4.5 14.5h15M4.5 18.5h11"/>',
-  // A stack of staves with a bracket down the left of it, which is what
-  // this entry makes and what nothing else in the menu does.
   "score-setup": '<path d="M7 5.5h14M7 9.5h14M7 14.5h14M7 18.5h14"/>' +
     '<path d="M4 4.5v15"/><path d="M4 4.5c0-1 .8-1.6 1.8-1.6"/>' +
     '<path d="M4 19.5c0 1 .8 1.6 1.8 1.6"/>',
@@ -453,6 +452,12 @@ const MENU_DRAWINGS = {
   // symbol ever written and belongs to nothing else.
   "insert-chord": '<path d="M13.8 8.6a6 6 0 1 0 0 7.4"/>' +
     '<path d="M16.4 5.2h5l-3.2 6.4"/>',
+  // The chord symbol and a sound coming from it: chords that are heard.
+  "chord-sound": '<path d="M11.8 7a4 4 0 1 0 0 5"/><path d="M14 5h4l-2.4 4.8"/>' +
+    '<path d="M5 18c2-2 4 2 6 0s4 2 6 0" opacity=".7"/>',
+  // The chord symbol over a staff's lines: chords that belong to a staff.
+  "chord-staff": '<path d="M11.8 5a4 4 0 1 0 0 5"/><path d="M14 3h4l-2.4 4.8"/>' +
+    '<path d="M3 14h18M3 17h18M3 20h18" opacity=".7"/>',
 
   // The instrument itself: a tube, its keys and the bell on the end.
   //

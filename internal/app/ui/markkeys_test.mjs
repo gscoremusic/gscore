@@ -71,7 +71,8 @@ test("the marks NoteWorthy types are typed here too", () => {
     "artic-tenuto": ":",
     "hairpin-cresc": "<",
     "hairpin-dim": ">",
-    "tie-slash": "/",
+    // Not the tie NoteWorthy puts on /: the slash it pictures has it (see
+    // below). T still ties.
     "slur-semicolon": ";",
   };
   for (const [id, key] of Object.entries(want)) {
@@ -128,7 +129,7 @@ test("two keys for one mark do not fight over the menu hint", () => {
   // syncMenuKeys writes into the first <kbd> of the item named by `menu`,
   // so a second binding for the same thing must not name one — it would
   // overwrite the first one's hint with its own key.
-  for (const id of ["tie-slash", "slur-semicolon"]) {
+  for (const id of ["slur-semicolon"]) {
     const b = all.find((x) => x.id === id);
     assert.equal(b.menu, null,
       `${id} names a menu item that another binding already labels`);
@@ -243,4 +244,14 @@ test("a sign key writes on what is picked up, or arms the pen", () => {
   });
   assert.deepEqual(drums.wrote, []);
   assert.equal(drums.tool, "none", "the pen was armed on a drum staff");
+});
+
+test("/ writes a rhythmic slash of the palette's length, as Space writes a note", () => {
+  const b = all.find((x) => x.id === "write-slash");
+  assert.ok(b, "there is no binding called write-slash");
+  assert.equal(b.keys, "/");
+  assert.equal(b.group, "Writing");
+  assert.ok(src.includes("run: () => void insertAtSelection(false, false, true) }"));
+  assert.ok(src.includes('kind: rest ? "rest" : slash ? "slash" : "note"'));
+  assert.ok(!all.some((x) => x.id !== "write-slash" && x.keys === "/"), "/ is bound twice");
 });

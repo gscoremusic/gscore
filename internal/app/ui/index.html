@@ -98,7 +98,6 @@
         </div>
       </div>
       <hr>
-      <button data-action="page-setup"><span>Page setup…</span></button>
       <button data-action="print-preview" disabled><span>Print Preview…</span></button>
       <button data-action="print"><span>Print…</span><kbd>P</kbd></button>
       <hr>
@@ -586,19 +585,19 @@
   <div class="menu" data-menu="score">
     <button class="menu-title">Score</button>
     <div class="menu-items">
+      <!-- Everything the score is, in one window: its title and credits,
+           who plays it, how it begins, its cover. A change of key, meter
+           or tempo partway through is written into the music, under
+           Insert, and is not repeated here. -->
       <button data-action="score-setup"><span>Score setup…</span></button>
       <hr>
-      <!-- Word for word as the Insert menu says it: the same command. -->
-      <button data-action="set-tempo"><span>Tempo…</span></button>
-      <button data-action="set-header"><span>About this score…</span></button>
-      <hr>
-      <button data-action="set-key"><span>Key signature from here…</span></button>
-      <button data-action="set-time"><span>Time signature from here…</span></button>
       <button data-action="marker-style"><span>Rehearsal marks…</span></button>
       <button data-action="set-systems"><span>Lines of music…</span></button>
       <hr>
-      <!-- Word for word as the File menu says it: the same command. -->
       <button data-action="page-setup"><span>Page setup…</span></button>
+      <!-- The printed pages, which the paginated view stands for: off in
+           the strip, which has none. -->
+      <button data-action="space-pages"><span>Space systems evenly…</span></button>
       <button data-action="score-options"><span>Engraving…</span></button>
       <!-- What the music is drawn in and the chord symbols are set in: the
            engraved look, or the handwritten one of a jazz chart. -->
@@ -627,6 +626,7 @@
       <button data-action="set-instrument"><span>Set instrument…</span></button>
       <button data-action="instrument-key"><span>Instrument key…</span></button>
       <button data-action="set-lyrics"><span>Lyrics…</span><kbd>L</kbd></button>
+      <button data-action="chord-staff"><span>Chord staff…</span></button>
       <button data-action="fingering"><span>Show fingering</span><kbd>F2</kbd></button>
       <hr>
       <div class="submenu">
@@ -817,6 +817,7 @@
       <!-- How far behind the picture the sound comes out, where the
            browser will not say and the headphones are wireless. See
            soundDelayDialog. -->
+      <button data-action="chord-sound"><span>Chord symbols…</span></button>
       <button data-action="sound-delay"><span>Sound delay…</span></button>
     </div>
   </div>
@@ -1870,107 +1871,98 @@
      Only the words of the title block: everything else about a score —
      artwork, tags, formatting — waits in About this score, and Skip
      starts writing with none of it said. -->
-<dialog id="newscore">
-  <h2>A new score</h2>
-  <p class="small">What it is called and who wrote it, printed at the top of
-     the first page. All of it can be changed later under Score, About this
-     score.</p>
-  <form method="dialog" id="newscore-form">
-    <div class="newscore-fields">
-      <label for="newscore-title">Title<input type="text" id="newscore-title" autocomplete="off"></label>
-      <label for="newscore-subtitle">Subtitle<input type="text" id="newscore-subtitle" autocomplete="off"></label>
-      <label for="newscore-composer">Composer<input type="text" id="newscore-composer" autocomplete="off"></label>
-      <label for="newscore-lyricist">Lyricist<input type="text" id="newscore-lyricist" autocomplete="off"></label>
-      <label for="newscore-copyright">Copyright<input type="text" id="newscore-copyright" autocomplete="off"></label>
+<!-- Whose chord symbols these are: this staff's own, or the piece's.
+     A staff setting, because it is the staff the chords are written on
+     that decides it, and moving that staff up or down the score is how
+     they are put where they are wanted. -->
+<!-- Hearing the chord symbols. Kept with the score: a lead sheet is
+     meant to be heard with its harmony, a big-band score whose piano part
+     is written out is not. -->
+<dialog id="spacepages">
+  <h2>Space systems evenly</h2>
+  <p class="small" id="spacepages-of"></p>
+  <form method="dialog" id="spacepages-form">
+    <h3 class="small">Pages</h3>
+    <div class="spacepages-choices">
+      <label><input type="radio" name="spacepages-range" value="one" checked>
+        <span>Page</span> <input type="number" id="spacepages-page" min="1" step="1"> <span>only</span></label>
+      <label><input type="radio" name="spacepages-range" value="all">
+        <span>All pages</span></label>
+      <label><input type="radio" name="spacepages-range" value="range">
+        <span>Pages</span> <input type="number" id="spacepages-from" min="1" step="1">
+        <span>to</span> <input type="number" id="spacepages-to" min="1" step="1"></label>
     </div>
+    <h3 class="small">Systems</h3>
+    <div class="spacepages-choices">
+      <label><input type="radio" name="spacepages-systems" value="n" checked>
+        <span>Place</span> <input type="number" id="spacepages-n" min="1" max="64" step="1" value="4">
+        <span>on each page</span></label>
+      <label><input type="radio" name="spacepages-systems" value="fit">
+        <span>As many as fit</span></label>
+      <label><input type="radio" name="spacepages-systems" value="keep">
+        <span>As many as they hold now</span></label>
+    </div>
+    <label class="spacepages-choices"><input type="checkbox" id="spacepages-spread" checked>
+      <span>Spread the pages more than</span> <input type="number" id="spacepages-full"
+        min="0" max="100" step="5" value="60"> <span>% full down to the bottom margin</span></label>
+    <p class="small">For the printed pages: the PDF, and printing. A page that will not hold the systems asked for holds as many as it can, and the rest go over.</p>
     <div class="ask-buttons">
-      <button value="ok" type="submit" class="primary">Start writing</button>
-      <button value="skip" type="submit" formnovalidate>Skip</button>
+      <button value="ok" type="submit" class="primary">Space them</button>
+      <button value="clear" type="submit" formnovalidate>Back to as they fall</button>
+      <button value="cancel" type="submit" formnovalidate>Cancel</button>
     </div>
   </form>
 </dialog>
 
-<dialog id="score-about">
-  <h2>About this score</h2>
-  <form method="dialog" id="score-about-form">
-    <!-- Everything but the buttons scrolls, so that Save is on the screen
-         whatever the window is the height of. See #score-about in
-         style.css, and #score-setup, which has the same shape. -->
-    <div class="about-body">
-    <p class="small">Printed on the page. Bold, italic, a colour and a size
-      are on the bar under each box, and Return starts a new line.</p>
-    <!-- Written in rather than typed out here: each of these is a box, a
-         label and a row of buttons, and four of them written by hand are
-         four chances for the fifth to be subtly different. See
-         richTextBox in app.js. -->
-    <div class="rich-field" data-field="title" data-label="Title"></div>
-    <div class="rich-field" data-field="subtitle" data-label="Subtitle"></div>
-    <div class="rich-field" data-field="composer" data-label="Composer"></div>
-    <!-- The words are by somebody else as often as not, and a song prints
-         the two of them level with each other at opposite ends of the
-         page: the lyricist on the left, the composer on the right. Written
-         into the composer's box they come out as one person with a very
-         long name. -->
-    <div class="rich-field" data-field="lyricist" data-label="Lyricist"></div>
-    <!-- An arranger is not the composer and not a second line of them.
-         Every format worth reading keeps the two apart, and so does every
-         printed score: the music above, what was done to it below. -->
-    <div class="rich-field" data-field="arranger" data-label="Arranger"></div>
-    <!-- The copyright line is kept in the file and not printed on the
-         page, so there is nothing for a colour or a face to do to it. -->
-    <label class="tempo-bar" for="score-about-copyright"><span>Copyright</span>
-      <input type="text" id="score-about-copyright" autocomplete="off"></label>
-    <hr>
-    <!-- Two pictures printed around the music, and neither of them music.
-         A cover is the sheet a publisher wraps the score in; the stamp is
-         the block a printer puts at the foot of the last page. They appear
-         in a PDF and nowhere else — not in the editor, where a cover
-         between you and bar one would be in the way. -->
-    <p class="small">Printed only when the score is exported as a PDF, and
-       never shown while you write.</p>
-    <!-- A button and a hidden file box, not a bare <input type="file">.
-         In the native window a file box does nothing at all — the shell
-         puts no panel up — so the control sat there and nothing happened,
-         with nothing on the screen to say why. The symbol importer learned
-         this already; this went the same way until it was reported. -->
-    <div class="tempo-bar"><span>Cover page</span>
-      <button type="button" id="score-about-cover-pick">Choose a picture…</button>
-      <button type="button" id="score-about-cover-clear">Remove</button>
-      <input type="file" id="score-about-cover" hidden
-             accept="image/png,image/jpeg,image/svg+xml"></div>
-    <div class="small" id="score-about-cover-is">No cover.</div>
-    <div class="tempo-bar"><span>Final stamp</span>
-      <button type="button" id="score-about-stamp-pick">Choose a picture…</button>
-      <button type="button" id="score-about-stamp-clear">Remove</button>
-      <input type="file" id="score-about-stamp" hidden
-             accept="image/png,image/jpeg,image/svg+xml"></div>
-    <div class="small" id="score-about-stamp-is">No stamp.</div>
-    <label class="tempo-bar" for="score-about-stamp-align"><span>Stamp at</span>
-      <select id="score-about-stamp-align">
-        <option value="left">Left</option>
-        <option value="center" selected>Centre</option>
-        <option value="right">Right</option>
+<dialog id="chordsound">
+  <h2>Chord symbols</h2>
+  <p class="small">Each chord symbol is played from its beat until the next
+     one, and again at every bar it is still in force. Where the staff it is
+     written on has slashes, it is played in their rhythm. Nothing is
+     written into the score.</p>
+  <form method="dialog" id="chordsound-form">
+    <label><input type="checkbox" id="chordsound-play"> Play the chord symbols</label>
+    <label class="tempo-bar" for="chordsound-program">Played on
+      <select id="chordsound-program">
+        <option value="0">Piano</option>
+        <option value="4">Electric piano</option>
+        <option value="16">Organ</option>
+        <option value="26">Jazz guitar</option>
+        <option value="24">Acoustic guitar</option>
+        <option value="11">Vibraphone</option>
+        <option value="48">Strings</option>
       </select></label>
-    <hr>
-    <p class="small">Kept in the file and not printed: what this score is,
-       for finding it again among others.</p>
-    <label class="about-wide" for="score-about-description"><span>Description</span>
-      <textarea id="score-about-description" rows="3"
-        placeholder="A few words about this piece"></textarea></label>
-    <!-- Where the score came from: the page it was downloaded from, the
-         edition it was copied out of. A link where it is one, so the
-         original is a click away. -->
-    <label class="about-wide" for="score-about-reference"><span>Reference</span>
-      <input type="url" id="score-about-reference" autocomplete="off"
-        placeholder="https://… where this score came from"></label>
-    <div id="score-about-reference-link" class="small"></div>
-    <label class="about-wide" for="score-about-tags"><span>Tags</span>
-      <input type="text" id="score-about-tags" autocomplete="off"
-        placeholder="advent, flute duet, grade 3"></label>
-    <div id="score-about-tagged" class="small"></div>
-    </div>
+    <label class="tempo-bar" for="chordsound-level">How loud
+      <input type="range" id="chordsound-level" min="0.2" max="1.2" step="0.05">
+      <span id="chordsound-level-says" class="small"></span></label>
+    <p class="small">The chords on a chord staff are the ones played; a
+       chord named on two staves at once is heard once.</p>
     <div class="ask-buttons">
-      <button value="ok" type="submit" class="primary">Save</button>
+      <button value="ok" type="submit" class="primary">OK</button>
+      <button value="cancel" type="submit" formnovalidate>Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="chordstaff">
+  <h2>Chord staff</h2>
+  <p class="small" id="chordstaff-where">This staff.</p>
+  <form method="dialog" id="chordstaff-form">
+    <div class="choices">
+      <label><input type="radio" name="chordstaff" value="0" checked>
+        <span><b>For this staff only</b><em>Its chord symbols are printed
+          over it, in the score and in its own part.</em></span></label>
+      <label><input type="radio" name="chordstaff" value="1">
+        <span><b>For every part</b><em>In the score they are printed over
+          this staff only. Every other part prints them over its own top
+          staff, on the same beats.</em></span></label>
+    </div>
+    <p class="small">Write the chords on this staff's notes, rests or
+       slashes: each one is placed on the beat of the note it is written on.
+       Move the staff up or down the score to put the chords where you want
+       them.</p>
+    <div class="ask-buttons">
+      <button value="ok" type="submit" class="primary">OK</button>
       <button value="cancel" type="submit" formnovalidate>Cancel</button>
     </div>
   </form>
@@ -2730,26 +2722,71 @@
      which is right for writing a tune down; this is for somebody who
      already knows the piece is a wind quintet and should not have to add
      five staves one at a time and then order and bracket them. -->
-<dialog id="score-setup">
+<dialog id="score-setup" data-tab="title">
   <div class="dlg-head">
-    <div>
-      <h2>Score setup</h2>
-      <p class="small" id="setup-blurb">Who is playing. The staves are laid
-        out in score order, each family bracketed, with a piano given its
-        two staves.</p>
-      <p class="small" id="setup-blurb-live" hidden>What each staff is
-        playing. A PDF says how many staves there are and nothing about who
-        is reading them, so they arrive as pianos until they are told.</p>
-    </div>
-    <form method="dialog">
-      <button value="close" type="submit" formnovalidate class="dlg-close" aria-label="Close">✕</button>
-    </form>
+    <h2>Score setup</h2>
+    <button type="button" id="setup-close" class="dlg-close" aria-label="Close">✕</button>
   </div>
 
-  <!-- Everything between the heading and the buttons scrolls, so that the
-       button that does the thing is on the screen whatever the window is
-       the height of. See #score-setup in style.css. -->
+  <!-- One window for what the score is, in four parts, and one pair of
+       buttons for all of them: OK keeps what was changed in any of them,
+       Cancel nothing that is still only typed in. -->
+  <div class="setup-tabs" role="tablist">
+    <button type="button" role="tab" id="setup-tab-title" data-tab="title">Title</button>
+    <button type="button" role="tab" id="setup-tab-instruments" data-tab="instruments">Instruments</button>
+    <button type="button" role="tab" id="setup-tab-start" data-tab="start">Key, time and tempo</button>
+    <button type="button" role="tab" id="setup-tab-details" data-tab="details">Cover and notes</button>
+  </div>
+
+  <!-- Everything between the tabs and the buttons scrolls, so that OK is on
+       the screen whatever the window is the height of. See #score-setup in
+       style.css. -->
   <div class="setup-body">
+
+  <section class="setup-panel" data-panel="title" id="score-about-form">
+    <p class="small">Printed at the top of the first page. Click in a box and
+      its bar comes up, for bold, italic, a font, a size or a colour.</p>
+    <!-- Written in rather than typed out here: each of these is a box, a
+         label and a row of buttons, and four of them written by hand are
+         four chances for the fifth to be subtly different. See
+         richFields in app-richtext.js. Each bar shows only over the box
+         being written in: five bars at once read as five things to do. -->
+    <h3 class="setup-group">Heading</h3>
+    <div class="rich-field" data-field="title" data-label="Title"></div>
+    <div class="rich-field" data-field="subtitle" data-label="Subtitle"></div>
+    <h3 class="setup-group">Credits</h3>
+    <div class="rich-field" data-field="composer" data-label="Composer"></div>
+    <!-- The words are by somebody else as often as not, and a song prints
+         the two of them level with each other at opposite ends of the
+         page: the lyricist on the left, the composer on the right. Written
+         into the composer's box they come out as one person with a very
+         long name. -->
+    <div class="rich-field" data-field="lyricist" data-label="Lyricist"></div>
+    <!-- An arranger is not the composer and not a second line of them.
+         Every format worth reading keeps the two apart, and so does every
+         printed score: the music above, what was done to it below. -->
+    <div class="rich-field" data-field="arranger" data-label="Arranger"></div>
+    <!-- Plain words, printed small at the foot of the first page: there
+         is nothing for a colour or a face to do to it. Laid out as the
+         boxes above are, so the six read as one form. -->
+    <div class="setup-field">
+      <div class="rich-head"><label class="small" for="score-about-copyright">Copyright</label></div>
+      <input type="text" id="score-about-copyright" autocomplete="off"
+             placeholder="© 2026 …">
+    </div>
+  </section>
+
+  <section class="setup-panel" data-panel="instruments" hidden>
+  <p class="small" id="setup-blurb">Who is playing. The staves are laid out
+    in score order, each family bracketed, with a piano given its two
+    staves.</p>
+  <!-- Over a score that already has music, nothing in this window lays the
+       staves out again: adding, removing, moving and bracketing go
+       straight to the score as they are done, and Undo takes them back.
+       There is no path through here that empties a staff. -->
+  <p class="small" id="setup-live" hidden>These are the staves in the score.
+    Adding, removing and moving happen as you do them and Undo takes them
+    back; the music stays where it is.</p>
   <div class="tempo-bar">
     <input type="search" id="setup-filter" autocomplete="off"
            placeholder="Search the instruments" aria-label="Search the instruments"
@@ -2767,15 +2804,14 @@
       <h3 class="small">In this score</h3>
       <select id="setup-chosen" size="14" multiple
               aria-label="The instruments in this score"></select>
+      <!-- One row for the list. Double-click changes an instrument, and
+           the bracket button follows what is picked: it brackets staves
+           that are apart and takes the bracket off staves that have one. -->
       <div class="tempo-bar">
         <button type="button" id="setup-up" aria-label="Move up">↑</button>
         <button type="button" id="setup-down" aria-label="Move down">↓</button>
-        <button type="button" id="setup-change">Change…</button>
         <button type="button" id="setup-remove">Remove</button>
-      </div>
-      <div class="tempo-bar">
-        <button type="button" id="setup-bracket">Bracket these</button>
-        <button type="button" id="setup-ungroup">Ungroup</button>
+        <button type="button" id="setup-bracket">Bracket</button>
       </div>
       <!-- What the staff picked is read in from its first bar. A change
            partway through is a different thing and is written into the
@@ -2791,38 +2827,19 @@
           <option value="treble8vb">Treble 8 below</option>
         </select>
       </div>
-      <!-- A score that arrives without its instruments still has its staff
-           names, which is what a reader goes by. This fills the list in
-           from them, as a guess to look over rather than an answer: the
-           staves are not touched until Set the instruments. -->
-      <div class="tempo-bar">
-        <button type="button" id="setup-guess">Guess from the staff names</button>
-      </div>
-      <p class="small" id="setup-guess-note">A score read from a PDF or
-        written by a program that never asked arrives as so many pianos.
-        The names down the left say what they really are — Hautbois,
-        Violoncelle, Grosse caisse — and this reads them. Look the list
-        over before setting it: a name is a hint, not a declaration.</p>
-      <p class="small">Pick two staves or more. A bracket is a line down
-        the side of a run of staves, so it covers everything between its
-        ends — staves picked apart from each other are brought together
-        first.</p>
+      <p class="small">Double-click an instrument to change it.</p>
     </div>
   </div>
   <label><input type="checkbox" id="setup-order" checked>
     Put them in score order — woodwind, brass, percussion, harp, keyboard,
     voices, strings</label>
-  <p class="small" id="setup-warning" hidden>This score has music in it.
-    Making the staves again will throw it away.</p>
-  <!-- Over a score that already has music, nothing in this window lays the
-       staves out again: adding, removing, moving and bracketing all go
-       straight to the score as they are done, and the instruments are set
-       when the button is pressed. There is no path through here that
-       empties a staff somebody imported. -->
-  <p class="small" id="setup-live" hidden>These are the staves in the score.
-    Adding, removing and moving happen as you do them and Undo takes them
-    back; the music stays where it is.</p>
-
+  <!-- A score that arrives without its instruments still has its staff
+       names, which is what a reader goes by. This fills the list in from
+       them, as a guess to look over: the staves are not touched until OK.
+       Only over staves that are there to be named. -->
+  <p class="small" id="setup-guess-row" hidden>Read from a PDF, the staves
+    arrive as pianos.
+    <button type="button" id="setup-guess">Guess from the staff names</button></p>
   <!-- Which recordings each instrument is played with.
        Shut, because almost nobody wants it: one soundfont for the whole
        score is the right answer for a first piece and for most pieces after
@@ -2838,22 +2855,98 @@
       to own.</p>
     <table id="setup-sounds-table"><tbody></tbody></table>
   </details>
+  </section>
+
+  <!-- How the piece begins, for every staff. -->
+  <section class="setup-panel" data-panel="start" hidden>
+    <p class="small">How the piece begins, on every staff. A change partway
+      through is written into the music from the Insert menu.</p>
+    <div class="setup-start">
+      <!-- The key picked by seeing it, as Insert's key signature picker
+           does: the signature drawn, and a bar to slide along it, flats to
+           the left of C and sharps to the right. -->
+      <label for="setup-key" class="setup-key-label">Key</label>
+      <div class="setup-key">
+        <p id="setup-key-name">C major or A minor</p>
+        <div id="setup-key-art"></div>
+        <input type="range" id="setup-key" min="-7" max="7" step="1" value="0"
+               aria-label="Key signature, flats to the left and sharps to the right">
+        <div id="setup-key-scale"><span>7♭</span><span>♮</span><span>7♯</span></div>
+      </div>
+      <label for="setup-time">Time</label>
+      <span><input type="text" id="setup-time" list="setup-meters" autocomplete="off"
+             placeholder="4/4">
+        <datalist id="setup-meters"></datalist>
+        <span class="small">C is common time and C| cut time.</span></span>
+      <label for="setup-bpm">Tempo</label>
+      <span><select id="setup-beat" aria-label="The beat counted">
+          <option value="quarter">♩</option>
+          <option value="quarter.">♩.</option>
+          <option value="half">𝅗𝅥</option>
+          <option value="half.">𝅗𝅥.</option>
+          <option value="eighth">♪</option>
+          <option value="eighth.">♪.</option>
+        </select> =
+        <input type="number" id="setup-bpm" min="10" max="400" step="1"></span>
+      <label for="setup-tempo-text">Marked</label>
+      <input type="text" id="setup-tempo-text" autocomplete="off" placeholder="Allegro">
+    </div>
+  </section>
+
+  <section class="setup-panel" data-panel="details" hidden>
+    <!-- Two pictures printed around the music, and neither of them music.
+         A cover is the sheet a publisher wraps the score in; the stamp is
+         the block a printer puts at the foot of the last page. They appear
+         in a PDF and nowhere else — not in the editor, where a cover
+         between you and bar one would be in the way. -->
+    <p class="small">Printed only when the score is exported as a PDF, and
+       never shown while you write.</p>
+    <!-- A button and a hidden file box, not a bare <input type="file">.
+         In the native window a file box does nothing at all — the shell
+         puts no panel up — so the control sat there and nothing happened,
+         with nothing on the screen to say why. The symbol importer learned
+         this already; this went the same way until it was reported. -->
+    <div class="tempo-bar"><span>Cover page</span>
+      <button type="button" id="score-about-cover-pick">Choose a picture…</button>
+      <button type="button" id="score-about-cover-clear">Remove</button>
+      <input type="file" id="score-about-cover" hidden
+             accept="image/png,image/jpeg,image/svg+xml"></div>
+    <div class="small" id="score-about-cover-is">No cover.</div>
+    <div class="tempo-bar"><span>Final stamp</span>
+      <button type="button" id="score-about-stamp-pick">Choose a picture…</button>
+      <button type="button" id="score-about-stamp-clear">Remove</button>
+      <input type="file" id="score-about-stamp" hidden
+             accept="image/png,image/jpeg,image/svg+xml"></div>
+    <div class="small" id="score-about-stamp-is">No stamp.</div>
+    <label class="tempo-bar" for="score-about-stamp-align"><span>Stamp at</span>
+      <select id="score-about-stamp-align">
+        <option value="left">Left</option>
+        <option value="center" selected>Centre</option>
+        <option value="right">Right</option>
+      </select></label>
+    <hr>
+    <p class="small">Kept in the file and not printed: what this score is,
+       for finding it again among others.</p>
+    <label class="about-wide" for="score-about-description"><span>Description</span>
+      <textarea id="score-about-description" rows="3"
+        placeholder="A few words about this piece"></textarea></label>
+    <!-- Where the score came from: the page it was downloaded from, the
+         edition it was copied out of. A link where it is one, so the
+         original is a click away. -->
+    <label class="about-wide" for="score-about-reference"><span>Reference</span>
+      <input type="url" id="score-about-reference" autocomplete="off"
+        placeholder="https://… where this score came from"></label>
+    <div id="score-about-reference-link" class="small"></div>
+    <label class="about-wide" for="score-about-tags"><span>Tags</span>
+      <input type="text" id="score-about-tags" autocomplete="off"
+        placeholder="advent, flute duet, grade 3"></label>
+    <div id="score-about-tagged" class="small"></div>
+  </section>
   </div>
 
-  <!-- Two different things can be wanted here, and only one of them is
-       destructive. Changing what the staves already in the score are playing
-       keeps every note where it is; laying the staves out again builds a new
-       ensemble and throws the music away. A score read out of a PDF arrives
-       as so many staves of nothing in particular, and what it needs is the
-       first of those, so that is the button that is offered. -->
-  <!-- What the piece is called belongs to the piece and not to who is
-       playing it, so it keeps its own window — but this is where a score
-       begins, and it is the moment somebody wants to name it. The window
-       opens over this one and leaves the staves picked here as they are. -->
   <div id="score-setup-bar">
-    <button type="button" id="setup-about">Title and composer…</button>
-    <button type="button" id="setup-instruments" hidden>Set the instruments</button>
-    <button type="button" id="setup-apply" class="primary">Make the staves</button>
+    <button type="button" id="setup-cancel">Cancel</button>
+    <button type="button" id="setup-apply" class="primary">OK</button>
   </div>
 </dialog>
 

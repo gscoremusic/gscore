@@ -207,7 +207,11 @@ let setupNextId = 1;
 // being laid out again.
 let setupApart = new Set();
 
-async function scoreSetupDialog() {
+// scoreSetupDialog opens Score setup on one of its parts: "title",
+// "instruments", "start" or "details". Unsaid, it is the instruments on a
+// score nobody has said anything about yet, which is where a score begins,
+// and the title on any other.
+async function scoreSetupDialog(tab) {
   const dlg = $("#score-setup");
   if (!dlg) return;
   const options = await instrumentOptions();
@@ -242,7 +246,198 @@ async function scoreSetupDialog() {
     filter.value = "";
     filter.oninput = () => drawSetupPick(options, filter.value);
   }
+  setupAboutFill();
+  await setupStartFill();
+  const first = tab || (blank ? "instruments" : "title");
+  // The part first and the window after: on the title, the music has to be
+  // out of the page before the caret goes into a box. See setupTab.
+  setupTab(first);
   if (!dlg.open) dlg.showModal();
+  if (first === "title") richBoxes.title?.focus();
+}
+
+// setupTab shows one part of Score setup.
+function setupTab(name) {
+  const dlg = $("#score-setup");
+  if (!dlg) return;
+  dlg.dataset.tab = name;
+  for (const b of $$("#score-setup .setup-tabs [data-tab]")) {
+    b.setAttribute("aria-selected", String(b.dataset.tab === name));
+  }
+  for (const p of $$("#score-setup .setup-panel")) p.hidden = p.dataset.panel !== name;
+  // The title boxes take formatting, and a page holding one of those and a
+  // whole score stops dead: see scoreAside. The music goes while they are
+  // on the screen. Not for the instruments, whose changes are drawn as
+  // they are made.
+  if (name === "title") setupAside();
+}
+
+// setupKept is the music taken out of the page while the title boxes are
+// up, and where the view was, to go back when the window closes.
+//
+// Its own and not scoreAside's, because here it can happen more than once
+// in one opening: a staff added draws the score again, and going back to
+// the title takes the new drawing aside. Only the latest is put back.
+let setupKept = null;
+
+function setupAside() {
+  const canvas = $("#canvas");
+  if (!canvas || !canvas.firstChild) return;
+  const wrap = $("#canvas-wrap");
+  setupKept = {
+    nodes: [...canvas.childNodes],
+    x: wrap ? wrap.scrollLeft : 0,
+    y: wrap ? wrap.scrollTop : 0,
+  };
+  canvas.replaceChildren();
+}
+
+// setupPutBack returns the music, unless the score has been drawn again
+// since, which is the newer picture.
+function setupPutBack() {
+  const kept = setupKept;
+  setupKept = null;
+  const canvas = $("#canvas");
+  if (!kept || !canvas || canvas.firstChild) return;
+  canvas.replaceChildren(...kept.nodes);
+  const wrap = $("#canvas-wrap");
+  if (wrap) {
+    wrap.scrollLeft = kept.x;
+    wrap.scrollTop = kept.y;
+  }
+}
+
+/* How the piece begins: its key, its meter and its tempo, for every staff.
+   The same requests the pickers under Insert make at bar one. */
+
+// setupStartNow is how the piece begins, as the score says it now.
+function setupStartNow() {
+  const staff = state.info?.parts?.[0];
+  const tempo = tempoAtBar(0);
+  return {
+    fifths: String(keyFifthsOf(staff, 0) ?? 0),
+    time: staff?.time || "4/4",
+    beat: tempo.unit + (tempo.dotted ? "." : ""),
+    bpm: String(tempo.bpm),
+    text: tempo.text || "",
+    parens: !!tempo.parens,
+    silent: !!tempo.silent,
+  };
+}
+
+// setupKeyArt is the fifteen signatures drawn in the first staff's clef,
+// kept from one opening to the next: they only change with the clef.
+let setupKeyArt = null;
+
+async function setupStartFill() {
+  keyOptions = keyOptions || (await (await fetch("/api/keysignatures")).json());
+  // The signatures drawn, all at once, because sliding along them has to be
+  // instant: a picture that arrives after the slider has moved on is a
+  // flicker. Put into the page rather than loaded as images, so that they
+  // reach the music font. See openKeyPicker.
+  const clef = state.info?.parts?.[0]?.clef || "treble";
+  if (!setupKeyArt || setupKeyArt.clef !== clef) {
+    const drawings = await Promise.all(keyOptions.map((k) =>
+      fetch("/keysig.svg?" + new URLSearchParams({ fifths: String(k.fifths), clef, space: "11" }))
+        .then((r) => (r.ok ? r.text() : "")).catch(() => "")));
+    setupKeyArt = { clef, drawings };
+  }
+  const key = $("#setup-key");
+  const show = () => {
+    const i = keyOptions.findIndex((k) => k.fifths === Number(key.value));
+    if (i < 0) return;
+    $("#setup-key-art").innerHTML = setupKeyArt.drawings[i];
+    const k = keyOptions[i];
+    $("#setup-key-name").textContent = `${k.major} major or ${k.minor.replace("m", "")} minor`;
+  };
+  key.oninput = show;
+  $("#setup-meters").innerHTML = METERS.map((m) =>
+    `<option value="${escapeHTML(m.v)}">${escapeHTML(m.label)}</option>`).join("");
+  const now = setupStartNow();
+  key.value = now.fifths;
+  show();
+  $("#setup-time").value = now.time;
+  const beat = $("#setup-beat");
+  if (![...beat.options].some((o) => o.value === now.beat)) {
+    beat.add(new Option(now.beat, now.beat));
+  }
+  beat.value = now.beat;
+  $("#setup-bpm").value = now.bpm;
+  $("#setup-tempo-text").value = now.text;
+}
+
+// setupStartSave writes what was changed of how the piece begins, against
+// the score as it is now — which, after the staves have been made, is
+// staves that know nothing of the key the boxes still show. True where it
+// wrote something, false where nothing was changed, null where the server
+// said no.
+async function setupStartSave() {
+  const now = setupStartNow();
+  const post = async (url, what) => {
+    const res = await fetch(url, { method: "POST" });
+    if (res.ok) return true;
+    setupTab("start");
+    status(`Could not set the ${what}: ` + (await res.text()).trim());
+    return false;
+  };
+  let wrote = false;
+  const fifths = $("#setup-key").value;
+  if (fifths !== now.fifths) {
+    if (!(await post("/api/setkey?" + new URLSearchParams({ part: "0", fifths }), "key"))) return null;
+    wrote = true;
+  }
+  const time = $("#setup-time").value.trim();
+  if (time && time !== now.time) {
+    if (!(await post("/api/staff?" + new URLSearchParams({ part: "0", time }), "meter"))) return null;
+    wrote = true;
+  }
+  const beat = $("#setup-beat").value;
+  const bpm = $("#setup-bpm").value.trim();
+  const text = $("#setup-tempo-text").value.trim();
+  if (beat !== now.beat || bpm !== now.bpm || text !== now.text) {
+    const n = parseInt(bpm, 10);
+    if (!Number.isFinite(n) || n < 10 || n > 400) {
+      setupTab("start");
+      status("A tempo is between 10 and 400 beats a minute");
+      return null;
+    }
+    const q = new URLSearchParams({ bpm: String(n), unit: beat.replace(/\.$/, ""), text });
+    if (beat.endsWith(".")) q.set("dotted", "1");
+    // What the boxes do not show stays as it was.
+    if (now.parens) q.set("parens", "1");
+    if (now.silent) q.set("silent", "1");
+    if (!(await post("/api/tempo?" + q, "tempo"))) return null;
+    wrote = true;
+  }
+  return wrote;
+}
+
+// applySetupAll is OK: everything that was changed in any part of the
+// window, in the order that keeps it.
+//
+// Who plays first, because making the staves lays the score out again and
+// the key, the meter and the tempo go on the staves that come out of it.
+async function applySetupAll() {
+  let changed = false;
+  if (setupLive()) {
+    const done = await applySetupInstruments();
+    if (done === null) return;
+    changed = done;
+  } else if (setupChosen.length) {
+    const done = await applyScoreSetup();
+    if (done === null) return;
+    changed = done;
+  }
+  const named = await setupAboutSave();
+  if (named === null) {
+    setupTab("title");
+    return;
+  }
+  const started = await setupStartSave();
+  if (started === null) return;
+  $("#score-setup")?.close();
+  if (named || started) await reload();
+  status(changed || named || started ? "Score setup saved" : "Nothing was changed");
 }
 
 // drawSetupSounds lists the instruments in this score and which recordings
@@ -545,28 +740,17 @@ function drawSetupChosen() {
 // throw away what they came here to keep.
 function drawSetupBar() {
   setupClefRow();
-  const inst = $("#setup-instruments");
-  const apply = $("#setup-apply");
-  if (!inst || !apply) return;
+  setupBracketLabel();
   const live = setupLive();
-  // Over a score with music there is only one button, and it is the one
-  // that keeps the music. Laying the staves out again is not offered,
-  // because there is nothing it could do here that would not throw away
-  // what somebody came to name.
-  inst.hidden = !live;
-  inst.classList.toggle("primary", live);
-  apply.hidden = live;
-  apply.classList.toggle("primary", !live);
-  const warn = $("#setup-warning");
-  if (warn) warn.hidden = true;
+  // The window says which of the two things it is doing, rather than
+  // describing the one it is not. OK does whichever it is.
   const note = $("#setup-live");
   if (note) note.hidden = !live;
-  // And the window says which of the two things it is doing, rather than
-  // describing the one it is not.
   const blurb = $("#setup-blurb");
   if (blurb) blurb.hidden = live;
-  const blurbLive = $("#setup-blurb-live");
-  if (blurbLive) blurbLive.hidden = !live;
+  // Guessing from the names is for staves that are there to be named.
+  const guess = $("#setup-guess-row");
+  if (guess) guess.hidden = !live;
   // The automatic order rearranges a list; over a score it would be asking
   // for the staves themselves to be moved, which is what the arrows are
   // for and is done one at a time.
@@ -767,7 +951,7 @@ async function applySetupInstruments() {
   const list = setupInPlace();
   if (!list) {
     status("The staves have been added to or moved — make them instead");
-    return;
+    return null;
   }
   const parts = state.info?.parts || [];
   const work = [];
@@ -797,11 +981,7 @@ async function applySetupInstruments() {
     }
   }
 
-  if (!work.length && !runs.length) {
-    $("#score-setup")?.close();
-    status("Nothing to change — the staves already play that");
-    return;
-  }
+  if (!work.length && !runs.length) return false;
   busy("Setting the instruments…");
   try {
     for (const [n, sound] of work) {
@@ -812,7 +992,7 @@ async function applySetupInstruments() {
       if (!res.ok) {
         status("Could not set staff " + (n + 1) + ": " +
           (await res.text()).trim());
-        return;
+        return null;
       }
     }
     for (const [first, last, symbol] of runs) {
@@ -825,7 +1005,6 @@ async function applySetupInstruments() {
   } finally {
     idle();
   }
-  $("#score-setup")?.close();
   await reload();
   status(work.length === 1
     ? "Staff " + (work[0][0] + 1) + " is now " + instrumentNamed(work[0][1])
@@ -1035,6 +1214,37 @@ function setupArrangedByHand() {
 // are therefore brought together first, under the topmost of them, which
 // is what somebody picking them apart is asking for. It is said out loud
 // rather than done quietly, because it moves the score about.
+// setupBracketWould says what the bracket button does with what is picked:
+// "ungroup" where it is one entry, or staves already bracketed together,
+// and "bracket" otherwise.
+function setupBracketWould(picked) {
+  if (picked.length === 1) return "ungroup";
+  if (picked.length < 2) return "bracket";
+  if (setupLive()) {
+    const of = picked.flatMap((it) => it.staves || []);
+    const lo = Math.min(...of);
+    const hi = Math.max(...of);
+    return (state.info?.groups || []).some((g) =>
+      g.symbol === "bracket" && g.first <= lo && hi <= g.last) ? "ungroup" : "bracket";
+  }
+  const ids = picked.map((it) => it.id);
+  return setupGroups.some((g) => ids.every((id) => g.includes(id))) ? "ungroup" : "bracket";
+}
+
+function setupBracketLabel() {
+  const b = $("#setup-bracket");
+  if (!b) return;
+  const picked = setupPicked();
+  b.textContent = t(setupBracketWould(picked) === "ungroup" ? "Ungroup" : "Bracket");
+  b.disabled = !picked.length;
+}
+
+// setupBracketOrUngroup is the bracket button.
+async function setupBracketOrUngroup() {
+  if (setupBracketWould(setupPicked()) === "ungroup") await setupUngroup();
+  else await setupBracket();
+}
+
 async function setupBracket() {
   const picked = setupPicked();
   if (picked.length < 2) {
@@ -1141,7 +1351,7 @@ async function setupUngroup() {
 async function applyScoreSetup() {
   if (!setupChosen.length) {
     status("Choose an instrument or two");
-    return;
+    return null;
   }
   if (scoreHasMusic()) {
     const sure = await confirmThat({
@@ -1150,7 +1360,7 @@ async function applyScoreSetup() {
             "it away.",
       ok: "Make them",
     });
-    if (!sure) return;
+    if (!sure) return null;
   }
   const list = setupOrdered();
   const p = new URLSearchParams({
@@ -1170,13 +1380,14 @@ async function applyScoreSetup() {
 
   const res = await fetch("/api/setup?" + p, { method: "POST" });
   if (!res.ok) {
+    setupTab("instruments");
     status((await res.text()).trim());
-    return;
+    return null;
   }
   const d = await res.json();
-  $("#score-setup")?.close();
   await reload();
   status(d.staves === 1 ? "Made 1 staff" : "Made " + d.staves + " staves");
+  return true;
 }
 
 // setupClefRow shows the clef of the staff picked in Score setup, and
@@ -1228,26 +1439,33 @@ function setupScoreSetupDialog() {
   $("#setup-add")?.addEventListener("click", () => void setupAdd());
   $("#setup-remove")?.addEventListener("click", () => void setupRemove());
   $("#setup-up")?.addEventListener("click", () => void setupMove(-1));
-  $("#setup-bracket")?.addEventListener("click", () => void setupBracket());
-  $("#setup-ungroup")?.addEventListener("click", () => void setupUngroup());
+  $("#setup-bracket")?.addEventListener("click", () => void setupBracketOrUngroup());
   $("#setup-guess")?.addEventListener("click", () => void setupGuess());
   $("#setup-down")?.addEventListener("click", () => void setupMove(1));
   $("#setup-order")?.addEventListener("change", drawSetupChosen);
-  $("#setup-apply")?.addEventListener("click", () => void applyScoreSetup());
-  $("#setup-change")?.addEventListener("click", () => void setupChange());
-  $("#setup-instruments")?.addEventListener("click",
-    () => void applySetupInstruments());
-  // What the piece is called is the same window it has always been, opened
-  // over this one: the staves picked here are still picked when it closes.
-  // Not a data-action, which would put a menu icon in the middle of a row
-  // of plain buttons.
-  $("#setup-about")?.addEventListener("click", () => void setHeaderDialog());
+  // One OK for every part of the window, and a Cancel that keeps nothing
+  // still only typed in. What the instruments did over a score with music
+  // is done already, and Undo is how it is taken back.
+  $("#setup-apply")?.addEventListener("click", () => void applySetupAll());
+  const shut = () => {
+    $("#score-setup")?.close();
+    status("Ready");
+  };
+  $("#setup-cancel")?.addEventListener("click", shut);
+  $("#setup-close")?.addEventListener("click", shut);
+  $("#score-setup")?.addEventListener("close", setupPutBack);
+  for (const b of $$("#score-setup .setup-tabs [data-tab]")) {
+    b.addEventListener("click", () => setupTab(b.dataset.tab));
+  }
   // Double-clicking an instrument is how everybody expects to add one.
   $("#setup-pick")?.addEventListener("dblclick", () => void setupAdd());
   // And double-clicking a staff is how everybody expects to change it.
   $("#setup-chosen")?.addEventListener("dblclick", () => void setupChange());
   // The clef of whichever staff is picked, shown and changed.
-  $("#setup-chosen")?.addEventListener("change", setupClefRow);
+  $("#setup-chosen")?.addEventListener("change", () => {
+    setupClefRow();
+    setupBracketLabel();
+  });
   $("#setup-clef")?.addEventListener("change", () => void setupClefChanged());
 }
 
@@ -1814,6 +2032,102 @@ async function toggleStaffShown() {
   status(now ? "Staff shown" : "Staff hidden — it still plays");
 }
 
+// chordStaffDialog says whether the chord symbols of the staff under the
+// cursor are its own or the piece's, printed in every part.
+async function chordStaffDialog() {
+  const part = state.selection?.part ?? 0;
+  const p = state.info?.parts?.[part];
+  if (!p) {
+    status("There is no staff here");
+    return;
+  }
+  const dlg = $("#chordstaff");
+  $("#chordstaff-where").textContent = p.name || p.instrument || t("This staff.");
+  $$('#chordstaff-form input[name="chordstaff"]').forEach((r) => {
+    r.checked = (r.value === "1") === !!p.chordStaff;
+  });
+  const answer = await new Promise((resolve) => {
+    const done = () => {
+      dlg.removeEventListener("close", done);
+      resolve(dlg.returnValue);
+    };
+    dlg.addEventListener("close", done);
+    dlg.returnValue = "";
+    dlg.showModal();
+  });
+  if (answer !== "ok") {
+    status("Ready");
+    return;
+  }
+  const all = $$('#chordstaff-form input[name="chordstaff"]')
+    .find((r) => r.checked)?.value === "1";
+  const res = await fetch(`/api/staff?part=${part}&chordStaff=${all ? 1 : 0}`,
+                          { method: "POST" });
+  if (!res.ok) {
+    status("Could not change it: " + (await res.text()).trim());
+    return;
+  }
+  await reload();
+  status(all ? "Its chords are printed in every part" : "Its chords are for this staff only");
+}
+
+// chordSoundDialog says whether the chord symbols are played, on what and
+// how loud. See chordplay.go.
+async function chordSoundDialog() {
+  const res = await fetch("/api/chordsound").catch(() => null);
+  if (!res || !res.ok) {
+    status("Could not read how the chords are played");
+    return;
+  }
+  const now = await res.json();
+  const dlg = $("#chordsound");
+  const play = $("#chordsound-play");
+  const program = $("#chordsound-program");
+  const level = $("#chordsound-level");
+  const says = $("#chordsound-level-says");
+  play.checked = !!now.play;
+  // An instrument the list does not offer — set by a script or a later
+  // version — is added to it rather than silently becoming the piano.
+  if (![...program.options].some((o) => Number(o.value) === now.program)) {
+    program.add(new Option(`${t("Instrument")} ${now.program}`, String(now.program)));
+  }
+  program.value = String(now.program);
+  level.value = String(now.level);
+  const show = () => {
+    says.textContent = `${Math.round(Number(level.value) * 100)}%`;
+    program.disabled = level.disabled = !play.checked;
+  };
+  level.oninput = show;
+  play.onchange = show;
+  show();
+
+  const answer = await new Promise((resolve) => {
+    const done = () => {
+      dlg.removeEventListener("close", done);
+      resolve(dlg.returnValue);
+    };
+    dlg.addEventListener("close", done);
+    dlg.returnValue = "";
+    dlg.showModal();
+  });
+  if (answer !== "ok") {
+    status("Ready");
+    return;
+  }
+  const p = new URLSearchParams({
+    play: play.checked ? "1" : "0",
+    program: program.value,
+    level: level.value,
+  });
+  const set = await fetch("/api/chordsound?" + p, { method: "POST" });
+  if (!set.ok) {
+    status("Could not change it: " + (await set.text()).trim());
+    return;
+  }
+  await refreshScore();
+  status(play.checked ? "The chord symbols are played" : "The chord symbols are silent");
+}
+
 async function showAllStaves() {
   const parts = state.info?.parts || [];
   let n = 0;
@@ -1933,34 +2247,10 @@ async function toggleRhythmicSlashes() {
     status("Click a note first");
     return;
   }
-  let d;
-  if (sel.bar) {
-    const targets = [];
-    for (const b of selectedBars(sel)) {
-      const hit = state.hits.find((h) => h.part === b.part && h.measure === b.measure);
-      for (const e of (hit && hit.elements) || []) {
-        targets.push(selOf(b.part, b.measure, e.index, e.voice || 0));
-      }
-    }
-    if (!targets.length) {
-      status("There are no notes in that bar");
-      return;
-    }
-    const p = new URLSearchParams({
-      part: String(sel.part), measure: String(sel.measure), at: "0",
-      shape: "slash", toggle: "1", sel: targets.join(","),
-    });
-    const res = await fetch("/api/notehead?" + p.toString(), { method: "POST" });
-    if (!res.ok) {
-      status("Could not apply: " + (await res.text()).trim());
-      return;
-    }
-    d = await res.json().catch(() => ({}));
-    await refreshScore();
-  } else {
-    d = await mark("notehead", { shape: "slash", toggle: "1" }, "");
-    if (!d) return;
-  }
+  const d = sel.bar
+    ? await markBarNotes("notehead", { shape: "slash", toggle: "1" }, "")
+    : await mark("notehead", { shape: "slash", toggle: "1" }, "");
+  if (!d) return;
   status(d.shape === "slash" ? "Rhythmic slashes" : "Back to the notes");
 }
 

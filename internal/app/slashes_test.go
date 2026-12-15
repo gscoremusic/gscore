@@ -116,3 +116,45 @@ func TestASlashIsNotPlayed(t *testing.T) {
 		t.Errorf("%d sounds, want only the C written as a note: %+v", len(pb.Events), pb.Events)
 	}
 }
+
+// Slash from the Notehead menu with bars picked up: the editor names every
+// element of them, rests among the notes, and every note becomes a slash.
+func TestEveryNoteOfABarPickedUpTakesTheSlash(t *testing.T) {
+	h := newHarness(t)
+	q := model.Duration{Num: 1, Den: 4}
+	note := func(s model.Step) *model.Note {
+		return &model.Note{Pitch: model.Pitch{Step: s, Octave: 4}, Dur: q}
+	}
+	oneBar(h, 4, 4, note(model.StepC), &model.Rest{Dur: q}, note(model.StepE), note(model.StepG))
+
+	h.post("/api/notehead?part=0&measure=0&at=0&shape=slash&sel=0:0:0,0:0:1,0:0:2,0:0:3")
+
+	for i, el := range h.app.score.Parts[0].Measures[0].Voices[0].Elements {
+		if n, ok := el.(*model.Note); ok && n.Head != model.HeadSlash {
+			t.Errorf("element %d is still a %v", i, n.Head)
+		}
+	}
+}
+
+// The / key: a slash written as a note is, of the palette's length, on the
+// middle line wherever the cursor points; a quarter with no stem, an eighth
+// with its stem for the beam.
+func TestASlashIsTypedLikeANote(t *testing.T) {
+	h := newHarness(t)
+	oneBar(h, 4, 4)
+	h.post("/api/insert?part=0&measure=0&at=0&kind=slash&dur=quarter&step=9")
+	h.post("/api/insert?part=0&measure=0&at=1&kind=slash&dur=eighth&step=-3")
+	els := h.app.score.Parts[0].Measures[0].Voices[0].Elements
+	if len(els) != 2 {
+		t.Fatalf("the bar holds %d elements, want two slashes", len(els))
+	}
+	for i, stemless := range []bool{true, false} {
+		n, ok := els[i].(*model.Note)
+		if !ok {
+			t.Fatalf("element %d is %T", i, els[i])
+		}
+		if n.Head != model.HeadSlash || n.Pitch.MIDI() != 71 || n.Stemless != stemless {
+			t.Errorf("slash %d: head %v at %v, stemless %v", i, n.Head, n.Pitch, n.Stemless)
+		}
+	}
+}

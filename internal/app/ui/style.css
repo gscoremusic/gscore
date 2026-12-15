@@ -2022,8 +2022,13 @@ body.piano-mode .menu-items button > kbd[data-lent] {
 #score-setup[open] {
   display: flex;
   flex-direction: column;
-  max-width: min(96vw, 720px);
-  max-height: calc(100vh - 32px);
+  /* One size for every tab: the window does not change shape when another
+     part of it is shown. The instruments are the biggest of them, so that
+     is the size, and the others have room to spare rather than less. */
+  width: min(96vw, 720px);
+  max-width: none;
+  height: min(calc(100vh - 32px), 720px);
+  max-height: none;
 }
 .setup-body {
   flex: 1 1 auto;
@@ -2039,10 +2044,89 @@ body.piano-mode .menu-items button > kbd[data-lent] {
   margin-top: 12px;
   flex: none;
 }
-/* The one button here that does not make staves: it names the piece. Kept
-   at the other end so it does not read as a step on the way to the
-   primary. */
-#setup-about { margin-right: auto; }
+/* Its parts, one tab each, and the one that is showing marked. */
+.setup-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  margin: 4px 0 12px;
+  flex: none;
+}
+.setup-tabs button {
+  border: none;
+  border-bottom: 3px solid transparent;
+  border-radius: 6px 6px 0 0;
+  background: none;
+  color: var(--muted);
+  padding: 7px 14px 5px;
+  margin-bottom: -1px;
+}
+.setup-tabs button:hover { color: var(--ink); background: var(--accent-soft); }
+/* The tab showing is told by its colour and the bar under it, not by a
+   background: white on a white window says nothing. */
+.setup-tabs button[aria-selected="true"] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+.setup-panel[hidden] { display: none; }
+/* How the piece begins: labels in one column, what they set in the other. */
+.setup-start {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 10px 12px;
+  align-items: center;
+}
+.setup-start input[type="text"] { width: 12em; }
+.setup-start #setup-bpm { width: 5em; }
+#score-setup .dlg-head { display: flex; justify-content: space-between; align-items: center; }
+
+/* The Title tab: a form of six boxes, each a label over the words as they
+   will print, in two groups. The formatting bar shows over the box being
+   written in and nowhere else — and keeps its room on the others, so that
+   clicking from one box to the next moves nothing. */
+#score-setup .setup-group {
+  font-size: calc(12px * var(--ui-scale));
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 14px 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+#score-setup .setup-group:first-of-type { margin-top: 6px; }
+#score-setup [data-panel="title"] .rich-field,
+#score-setup .setup-field { margin: 0 0 10px; }
+#score-setup [data-panel="title"] .rich-head {
+  min-height: 28px;
+  margin-bottom: 3px;
+  flex-wrap: nowrap;
+}
+#score-setup [data-panel="title"] .rich-head label {
+  color: var(--ink);
+  font-size: calc(13px * var(--ui-scale));
+}
+#score-setup [data-panel="title"] .rich-field:not(:focus-within) .rich-bar {
+  visibility: hidden;
+}
+/* The title's own box is the size it prints at, near enough: the biggest
+   thing on the page, and the first thing to fill in. */
+#score-setup #score-about-title { font-size: 1.35em; }
+#score-setup .setup-field input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--paper-ink, #111);
+}
+#score-setup .setup-field input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
 /* Narrow enough and the two columns stack rather than squeezing the
    instrument names until nothing can be told from anything. */
 @media (max-width: 560px) {
@@ -2089,12 +2173,12 @@ body.piano-mode .menu-items button > kbd[data-lent] {
 
 /* ---------- the key signature picker ---------- */
 
-#keysig-name {
+#keysig-name, #setup-key-name {
   text-align: center;
   font-size: calc(15px * var(--ui-scale));
   margin: 2px 0 10px;
 }
-#keysig-art {
+#keysig-art, #setup-key-art {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -2108,8 +2192,11 @@ body.piano-mode .menu-items button > kbd[data-lent] {
 /* Sized here rather than by the SVG's own width attribute, so that every
    signature shows at the same height whether it carries one accidental or
    seven and three naturals. */
-#keysig-art svg { display: block; height: 78px; width: auto; max-width: 100%; }
-#keysig-slider { width: 100%; margin: 14px 0 2px; }
+#keysig-art svg, #setup-key-art svg { display: block; height: 78px; width: auto; max-width: 100%; }
+#keysig-slider, #setup-key { width: 100%; margin: 14px 0 2px; }
+/* In Score setup, the picker is the key's row; its label sits at the top. */
+.setup-key-label { align-self: start; padding-top: 4px; }
+.setup-key #setup-key-name { margin-top: 0; }
 
 /* The clefs, drawn and picked by eye.
  *
@@ -2152,7 +2239,7 @@ body.piano-mode .menu-items button > kbd[data-lent] {
   font-size: calc(15px * var(--ui-scale));
   margin: 4px 0 10px;
 }
-#keysig-scale {
+#keysig-scale, #setup-key-scale {
   display: flex;
   justify-content: space-between;
   font-size: calc(12px * var(--ui-scale));
@@ -3134,11 +3221,11 @@ dialog.wide { max-width: 640px; }
 
    The labels are one column and the boxes another, so the four line up
    rather than each starting wherever its own label happens to end. */
-#score-about-form .tempo-bar > span {
+#score-setup .setup-panel .tempo-bar > span {
   flex: 0 0 7em;
   font-size: calc(13px * var(--ui-scale));
 }
-#score-about-form .tempo-bar input[type="text"] {
+#score-setup .setup-panel .tempo-bar input[type="text"] {
   flex: 1;
   width: auto;
   font: inherit;
@@ -3148,8 +3235,8 @@ dialog.wide { max-width: 640px; }
   background: var(--paper);
   color: #111;
 }
-#score-about-form .tempo-bar input[type="text"]:focus,
-#score-about-form textarea:focus,
+#score-setup .setup-panel .tempo-bar input[type="text"]:focus,
+#score-setup .setup-panel textarea:focus,
 .about-wide input:focus {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
@@ -3323,20 +3410,16 @@ input.wrong {
 #ps-room { min-height: 1.2em; }
 
 /* A new score's names: one column of wide fields, title first. */
-.newscore-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 8px 0 12px;
+/* Space systems evenly: the page and system numbers sit inside their
+   sentences. */
+.spacepages-choices label, label.spacepages-choices {
+  display: block;
+  margin: 0.25em 0;
 }
-.newscore-fields label {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: calc(11px * var(--ui-scale));
-  color: var(--muted);
+.spacepages-choices input[type="number"] {
+  width: 4em;
 }
-.newscore-fields input { width: 26em; max-width: 100%; }
+
 
 /* ---- the flute's fingerings ---- */
 
@@ -3546,24 +3629,6 @@ dialog.wide { max-width: min(96vw, 1100px); }
   outline-offset: -1px;
 }
 
-/* The window that names a score is as tall as Score setup, and for the same
-   reason: it holds five things to fill in and each of them is a box with a
-   bar over it. So it is given the same shape — a body that scrolls and a
-   row of buttons that does not — and Save stays on the screen. */
-#score-about[open] {
-  display: flex;
-  flex-direction: column;
-  max-width: min(96vw, 560px);
-  max-height: calc(100vh - 32px);
-}
-#score-about-form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex: 1 1 auto;
-}
-.about-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-#score-about .ask-buttons { flex: none; }
 
 /* The corner squares that resize the picked symbol.
  *
