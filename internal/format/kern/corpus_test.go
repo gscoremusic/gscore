@@ -31,7 +31,7 @@ func TestCorpus(t *testing.T) {
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "*.krn"))
 	missed := map[string]int{}
-	bars, odd, failed, slurs := 0, 0, 0, 0
+	bars, odd, failed, slurs, lines := 0, 0, 0, 0, 0
 	for _, f := range files {
 		fh, err := os.Open(f)
 		if err != nil {
@@ -75,6 +75,9 @@ func TestCorpus(t *testing.T) {
 					}
 				}
 			}
+			// And every hairpin, pedal and octave line, read the way the
+			// engraver reads them: each within one voice of the staff.
+			lines += unpairedLines(t, filepath.Base(f), part)
 			for v, n := range open {
 				if n > 0 && slurs < 6 {
 					t.Logf("%s: %d slurs left open in voice %d", filepath.Base(f), n, v)
@@ -109,4 +112,72 @@ func TestCorpus(t *testing.T) {
 	if slurs > 0 {
 		t.Errorf("%d slurs begun and not ended in their voice, or ended and not begun", slurs)
 	}
+	if lines > 0 {
+		t.Errorf("%d hairpins, pedal or octave lines begun and not ended in their voice", lines)
+	}
+}
+
+// unpairedLines counts the hairpins and octave lines of a staff that open
+// and never close in their voice — the ones drawn on to the end of the
+// piece. One that closes with nothing open draws nothing, and is only
+// said.
+func unpairedLines(t *testing.T, file string, part *model.Part) int {
+	bad := 0
+	type state struct{ hairpin, pedal, octave bool }
+	open := map[int]*state{}
+	for mi, m := range part.Measures {
+		for vi, v := range m.Voices {
+			if open[vi] == nil {
+				open[vi] = &state{}
+			}
+			st := open[vi]
+			for _, el := range v.Elements {
+				mk := marksOf(el)
+				if mk == nil {
+					continue
+				}
+				if h := mk.Hairpin; h != nil {
+					was := st.hairpin
+					alone := h.Alone || (h.Start && h.Stop && !was)
+					if h.Stop && !alone {
+						// An end with nothing open draws nothing; said, and
+						// not counted against the file.
+						if !was {
+							t.Logf("%s bar %d voice %d: a hairpin ends that was not begun", file, mi, vi)
+						}
+						st.hairpin = false
+					}
+					if h.Start && !alone {
+						st.hairpin = true
+					}
+				}
+				if pd := mk.Pedal; pd != nil {
+					switch {
+					case pd.Start:
+						st.pedal = true
+					case pd.Stop:
+						if !st.pedal {
+							t.Logf("%s bar %d voice %d: the pedal comes up that was not down", file, mi, vi)
+						}
+						st.pedal = false
+					}
+				}
+				if o := mk.Octave; o != nil {
+					if o.Start {
+						st.octave = true
+					}
+					if o.Stop {
+						st.octave = false
+					}
+				}
+			}
+		}
+	}
+	for vi, st := range open {
+		if st.hairpin || st.octave {
+			bad++
+			t.Logf("%s voice %d: a hairpin or an octave line is never closed", file, vi)
+		}
+	}
+	return bad
 }

@@ -296,24 +296,27 @@ func (r *reader) octaves(changes []change, list []placed) {
 			i++
 		}
 		var under []*placed
+		var first, last *placed
 		for k := range list {
 			p := &list[k]
 			if p.at.Cmp(open.at) < 0 || (until != nil && p.at.Cmp(*until) >= 0) {
 				continue
 			}
 			under = append(under, p)
+			// The line itself on the first voice, which every bar has: it
+			// is drawn within one voice, and needs both its ends in it.
+			if p.voice == 0 {
+				if first == nil {
+					first = p
+				}
+				last = p
+			}
 		}
-		if len(under) == 0 {
+		if len(under) == 0 || first == nil {
 			continue
 		}
 		for _, p := range under {
 			shiftOctave(p.el, -open.octave)
-		}
-		first, last := under[0], under[len(under)-1]
-		for _, p := range under {
-			if p.voice == 0 {
-				last = p
-			}
 		}
 		if mk := marksOf(first.el); mk != nil {
 			mk.Octave = &model.OctaveShift{Amount: open.octave, Start: true, Stop: first.el == last.el}
@@ -551,10 +554,18 @@ func beamElements(els []model.Element) {
 	}
 }
 
-// pedal puts the pedal marks of a staff on the notes they fall at.
+// pedal puts the pedal marks of a staff on the notes they fall at, in the
+// first voice: a pedal line is drawn within one voice, and only that one
+// is in every bar to carry both its ends.
 func (r *reader) pedal(changes []change, list []placed) {
+	var first []placed
+	for _, p := range list {
+		if p.voice == 0 {
+			first = append(first, p)
+		}
+	}
 	for _, c := range changes {
-		p := atOrAfter(list, c.at)
+		p := atOrAfter(first, c.at)
 		if p == nil {
 			continue
 		}
@@ -627,22 +638,39 @@ func sounding(list []placed, at model.Duration) *placed {
 // the notes of the staff they are written for — between a piano's
 // staves, the upper one's.
 func (r *reader) hangMarks(s *model.Score, places [][]placed, byNumber map[int]int) {
+	// A hairpin is drawn within one voice of one staff, so it ends where it
+	// was begun: on the last note of that voice by the time the file
+	// closes it. Ended on whatever note was there — another voice, the
+	// other staff — it was never closed, and was drawn on to the end of the
+	// piece.
 	type open struct {
 		kind model.HairpinKind
 		at   *placed
+		part int
 	}
 	var hairpin *open
-	finish := func(to *placed) {
+	finish := func(until model.Duration) {
 		if hairpin == nil {
 			return
 		}
 		from := marksOf(hairpin.at.el)
+		to := lastIn(places[hairpin.part], hairpin.at.voice, hairpin.at.at, until)
 		if to == nil || to.el == hairpin.at.el {
-			from.Hairpin = &model.Hairpin{Kind: hairpin.kind, Start: true, Stop: true, Alone: true}
+			if from.Hairpin == nil {
+				from.Hairpin = &model.Hairpin{Kind: hairpin.kind, Start: true, Stop: true, Alone: true}
+			}
 		} else {
-			from.Hairpin = &model.Hairpin{Kind: hairpin.kind, Start: true}
-			if mk := marksOf(to.el); mk != nil && mk.Hairpin == nil {
-				mk.Hairpin = &model.Hairpin{Kind: hairpin.kind, Stop: true}
+			// Where another ended on the same note, the two meet there:
+			// both ends on the one note, the kind the new one's.
+			if from.Hairpin == nil {
+				from.Hairpin = &model.Hairpin{}
+			}
+			from.Hairpin.Kind, from.Hairpin.Start = hairpin.kind, true
+			if mk := marksOf(to.el); mk != nil {
+				if mk.Hairpin == nil {
+					mk.Hairpin = &model.Hairpin{Kind: hairpin.kind}
+				}
+				mk.Hairpin.Stop = true
 			}
 		}
 		hairpin = nil
@@ -663,7 +691,8 @@ func (r *reader) hangMarks(s *model.Score, places [][]placed, byNumber map[int]i
 		}
 		p := sounding(places[pi], m.at)
 		if p == nil && len(places) > 1 {
-			p = sounding(places[1-pi], m.at)
+			pi = 1 - pi
+			p = sounding(places[pi], m.at)
 		}
 		if p == nil {
 			continue
@@ -686,7 +715,7 @@ func (r *reader) hangMarks(s *model.Score, places [][]placed, byNumber map[int]i
 				if letters == "" {
 					return
 				}
-				finish(p)
+				finish(m.at)
 				d, text, ok := dynamicOf(letters)
 				if !ok {
 					r.miss("dynamic " + letters)
@@ -703,14 +732,20 @@ func (r *reader) hangMarks(s *model.Score, places [][]placed, byNumber map[int]i
 				flush()
 				switch c {
 				case '<', '>':
-					finish(p)
 					kind := model.Crescendo
 					if c == '>' {
 						kind = model.Diminuendo
 					}
-					hairpin = &open{kind: kind, at: p}
+					// The same hairpin said twice: a dynamics spine divided
+					// in two, one for above the staff and one for below,
+					// both opening it on the same note.
+					if hairpin != nil && hairpin.kind == kind && hairpin.at.el == p.el {
+						break
+					}
+					finish(m.at)
+					hairpin = &open{kind: kind, at: p, part: pi}
 				case '[', ']':
-					finish(p)
+					finish(m.at)
 				}
 				// Brackets round a marking are an editor's; a fermata or
 				// a dot in this spine says nothing of loudness.
@@ -718,7 +753,21 @@ func (r *reader) hangMarks(s *model.Score, places [][]placed, byNumber map[int]i
 			flush()
 		}
 	}
-	finish(nil)
+	finish(model.Duration{Num: -1, Den: 1})
+}
+
+// lastIn is the last element of one voice from a moment to another, both
+// included.
+func lastIn(list []placed, voice int, from, until model.Duration) *placed {
+	var out *placed
+	for i := range list {
+		p := &list[i]
+		if p.voice != voice || p.at.Cmp(from) < 0 || p.at.Cmp(until) > 0 {
+			continue
+		}
+		out = p
+	}
+	return out
 }
 
 // dynamicOf reads a marking: one gscore names, or one it does not that
