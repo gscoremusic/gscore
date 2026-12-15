@@ -506,7 +506,7 @@ func buildPart(s *model.Score, fp filePart, index, divisions int,
 			// The speed, on the bar it is set at. Like the mark at the head
 			// of the score it belongs to the piece, so it is written once,
 			// on the first part.
-			if mi == 0 && s.Tempo.BPM > 0 {
+			if mi == 0 && s.Tempo.BPM > 0 && !unwrittenTempo(s.Tempo) {
 				d := buildTempo(s.Tempo)
 				xm.add(measureItem{Direction: &d})
 			}

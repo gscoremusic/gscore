@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -247,6 +248,15 @@ func buildTime(t model.TimeSignature) *time {
 	return out
 }
 
+// unwrittenTempo says the score's speed is the one it is played at when
+// nobody gave one: hidden, a crotchet at 120, and no word. Nothing is
+// written for it. Written, it was a mark on the page of every program that
+// opened the file, in a score that never had one.
+func unwrittenTempo(t model.Tempo) bool {
+	return t.Hidden && t.BPM == 120 && t.Text == "" && t.From.IsZero() &&
+		t.Unit.Cmp(model.Duration{Num: 1, Den: 4}) == 0
+}
+
 func buildTempo(t model.Tempo) direction {
 	m := &metronome{}
 	if t.Parens {
@@ -271,12 +281,31 @@ func buildTempo(t model.Tempo) direction {
 	// bar and the number is only in the sound. Writing the metronome mark
 	// anyway would put a crotchet and a number on a page that had none,
 	// and the next read would believe it. See model.Tempo.Silent.
-	if t.Silent {
+	if t.Silent || t.Hidden {
 		dt.Metronome = nil
+	}
+	if t.Hidden {
+		dt.Words = nil
+	}
+	// A direction has to put something on the page, and an empty one is
+	// not a file a reader has to accept. A speed with nothing printed for
+	// it is the mark, kept off the page: a player still reads the beat and
+	// the number from it, and the next read here knows not to draw it.
+	if dt.Metronome == nil && len(dt.Words) == 0 {
+		m.PrintObject = "no"
+		dt.Metronome = m
+	}
+	// The word and the mark each in a direction-type of their own, the
+	// word first, as "Allegro ♩ = 132" is read. A direction-type holds one
+	// kind of thing — several words, or one metronome — and with both in
+	// one, a validating reader refused the file.
+	types := []directionType{dt}
+	if dt.Metronome != nil && len(dt.Words) > 0 {
+		types = []directionType{{Words: dt.Words}, {Metronome: dt.Metronome}}
 	}
 	return direction{
 		Placement: "above",
-		Types:     []directionType{dt},
+		Types:     types,
 		Sound:     &sound{Tempo: qpm},
 	}
 }
@@ -298,6 +327,45 @@ func metroUnit(d model.Duration) []metroItem {
 	return out
 }
 
+// chordFingering is the fingering of each notehead of a chord, in the
+// chord's own order.
+//
+// A note that carries figures of its own keeps them: that is how a file
+// says which finger takes which note, and reading one leaves them there.
+// Otherwise the chord's list is shared out from the bottom note up, which
+// is the order the model keeps it in and a pianist reads it in; any figures
+// left over go on the top note rather than nowhere.
+func chordFingering(c *model.Chord) [][]string {
+	out := make([][]string, len(c.Notes))
+	for _, n := range c.Notes {
+		if len(n.Fingering) > 0 {
+			for j, m := range c.Notes {
+				out[j] = m.Fingering
+			}
+			return out
+		}
+	}
+	if len(c.Fingering) == 0 || len(c.Notes) == 0 {
+		return out
+	}
+	order := make([]int, len(c.Notes))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool {
+		pa, pb := c.Notes[order[a]].Pitch, c.Notes[order[b]].Pitch
+		if da, db := pa.DiatonicIndex(), pb.DiatonicIndex(); da != db {
+			return da < db
+		}
+		return pa.MIDI() < pb.MIDI()
+	})
+	for k, f := range c.Fingering {
+		at := order[min(k, len(order)-1)]
+		out[at] = append(out[at], f)
+	}
+	return out
+}
+
 // buildElement writes one element of a voice: a note, a rest, or a chord as
 // its noteheads one after another.
 func buildElement(el model.Element, c *staffCtx) []xmlNote {
@@ -311,15 +379,39 @@ func buildElement(el model.Element, c *staffCtx) []xmlNote {
 		return []xmlNote{buildRest(e, c.divisions)}
 	case *model.Chord:
 		out := make([]xmlNote, 0, len(e.Notes))
+		// A slur from a chord is one curve, however many noteheads it
+		// was written against, and it is written once, on the first.
+		// Reading keeps it twice over — on the chord, and on the note it
+		// was found on — and both were written, and the chord's on every
+		// notehead besides: three slurs opened and one closed for a
+		// two-note chord, which a reader pairs up as best it can.
+		marks := e.Marks
+		for _, n := range e.Notes {
+			marks.SlurStart = model.MoreSlurs(marks.SlurStart, n.SlurStart)
+			marks.SlurStop = model.MoreSlurs(marks.SlurStop, n.SlurStop)
+		}
+		// The fingering is per notehead too. The chord's own list is one
+		// figure per note from the bottom up; written from the chord, every
+		// notehead carried the whole list.
+		fingers := chordFingering(e)
+		marks.Fingering = nil
 		for i, n := range e.Notes {
+			own := *n
+			own.SlurStart, own.SlurStop = 0, 0
+			own.Fingering = fingers[i]
 			// Every note of a chord after the first carries <chord/>, which
 			// is how MusicXML says "sounds with the previous note".
-			note := buildNote(n, e.Dur, c, i > 0)
+			note := buildNote(&own, e.Dur, c, i > 0)
 			// What is written on the chord is written on each of its
 			// noteheads, which is how a reader expects to find a fermata
-			// or an arpeggio: but the rhythm, the bracket over a tuplet
-			// and the words sung are the chord's once, on the first.
-			applyMarks(&note, &e.Marks)
+			// or an arpeggio: but the rhythm, the bracket over a tuplet,
+			// the slurs and the words sung are the chord's once, on the
+			// first.
+			onThis := marks
+			if i > 0 {
+				onThis.SlurStart, onThis.SlurStop = 0, 0
+			}
+			applyMarks(&note, &onThis)
 			if i == 0 {
 				applyRhythm(&note, e.Dur, &e.Marks, c.divisions)
 				applyLyrics(&note, e.Lyrics)
@@ -645,12 +737,6 @@ func applyMarks(out *xmlNote, m *model.Marks) {
 		case model.Unstress:
 			arts.Unstress = &empty{}
 			anyArt = true
-		case model.UpBow:
-			arts.UpBow = &empty{}
-			anyArt = true
-		case model.DownBow:
-			arts.DownBow = &empty{}
-			anyArt = true
 		case model.Fermata:
 			notations.Fermata = &empty{}
 			used = true
@@ -681,6 +767,35 @@ func applyMarks(out *xmlNote, m *model.Marks) {
 	}
 	if anyArt {
 		notations.Articulations = &arts
+		used = true
+	}
+	// What the hand does: the fingers, and the bow. The bowings were
+	// written among the articulations, where the specification has no
+	// place for them and a validating reader stops; and the fingering,
+	// read from every file that has it, was never written at all.
+	var tech technical
+	if notations.Technical != nil {
+		tech = *notations.Technical
+	}
+	anyTech := notations.Technical != nil
+	for _, a := range m.Articulations {
+		switch a {
+		case model.UpBow:
+			tech.UpBow = &empty{}
+			anyTech = true
+		case model.DownBow:
+			tech.DownBow = &empty{}
+			anyTech = true
+		}
+	}
+	for _, f := range m.Fingering {
+		if f = strings.TrimSpace(f); f != "" {
+			tech.Fingering = append(tech.Fingering, f)
+			anyTech = true
+		}
+	}
+	if anyTech {
+		notations.Technical = &tech
 		used = true
 	}
 	// The ornaments: the turn and the mordents, which gscore keeps among

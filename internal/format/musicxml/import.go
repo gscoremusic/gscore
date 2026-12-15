@@ -147,8 +147,13 @@ func unwrapMXL(data []byte) ([]byte, error) {
 }
 
 func convert(doc *scorePartwise, lg *log) (*model.Score, error) {
+	// A file that states no speed is played at one all the same, but it is
+	// not printed with one: the mark would be a number nobody wrote, set
+	// above the first bar as though it were the composer's, and written
+	// into every file saved from it. A speed the file does give replaces
+	// this one; see the end of this function.
 	s := &model.Score{
-		Tempo: model.Tempo{BPM: 120, Unit: model.Duration{Num: 1, Den: 4}},
+		Tempo: model.Tempo{BPM: 120, Unit: model.Duration{Num: 1, Den: 4}, Hidden: true},
 	}
 	movement := readHeader(s, doc)
 
@@ -882,7 +887,14 @@ func convertTempo(d direction) (model.Tempo, bool) {
 		units := m.units()
 		parens := m.Parentheses == "yes"
 		if bpm := m.bpm(); bpm > 0 && len(units) > 0 {
-			return model.Tempo{BPM: bpm, Unit: units[0], Text: text, Parens: parens}, true
+			t := model.Tempo{BPM: bpm, Unit: units[0], Text: text, Parens: parens}
+			// A mark the file says not to print: the word over the bar
+			// is still drawn if there is one, and the number is not.
+			if strings.EqualFold(m.PrintObject, "no") {
+				t.Silent = text != ""
+				t.Hidden = text == ""
+			}
+			return t, true
 		}
 		// One beat equalling another, with no number: "♩ = ♩." where the
 		// meter changes. The number is the speed in force before, counted

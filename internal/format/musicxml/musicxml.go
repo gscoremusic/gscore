@@ -676,7 +676,11 @@ func (d *dynamics) get() model.Dynamic {
 type metronome struct {
 	// Parentheses puts the whole mark in brackets: "(♩ = 116)", which
 	// is how a mark after a word is nearly always printed.
-	Parentheses string      `xml:"parentheses,attr,omitempty"`
+	Parentheses string `xml:"parentheses,attr,omitempty"`
+	// PrintObject "no" is a speed that is played and not printed: the
+	// beat and the number are there for a player to read, and nothing is
+	// drawn. See model.Tempo.Hidden.
+	PrintObject string      `xml:"print-object,attr,omitempty"`
 	Items       []metroItem `xml:",any"`
 }
 
