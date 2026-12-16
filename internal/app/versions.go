@@ -139,6 +139,24 @@ func (a *App) writeGscore(out interface{ Write([]byte) (int, error) },
 	return nil
 }
 
+// OpenedRaw says the score was read from a bare score.json — see
+// gscorefmt.ReadRaw — and hands over the drawings found beside it.
+//
+// It is a score with no file of its own. A score.json is a revision
+// somebody checked out to look at, not a file gscore writes, so there is
+// nowhere for Save to put it back: the first save asks where, as it does
+// for a score just started. But it is not the empty score gscore opens
+// on, and opening another file does not quietly take its place.
+func (a *App) OpenedRaw(symbols *symbol.Registry) {
+	a.lock()
+	defer a.mu.Unlock()
+	a.filename = ""
+	a.loaded = true
+	for _, sym := range symbolsOf(symbols) {
+		_ = a.symbols.Add(sym)
+	}
+}
+
 // versionInfo is one line of the list of versions.
 type versionInfo struct {
 	ID string `json:"id"`

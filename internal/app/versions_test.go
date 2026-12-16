@@ -24,6 +24,8 @@ import (
 
 	gscorefmt "github.com/stricaud/gscore/internal/format/gscore"
 	"github.com/stricaud/gscore/internal/gitstore"
+	"github.com/stricaud/gscore/internal/model"
+	"github.com/stricaud/gscore/internal/symbol"
 )
 
 // versionsOf is what the editor lists.
@@ -502,4 +504,29 @@ func TestTwoMovementsOfAFileDoNotShareTheirCopies(t *testing.T) {
 			t.Errorf("a score served to somebody else keeps copies in %s", got)
 		}
 	})
+}
+
+func TestAScoreReadFromItsBareJSONHasNoFileToSaveOver(t *testing.T) {
+	s := model.NewScore()
+	s.Identity.Title = "An earlier version"
+	reg := symbol.NewRegistry()
+	if err := reg.Add(&symbol.Symbol{Name: "device", Kind: symbol.FromVector, Path: "M0 0L1 1"}); err != nil {
+		t.Fatal(err)
+	}
+	a := NewBook([]*model.Score{s}, "/clone/score.json")
+	a.OpenedRaw(reg)
+
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	// Save has nowhere to write it back to, and asks.
+	if a.filename != "" {
+		t.Errorf("it is still the file %q, which gscore cannot write", a.filename)
+	}
+	// But it is a score somebody opened, not the empty one gscore starts on.
+	if a.pristineLocked() {
+		t.Error("it would be replaced by the next file opened, without a word")
+	}
+	if _, ok := a.symbols.Lookup("device"); !ok {
+		t.Error("the drawings found beside it were not taken")
+	}
 }

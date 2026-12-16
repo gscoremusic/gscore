@@ -147,14 +147,19 @@ test("the Mac menu bar claims every chord with shift that the page binds", () =>
   assert.ok(mac.size > 5, "the table of the bar's keys was not read");
   // A chord of ⌘, shift and a letter on a command the menus hold: left
   // out of the table, the bar lets it through and the page is handed the
-  // letter without its shift.
-  const bound = [...src.matchAll(/\{ id: "([a-z-]+)", menu: "([a-z-]+)", keys: "Mod\+([A-Z])"/g)];
-  assert.ok(bound.some((m) => m[2] === "save-note"));
-  for (const [, , menu, letter] of bound) {
-    const got = mac.get(menu);
-    assert.ok(got, `the Mac menu bar has no key for ${menu}, which the page puts on ⌘⇧${letter}`);
+  // letter without its shift. The command is the menu entry the binding
+  // names, or the binding's own name where that is an entry too.
+  const bound = [...src.matchAll(/\{ id: "([a-z-]+)",(?: menu: "([a-z-]+)",)? keys: "Mod\+([A-Z])"/g)]
+    .map((m) => ({ action: m[2] || m[1], letter: m[3] }))
+    .filter((b) => html.includes(`data-action="${b.action}"`));
+  for (const name of ["save-note", "redo", "view-concert"]) {
+    assert.ok(bound.some((b) => b.action === name), `${name} was not found among the bindings`);
+  }
+  for (const { action, letter } of bound) {
+    const got = mac.get(action);
+    assert.ok(got, `the Mac menu bar has no key for ${action}, which the page puts on ⌘⇧${letter}`);
     assert.deepEqual(got, { key: letter.toLowerCase(), shift: true },
-      `the Mac menu bar has ${menu} on another key than ⌘⇧${letter}`);
+      `the Mac menu bar has ${action} on another key than ⌘⇧${letter}`);
   }
 });
 

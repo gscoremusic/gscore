@@ -246,6 +246,8 @@ extension Menus {
         "zoom-in": ("+", .command),
         "zoom-out": ("-", .command),
         "zoom-reset": ("0", .command),
+        // With shift, so named here for the reason save-note is.
+        "view-concert": ("k", [.command, .shift]),
     ]
 
     /// rebuild replaces the bar with one made from the page's menus.

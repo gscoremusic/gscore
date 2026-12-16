@@ -108,6 +108,10 @@ func main() {
 		soundFont = flag.String("soundfont", "",
 			"the soundfont to record through, for -o to a .flac")
 
+		raw = flag.Bool("raw", false,
+			"read the file as the bare score.json of a .gscore, as git "+
+				"checks one out: gscore -raw score.json")
+
 		noPDF = flag.Bool("nopdf", false,
 			"for -convert to .gscore: write the music alone, without a PDF of "+
 				"it in front")
@@ -160,7 +164,22 @@ func main() {
 	}
 
 	path := flag.Arg(0)
-	scores, err := load(path)
+	var (
+		scores []*model.Score
+		err    error
+		// The drawings found beside a score.json. A container's are read
+		// out of it where they are wanted; these are in no container.
+		loose *symbol.Registry
+	)
+	if *raw {
+		if path == "" {
+			fmt.Fprintln(os.Stderr, "gscore: -raw needs the score.json to read")
+			os.Exit(2)
+		}
+		scores, loose, err = gscorefmt.ReadRaw(path)
+	} else {
+		scores, err = load(path)
+	}
 	var score *model.Score
 	if len(scores) > 0 {
 		score = scores[0]
@@ -194,6 +213,10 @@ func main() {
 			// one score that would not open.
 			if path != "" {
 				fmt.Fprintf(os.Stderr, "gscore: %s: %v\n", path, err)
+				if !*raw && strings.EqualFold(filepath.Ext(path), ".json") {
+					fmt.Fprintln(os.Stderr, "gscore: for the score.json of a "+
+						".gscore, say gscore -raw "+path)
+				}
 			} else {
 				fmt.Fprintf(os.Stderr, "gscore: %v\n", err)
 			}
@@ -275,7 +298,11 @@ func main() {
 			fmt.Printf("wrote %s\n", targets[s])
 		}
 	case *out != "":
-		if err := renderFile(score, symbolsIn(path), *out, *strip, *space, *landscape,
+		symbols := symbolsIn(path)
+		if *raw {
+			symbols = loose
+		}
+		if err := renderFile(score, symbols, *out, *strip, *space, *landscape,
 			*fontURL, *scriptURL, *soundFont, *audioURL, *bands, !*noPlay); err != nil {
 			fmt.Fprintf(os.Stderr, "gscore: %v\n", err)
 			os.Exit(1)
@@ -311,6 +338,9 @@ func main() {
 		// Whatever the importer could not read goes with the score, so the
 		// log window has it for a file opened from the command line too.
 		ap.Opened(err)
+		if *raw {
+			ap.OpenedRaw(loose)
+		}
 		if err := ap.Run(addr, mode); err != nil {
 			fmt.Fprintf(os.Stderr, "gscore: %v\n", err)
 			os.Exit(1)
@@ -457,6 +487,11 @@ usage:
   gscore -tag advent -tag "to learn" FILE.gscore
                          add tags FILE.gscore does not have already and save
                          it; -tag "advent, to learn" says the same thing
+  gscore -raw score.json   open the bare score.json of a .gscore: an earlier
+                           version to look at, checked out of the file with
+                           git (git clone FILE.gscore), or printed out of it
+                           (git show REVISION:score.json). With -o, -convert
+                           and -describe as any other file
 
 options:
 `, version.Version)

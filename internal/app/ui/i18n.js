@@ -103,6 +103,8 @@ const MESSAGES = {
   "Back to its own staff": "Revenir à sa propre portée",
   "Back to one note": "Revenir à une seule note",
   "Back to the usual size": "Revenir à la taille normale",
+  "Paginated, or back to the continuous strip": "Paginé, ou retour à la bande continue",
+  "Concert pitch, or back to written pitch": "Son réel, ou retour au son écrit",
   "Barline": "Barre de mesure",
   "Barline here": "Barre de mesure ici",
   "Barlines": "Barres de mesure",

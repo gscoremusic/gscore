@@ -65,6 +65,9 @@ import (
 	"hash/adler32"
 	"hash/crc32"
 	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -135,6 +138,61 @@ func (s Save) Write(w io.Writer) error {
 		return sealContainer(w, inner.Bytes(), s.Password)
 	}
 	return writeVersioned(w, entries, s.History, s.PDF, s.When)
+}
+
+// ReadRaw reads a score from its bare score.json: the music of a .gscore
+// as it lies in a folder, which is what git gives when a file that keeps
+// its versions is cloned, and what `git show REVISION:score.json` prints.
+//
+// Whatever the file is called, it is read as the score. Where it is called
+// score.json it is taken to be lying in a container that was unpacked
+// around it, and what a container holds beside the music is read from
+// beside it: the other movements, the drawings and the fonts. A file of
+// any other name is one somebody put somewhere by itself, and what
+// happens to be in that folder is not the score's.
+func ReadRaw(path string) ([]*model.Score, *symbol.Registry, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	var b bytes.Buffer
+	zw := zip.NewWriter(&b)
+	put := func(name string, data []byte) error {
+		f, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store})
+		if err != nil {
+			return err
+		}
+		_, err = f.Write(data)
+		return err
+	}
+	if err := put("score.json", data); err != nil {
+		return nil, nil, err
+	}
+	if filepath.Base(path) == "score.json" {
+		dir := filepath.Dir(path)
+		// Only what a container holds. The folder is somebody's, and has
+		// a .git in it at the least.
+		for _, part := range []string{"META-INF", "movements", "symbols", "fonts"} {
+			root := filepath.Join(dir, part)
+			_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+				if err != nil || d.IsDir() {
+					return nil // not there, or not to be read: left out
+				}
+				rel, err := filepath.Rel(dir, p)
+				if err != nil {
+					return nil
+				}
+				if data, err := os.ReadFile(p); err == nil {
+					_ = put(filepath.ToSlash(rel), data)
+				}
+				return nil
+			})
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return nil, nil, err
+	}
+	return ReadAllWithPassword(&b, "")
 }
 
 // HasPDF says whether a PDF reader finds a drawing in a file: one in front

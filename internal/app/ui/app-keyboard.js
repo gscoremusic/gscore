@@ -1176,14 +1176,16 @@ const KEY_BINDINGS = [
   // The line of the staff being written. Alt and a number, which is where
   // Sibelius puts it and so where a hand that has written music before
   // already goes; Mod and a number is the tuplets, which were here first.
-  { id: "voice-1", keys: "Alt+1", group: "Voices",
+  // With Mod held as well, each answers too: the same four numbers under
+  // the hand of somebody who learned the voices there.
+  { id: "voice-1", keys: "Alt+1", also: "Mod+Alt+1", group: "Voices",
     label: "Write in voice 1, or move the notes picked up to it", run: () => void chooseVoice(0) },
-  { id: "voice-2", keys: "Alt+2", group: "Voices",
+  { id: "voice-2", keys: "Alt+2", also: "Mod+Alt+2", group: "Voices",
     label: "Write in voice 2 — a second line on the same staff",
     run: () => void chooseVoice(1) },
-  { id: "voice-3", keys: "Alt+3", group: "Voices",
+  { id: "voice-3", keys: "Alt+3", also: "Mod+Alt+3", group: "Voices",
     label: "Write in voice 3, or move the notes picked up to it", run: () => void chooseVoice(2) },
-  { id: "voice-4", keys: "Alt+4", group: "Voices",
+  { id: "voice-4", keys: "Alt+4", also: "Mod+Alt+4", group: "Voices",
     label: "Write in voice 4, or move the notes picked up to it", run: () => void chooseVoice(3) },
 
   // Tuplets, where every other notation program puts them. Written out one
@@ -1366,6 +1368,16 @@ const KEY_BINDINGS = [
     label: "Smaller", run: () => setZoom(state.zoom - 1) },
   { id: "zoom-reset", keys: "Mod+0", group: "The window",
     label: "Back to the usual size", run: () => setZoom(8) },
+  // The page as it will be printed, and back to the strip it is written
+  // in: one key for both, since it is the same question asked again.
+  { id: "view-mode", keys: "Mod+e", group: "The window",
+    label: "Paginated, or back to the continuous strip",
+    run: () => action(state.mode === "strip" ? "mode-page" : "mode-strip") },
+  // No menu named, though the entry is on one: what stands beside
+  // Concert pitch there is its tick, and a key written in would be
+  // written over it.
+  { id: "view-concert", keys: "Mod+K", group: "The window",
+    label: "Concert pitch, or back to written pitch", run: () => action("view-concert") },
 ];
 
 // chordParts splits a keystroke into the modifiers and the key.
@@ -1949,7 +1961,19 @@ function bindingFor(e) {
   if (bound) return bound;
   if (e.altKey && !e.ctrlKey && !e.metaKey &&
       e.key.length === 1 && !/[\p{L}\p{N}]/u.test(e.key)) {
-    return keys.get(e.key) || null;
+    const typed = keys.get(e.key);
+    if (typed) return typed;
+  }
+  // And last the number on the key itself, where Alt has made something
+  // else of it. A Mac sends Alt with 1 as "¡" and with 3 as "£", so a
+  // binding written as Alt+3 answered on every keyboard but that one —
+  // the voices could not be chosen from the keys at all. After the two
+  // above, so that a layout on which Alt and a number is how # is typed
+  // still gets its sharp.
+  const digit = e.altKey && /^Digit\d$/.test(e.code || "") ? e.code.slice(5) : "";
+  if (digit && digit !== e.key) {
+    return keys.get(chordOf({ key: digit, altKey: true, shiftKey: e.shiftKey,
+                              ctrlKey: e.ctrlKey, metaKey: e.metaKey })) || null;
   }
   return null;
 }
