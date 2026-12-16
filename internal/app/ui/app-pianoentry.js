@@ -2783,6 +2783,11 @@ async function mark(endpoint, params, said) {
     // written stays selected behind it.
     const target = refTarget(sel.ref);
     if (target) p.set("sel", target);
+  } else {
+    // A bare caret: the mark goes on the note just before it, in the line
+    // the caret is in. Without the voice the server reads the first line,
+    // so an accent typed after a note of voice 2 went on voice 1's note.
+    withVoice(p, sel.voice);
   }
   const res = await fetch(`/api/${endpoint}?` + p.toString(), { method: "POST" });
   if (!res.ok) {

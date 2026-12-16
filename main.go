@@ -116,11 +116,20 @@ func main() {
 			"for -convert to .gscore: write the music alone, without a PDF of "+
 				"it in front")
 
+		runScript = flag.String("run", "",
+			"run this script on the score before -convert, -o or -describe: "+
+				"gscore -run fix.js -convert OUT.gscore FILE.gscore")
+
 		addTags tagList
+		answers answerList
 	)
 	flag.Var(&addTags, "tag",
 		"add this tag to the score if it is not on it already, and save; "+
 			"give it more than once, or several tags separated by commas")
+	flag.Var(&answers, "answer",
+		"for -run: the answer to the script's next question; give it once "+
+			"for each question, in order. A question left unanswered takes "+
+			"the answer it offers")
 	flag.Usage = usage
 	flag.Parse()
 
@@ -274,7 +283,26 @@ func main() {
 		}
 	}
 
+	// A script, run on the score before it goes anywhere, so that whatever
+	// -convert, -o or -describe does next is done to what the script left.
+	if *runScript != "" {
+		if err := runOn(score, scores, path, *runScript, answers,
+			*convert != "" || *out != "" || *describe, *convert); err != nil {
+			fmt.Fprintf(os.Stderr, "gscore: %v\n", err)
+			os.Exit(1)
+		}
+		score = scores[0]
+	}
+
 	switch {
+	case *convert != "" && *runScript != "" && isGscore(path) && isGscore(*convert):
+		// A .gscore into a .gscore keeps the versions it had, with what the
+		// script did as one more: the file is the same piece, changed.
+		if err := saveRun(score, path, *convert, *runScript, !*noPDF); err != nil {
+			fmt.Fprintf(os.Stderr, "gscore: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("wrote %s\n", *convert)
 	case *convert != "":
 		// A file holding several scores — the movements of a LilyPond
 		// sonata, a book of tunes — is written as one file each, numbered
@@ -460,6 +488,127 @@ func saveTags(s *model.Score, path string, added, asked []string, withPDF bool) 
 	return nil
 }
 
+// answerList collects -answer, which is given once for each question.
+type answerList []string
+
+func (l *answerList) String() string { return strings.Join(*l, ", ") }
+
+func (l *answerList) Set(v string) error {
+	*l = append(*l, v)
+	return nil
+}
+
+func isGscore(path string) bool {
+	return strings.EqualFold(filepath.Ext(path), ".gscore")
+}
+
+// runOn runs a script on the score the command line read, and puts what
+// the script left in its place.
+//
+// What the script says is printed, and so is each question it asked with
+// the answer it was given: a run that answered for itself should say what
+// it chose. A script that stops part way stops the command, and nothing is
+// written: half a script's work saved under a new name is a file that looks
+// finished and is not.
+func runOn(score *model.Score, scores []*model.Score, path, script string,
+	answers []string, going bool, convert string) error {
+	if score == nil || path == "" {
+		return fmt.Errorf("-run needs a score to run on")
+	}
+	if len(scores) > 1 {
+		return fmt.Errorf("%s holds %d scores; -run can only run on a file "+
+			"that holds one", path, len(scores))
+	}
+	if !going {
+		return fmt.Errorf("-run needs somewhere to put what the script did: " +
+			"-convert OUT (another name for the same format, or another " +
+			"format), -o OUT.pdf, or -describe")
+	}
+	if convert != "" && sameFile(path, convert) {
+		return fmt.Errorf("-run would write over %s; give the result another "+
+			"name, and keep the score it came from", path)
+	}
+	source, err := os.ReadFile(script)
+	if err != nil {
+		return err
+	}
+	ap := app.New(score, path)
+	res, err := ap.RunScript(string(source), app.ScriptOptions{Answers: answers})
+	for _, q := range res.Asked {
+		fmt.Fprintf(os.Stderr, "gscore: asked: %s\n", q)
+	}
+	for _, line := range res.Said {
+		fmt.Println(line)
+	}
+	if n := len(res.Drawings); n > 0 {
+		fmt.Fprintf(os.Stderr, "gscore: the script drew %d picture%s, which "+
+			"the editor shows and the command line does not\n", n, plural(n))
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %v; nothing was written", script, err)
+	}
+	scores[0] = ap.Current()
+	return nil
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
+}
+
+// sameFile says two names are one file, which a comparison of the names
+// does not: ./a.gscore and a.gscore are the same score.
+func sameFile(a, b string) bool {
+	ia, errA := os.Stat(a)
+	ib, errB := os.Stat(b)
+	if errA == nil && errB == nil {
+		return os.SameFile(ia, ib)
+	}
+	pa, _ := filepath.Abs(a)
+	pb, _ := filepath.Abs(b)
+	return pa == pb
+}
+
+// saveRun writes a .gscore a script has changed under a new name, with the
+// versions and drawings the file it came from had, and the run as the
+// newest version.
+func saveRun(s *model.Score, from, to, script string, withPDF bool) error {
+	was, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	history, _ := gscorefmt.ReadHistory(was, "")
+	if history == nil {
+		history = gitstore.New()
+	}
+	_, symbols, err := gscorefmt.Read(bytes.NewReader(was))
+	if err != nil {
+		return err
+	}
+	var pdf bytes.Buffer
+	if withPDF {
+		if err := renderPDFTo(&pdf, s); err != nil {
+			return err
+		}
+	}
+	f, err := os.Create(to)
+	if err != nil {
+		return err
+	}
+	save := gscorefmt.Save{
+		Scores: []*model.Score{s}, Symbols: symbols, PDF: pdf.Bytes(),
+		History: history, Message: "Ran " + filepath.Base(script),
+		When: time.Now(),
+	}
+	if err := save.Write(f); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
 func usage() {
 	fmt.Fprintf(os.Stderr, `gscore %s - a musical score editor
 
@@ -487,6 +636,10 @@ usage:
   gscore -tag advent -tag "to learn" FILE.gscore
                          add tags FILE.gscore does not have already and save
                          it; -tag "advent, to learn" says the same thing
+  gscore -run SCRIPT.js -convert OUT.gscore FILE.gscore
+                         run a script on FILE and write the result to OUT,
+                         leaving FILE as it was; -answer gives the answers to
+                         its questions, once for each, in order
   gscore -raw score.json   open the bare score.json of a .gscore: an earlier
                            version to look at, checked out of the file with
                            git (git clone FILE.gscore), or printed out of it

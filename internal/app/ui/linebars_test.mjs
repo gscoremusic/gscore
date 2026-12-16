@@ -40,8 +40,8 @@ async function run(selection) {
     sent.push(new URLSearchParams(url.split("?")[1]));
     return { ok: true, json: async () => ({ changed: 1 }) };
   };
-  const body = [spannersLine, grab("selOf"), grab("selectedBars"), grab("barSpans"),
-    grab("markBars"), grab("mark")].join("\n") + "\nreturn mark;";
+  const body = [spannersLine, grab("selOf"), grab("withVoice"), grab("selectedBars"),
+    grab("barSpans"), grab("markBars"), grab("mark")].join("\n") + "\nreturn mark;";
   const mark = new Function("state", "fetch", "status", "refreshScore", body)(
     state, fetch, (s) => said.push(s), async () => {});
   await mark("octave", { octave: "8va" }, "8va");
@@ -66,6 +66,16 @@ test("a note picked up still goes through as before", async () => {
   const { sent } = await run({ part: 0, measure: 15, at: 1, ref: null });
   assert.equal(sent.length, 1);
   assert.equal(sent[0].get("sel"), null);
+});
+
+// A bare caret marks the note before it in the line the caret is in. Sent
+// without the voice, the server read the first line, and an accent typed
+// after a note of voice 2 went on voice 1's note.
+test("a mark at a bare caret goes on the note of the caret's own voice", async () => {
+  const second = await run({ part: 0, measure: 3, at: 1, ref: null, voice: 1 });
+  assert.equal(second.sent[0].get("voice"), "1");
+  const first = await run({ part: 0, measure: 3, at: 1, ref: null, voice: 0 });
+  assert.equal(first.sent[0].get("voice"), null);
 });
 
 test("a double click on an octave line asks where it ends, and the next click says", () => {

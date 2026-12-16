@@ -941,6 +941,10 @@ Whatever is in your `Gscore/plugins` folder appears in the
 <span class="menu-path">Scripts</span> menu. Putting a file there is
 installing it.
 
+[Writing scripts](scripting.md) is the whole of it: a script built from
+nothing to the menu, more examples to copy, everything a script can read,
+and how to run one from the command line with `gscore -run`.
+
 ## Settings and the keyboard
 
 <span class="menu-path">File → Settings…</span> holds the few things kept
