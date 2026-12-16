@@ -114,6 +114,50 @@ test("save asks nothing, and the note has a command and a key of its own", () =>
   assert.ok(!saveKey.slice(1).includes(key[1]), "it is on Save's own key");
 });
 
+// A Mac with ⌘ held sends the letter without its shift, and its menu bar
+// takes a chord before the page sees it. Either one alone turned the key
+// for Save with a note into Save.
+test("shift with the command key is still shift", () => {
+  const chordOf = new Function(grab("chordOf") + "; return chordOf;")();
+  const press = (key, mods) => chordOf({ key, ctrlKey: false, metaKey: false,
+    altKey: false, shiftKey: false, ...mods });
+  // As a Mac sends ⌘⇧S, and as everything else sends Ctrl+Shift+S.
+  assert.equal(press("s", { metaKey: true, shiftKey: true }), "Mod+S");
+  assert.equal(press("S", { ctrlKey: true, shiftKey: true }), "Mod+S");
+  assert.equal(press("z", { metaKey: true, shiftKey: true }), "Mod+Z");
+  // And nothing else is changed by it.
+  assert.equal(press("s", { metaKey: true }), "Mod+s");
+  assert.equal(press("S", { shiftKey: true }), "S");
+  assert.equal(press("=", { metaKey: true, shiftKey: true }), "Mod+=");
+  assert.equal(press(" ", { metaKey: true, shiftKey: true }), "Mod+Shift+Space");
+  assert.equal(press("ß", { metaKey: true, shiftKey: true }), "Mod+ß");
+});
+
+test("the Mac menu bar claims every chord with shift that the page binds", () => {
+  let swift;
+  try {
+    swift = readFileSync(new URL("../../../ui/macosx/Sources/Menu.swift", import.meta.url), "utf8");
+  } catch (_) {
+    return; // the Mac sources are not here
+  }
+  // The table of keys the bar advertises: name, letter, and whether shift.
+  const table = swift.slice(swift.indexOf("static let keys"), swift.indexOf("]\n", swift.indexOf("static let keys")));
+  const mac = new Map([...table.matchAll(/"([a-z-]+)": \("(.)", (\[[^\]]*\]|\.command)\)/g)]
+    .map((m) => [m[1], { key: m[2], shift: m[3].includes(".shift") }]));
+  assert.ok(mac.size > 5, "the table of the bar's keys was not read");
+  // A chord of ⌘, shift and a letter on a command the menus hold: left
+  // out of the table, the bar lets it through and the page is handed the
+  // letter without its shift.
+  const bound = [...src.matchAll(/\{ id: "([a-z-]+)", menu: "([a-z-]+)", keys: "Mod\+([A-Z])"/g)];
+  assert.ok(bound.some((m) => m[2] === "save-note"));
+  for (const [, , menu, letter] of bound) {
+    const got = mac.get(menu);
+    assert.ok(got, `the Mac menu bar has no key for ${menu}, which the page puts on ⌘⇧${letter}`);
+    assert.deepEqual(got, { key: letter.toLowerCase(), shift: true },
+      `the Mac menu bar has ${menu} on another key than ⌘⇧${letter}`);
+  }
+});
+
 test("the versions are on the menu and in the settings, and drawn", () => {
   assert.match(handler("versions"), /versionsDialog\(\)/);
   assert.ok(html.includes('<button data-action="versions">'));

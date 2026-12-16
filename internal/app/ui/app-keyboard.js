@@ -1885,6 +1885,15 @@ function chordOf(e) {
   if (e.ctrlKey || e.metaKey) parts.push("Mod");
   if (e.altKey) parts.push("Alt");
   let key = e.key === " " ? "Space" : e.key;
+  // Except on a Mac with ⌘ held, which hands over the letter as if shift
+  // were not: ⌘⇧S arrives as "s" with shift down, and read as it came it
+  // is ⌘S — so the key for Save with a note saved without asking for one,
+  // and ⌘⇧Z took back what it was meant to do again. Put back the way
+  // every other keyboard sends it.
+  if (e.shiftKey && (e.metaKey || e.ctrlKey) && key.length === 1 &&
+      key.toUpperCase().length === 1) {
+    key = key.toUpperCase();
+  }
   // Shift is in the character for anything a keyboard prints, so naming it
   // as well would make the tie "Shift+T" and match nothing.
   if (e.shiftKey && key.length > 1) parts.push("Shift");

@@ -227,6 +227,11 @@ extension Menus {
     static let keys: [String: (String, NSEvent.ModifierFlags)] = [
         "new": ("n", .command),
         "save": ("s", .command),
+        // Named, and not left to the page's own keys. A chord with shift
+        // that no entry claims is not passed on: the bar gives it to the
+        // entry on the same key without shift, so ⌘⇧S with nothing here
+        // was Save, and never asked for the note.
+        "save-note": ("s", [.command, .shift]),
         "save-pdf": ("p", [.command, .shift]),
         "save-svg": ("e", [.command, .shift]),
         "save-page": ("h", [.command, .shift]),
