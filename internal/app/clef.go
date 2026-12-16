@@ -28,7 +28,9 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/stricaud/gscore/internal/engrave"
 	"github.com/stricaud/gscore/internal/model"
+	"github.com/stricaud/gscore/internal/render/svg"
 )
 
 // handleClef writes a change of clef at the cursor, or takes one away.
@@ -39,7 +41,7 @@ func (a *App) handleClef(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	want := q.Get("clef")
-	clef, ok := clefByStringName[want]
+	clef, ok := clefByStringName(want)
 	if !ok && want != "none" {
 		http.Error(w, "unknown clef "+want, http.StatusBadRequest)
 		return
@@ -75,6 +77,54 @@ func (a *App) handleClef(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+
+	// Which staves: this one, or every staff of the player it belongs to —
+	// both hands of a piano. The others take the change at the head of
+	// the same bar, since a place inside a bar is a note of this staff's.
+	staves, others := []*model.Part{p}, []int{}
+	if q.Get("staves") == "instrument" {
+		for _, i := range a.score.PlayerStaves(part) {
+			if o := a.score.Parts[i]; o != p {
+				staves, others = append(staves, o), append(others, i)
+			}
+		}
+	}
+	// What becomes of the notes already written: the same pitches, moved
+	// on the staff, or the same lines and spaces, read anew. See
+	// model.Part.Reclef.
+	keepLines := q.Get("notes") == "lines"
+	type before struct {
+		clefs map[*model.Pitch]model.Clef
+		staff model.Clef
+	}
+	was := make([]before, len(staves))
+	for i, sp := range staves {
+		was[i] = before{sp.ClefsOfNotes(), sp.Clef}
+	}
+
+	where, err := a.writeClef(p, m, measure, voice, index, want, clef,
+		q.Get("head") == "1", q.Get("sel") != "")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	for k, i := range others {
+		if _, om, err := a.locate(i, measure); err == nil {
+			// A staff with nothing to change there is left as it is.
+			a.writeClef(staves[k+1], om, measure, 0, 0, want, clef, false, false)
+		}
+	}
+	for i, sp := range staves {
+		sp.Reclef(was[i].clefs, was[i].staff, keepLines)
+	}
+	writeJSON(w, map[string]any{"changed": len(staves), "where": where})
+}
+
+// writeClef writes a clef on one staff at a spot, or takes one away when
+// want is "none", and says where it went: "staff", "measure", "note" or
+// "removed".
+func (a *App) writeClef(p *model.Part, m *model.Measure, measure, voice, index int,
+	want string, clef model.Clef, head, sel bool) (string, error) {
 	if index < 0 {
 		index = 0
 	}
@@ -92,22 +142,20 @@ func (a *App) handleClef(w http.ResponseWriter, r *http.Request) {
 		// of the bar (head=1), or the one written on a note (sel). Two in
 		// one bar are two signs, and taking one away left the other gone
 		// as well.
-		if q.Get("head") == "1" || q.Get("sel") != "" {
+		if head || sel {
 			gone := false
-			if q.Get("head") == "1" && m.Clef != nil {
+			if head && m.Clef != nil {
 				m.Clef, gone = nil, true
 			}
-			if q.Get("sel") != "" && index < len(line.Elements) {
+			if sel && index < len(line.Elements) {
 				if mk := marksOfElement(line.Elements[index]); mk != nil && mk.Clef != nil {
 					mk.Clef, gone = nil, true
 				}
 			}
 			if !gone {
-				http.Error(w, "there is no clef change there", http.StatusBadRequest)
-				return
+				return "", editError("there is no clef change there")
 			}
-			writeJSON(w, map[string]any{"changed": 1, "where": "removed"})
-			return
+			return "removed", nil
 		}
 		gone := false
 		if m.Clef != nil {
@@ -126,12 +174,9 @@ func (a *App) handleClef(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if !gone {
-			http.Error(w, "there is no clef change in that bar",
-				http.StatusBadRequest)
-			return
+			return "", editError("there is no clef change in that bar")
 		}
-		writeJSON(w, map[string]any{"changed": 1, "where": "removed"})
-		return
+		return "removed", nil
 	}
 
 	// A clef that changes nothing is a sign nobody can act on, so it is not
@@ -142,8 +187,7 @@ func (a *App) handleClef(w http.ResponseWriter, r *http.Request) {
 		// well so that the one window can do both, rather than sending
 		// somebody to another one for the first bar.
 		p.Clef = clef
-		writeJSON(w, map[string]any{"changed": 1, "where": "staff"})
-		return
+		return "staff", nil
 	}
 
 	where := "measure"
@@ -160,9 +204,7 @@ func (a *App) handleClef(w http.ResponseWriter, r *http.Request) {
 		el := line.Elements[index]
 		mk := marksOfElement(el)
 		if mk == nil {
-			http.Error(w, "a clef cannot be written on that",
-				http.StatusBadRequest)
-			return
+			return "", editError("a clef cannot be written on that")
 		}
 		if a.clefInForce(p, measure, voice, index) == clef {
 			mk.Clef = nil
@@ -172,7 +214,7 @@ func (a *App) handleClef(w http.ResponseWriter, r *http.Request) {
 		}
 		where = "note"
 	}
-	writeJSON(w, map[string]any{"changed": 1, "where": where})
+	return where, nil
 }
 
 // clefInForce is what the staff is read in just before this spot: its own
@@ -197,4 +239,98 @@ func (a *App) clefInForce(p *model.Part, measure, voice, index int) model.Clef {
 		}
 	}
 	return c
+}
+
+// clefChoice is a clef as the picker offers it: the word it is asked for
+// by, what it is called, and the row it is drawn in.
+type clefChoice struct {
+	Value string `json:"value"`
+	Name  string `json:"name"`
+	Group string `json:"group"`
+}
+
+// clefGroups are the picker's rows, by the sign the clefs are drawn with.
+var clefGroups = map[model.ClefSign]string{
+	model.SignG: "Treble clefs", model.SignC: "Alto clefs", model.SignF: "Bass clefs",
+	model.SignPercussion: "Other clefs", model.SignPercussionBox: "Other clefs",
+	model.SignNone: "Other clefs",
+}
+
+// handleClefs lists the clefs there are to pick, in the order they are
+// offered, and how many staves the player reading staff part has: two for
+// a piano, which the change can be made on together.
+func (a *App) handleClefs(w http.ResponseWriter, r *http.Request) {
+	var out []clefChoice
+	for _, c := range model.Clefs() {
+		out = append(out, clefChoice{Value: c.String(), Name: c.Name(), Group: clefGroups[c.Sign()]})
+	}
+	part, _ := strconv.Atoi(r.URL.Query().Get("part"))
+	staves := 1
+	a.mu.RLock()
+	if part >= 0 && part < len(a.score.Parts) {
+		staves = len(a.score.PlayerStaves(part))
+	}
+	a.mu.RUnlock()
+	writeJSON(w, map[string]any{"clefs": out, "staves": staves})
+}
+
+// handleClefBarSVG draws the bar the cursor is in, alone, under a clef: the
+// one asked for, or the one it is read in now. The picker shows the two
+// side by side, so what a clef does to the music is seen before it is
+// chosen: the notes keeping their pitches and moving on the staff, or
+// keeping their lines and changing pitch (notes=lines).
+func (a *App) handleClefBarSVG(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	partIdx, _ := strconv.Atoi(q.Get("part"))
+	at, _ := strconv.Atoi(q.Get("measure"))
+
+	a.mu.RLock()
+	if partIdx < 0 || partIdx >= len(a.score.Parts) {
+		a.mu.RUnlock()
+		http.Error(w, "no such staff", http.StatusBadRequest)
+		return
+	}
+	src := a.score.Parts[partIdx]
+	clef := src.ClefAt(at)
+	bar := &model.Measure{Voices: []*model.Voice{{}}}
+	if at >= 0 && at < len(src.Measures) {
+		bar = src.Measures[at].Clone()
+	}
+	part := &model.Part{
+		Clef: clef, Key: src.KeyAt(at), Time: src.TimeAt(at),
+		StaffLines: src.StaffLines, Measures: []*model.Measure{bar},
+	}
+	a.mu.RUnlock()
+
+	// The bar's own signs are the staff's here: it is the first bar of
+	// this little score, and a clef, key or meter written on it would be
+	// drawn as a change from nothing.
+	bar.Clef, bar.Key, bar.Time = nil, nil, nil
+	// Under the clef asked for, with the notes moved the way they will be:
+	// the same pitches, or the same lines.
+	if c, ok := clefByStringName(q.Get("clef")); ok {
+		before, was := part.ClefsOfNotes(), part.Clef
+		part.Clef = c
+		part.Reclef(before, was, q.Get("notes") == "lines")
+	}
+	bar.RightBarline = model.BarFinal
+	s := &model.Score{Parts: []*model.Part{part}}
+
+	opt := engrave.DefaultOptions()
+	opt.Mode = engrave.Strip
+	opt.ShowTitle = false
+	opt.HideTimeSignature = true
+	opt.Spacings.Margin = 0.6
+	opt.Spacings.MarginY = 2.9
+	lay := engrave.Engrave(s, opt)
+
+	ropt := svg.DefaultOptions()
+	ropt.StaffSpace = 9
+	ropt.EmbedFont = false
+	ropt.Scope = "clefbar"
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "no-store")
+	if err := svg.Render(w, lay, ropt); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
 }

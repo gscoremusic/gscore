@@ -673,12 +673,20 @@ type tupletDoc struct {
  * the numeric value of a Go constant.
  */
 
-var clefNames = map[model.Clef]string{
-	model.Treble: "treble", model.Bass: "bass", model.Alto: "alto",
-	model.Tenor: "tenor", model.Percussion: "percussion",
-	model.Treble8vb: "treble8vb",
+// clefWord and clefNamed are a clef's word in the file: "treble",
+// "bass8vb", "baritone", or for a clef with no word its sign and line,
+// "c1_8" — see model.Clef.String.
+func clefWord(c model.Clef) string { return c.String() }
+
+func clefNamed(word string) (model.Clef, bool) { return model.ClefNamed(word) }
+
+// clefOr is the clef a word names, and the treble where it names none: a
+// staff written without one, as the treble is what it was before there
+// were others.
+func clefOr(word string) model.Clef {
+	c, _ := model.ClefNamed(word)
+	return c
 }
-var clefValues = invert(clefNames)
 
 var modeNames = map[model.Mode]string{
 	model.Major: "major", model.Minor: "minor", model.Dorian: "dorian",
@@ -919,7 +927,7 @@ func encodeScore(s *model.Score) *scoreDoc {
 			Instrument:   p.Instrument.String(),
 			Program:      int(p.Instrument),
 			Sound:        p.Sound,
-			Clef:         clefNames[p.Clef],
+			Clef:         clefWord(p.Clef),
 			Fifths:       p.Key.Fifths,
 			Mode:         modeNames[p.Key.Mode],
 			Beats:        p.Time.Beats,
@@ -944,7 +952,7 @@ func encodeScore(s *model.Score) *scoreDoc {
 				md.Fifths, md.Mode = &f, modeNames[m.Key.Mode]
 			}
 			if m.Clef != nil {
-				md.Clef = clefNames[*m.Clef]
+				md.Clef = clefWord(*m.Clef)
 			}
 			if m.Time != nil {
 				md.Beats, md.Beat = m.Time.Beats, m.Time.BeatValue
@@ -1108,7 +1116,7 @@ func encodeMarks(m *model.Marks) *marksDoc {
 		Stemless:    m.Stemless,
 	}
 	if m.Clef != nil {
-		out.Clef = clefNames[*m.Clef]
+		out.Clef = clefWord(*m.Clef)
 	}
 	if m.Key != nil {
 		f := m.Key.Fifths
@@ -1415,7 +1423,7 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 			ID: pd.ID, Name: pd.Name,
 			Instrument: model.Instrument(pd.Program),
 			Sound:      pd.Sound,
-			Clef:       clefValues[pd.Clef],
+			Clef:       clefOr(pd.Clef),
 			Key:        model.KeySignature{Fifths: pd.Fifths, Mode: modeValues[pd.Mode]},
 			Time: model.TimeSignature{
 				Beats: pd.Beats, BeatValue: pd.Beat, Symbol: timeSymValues[pd.TimeSym],
@@ -1441,7 +1449,7 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 				m.Key = &model.KeySignature{Fifths: *md.Fifths, Mode: modeValues[md.Mode]}
 			}
 			if md.Clef != "" {
-				if c, ok := clefValues[md.Clef]; ok {
+				if c, ok := clefNamed(md.Clef); ok {
 					m.Clef = &c
 				}
 			}
@@ -1612,7 +1620,7 @@ func decodeMarks(md *marksDoc, m *model.Marks) {
 	m.TieDir = stemValues[md.TieDir]
 	m.SlurStart, m.SlurStop = int(md.SlurStart), int(md.SlurStop)
 	if md.Clef != "" {
-		if c, ok := clefValues[md.Clef]; ok {
+		if c, ok := clefNamed(md.Clef); ok {
 			m.Clef = &c
 		}
 	}

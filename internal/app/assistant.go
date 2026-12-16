@@ -689,7 +689,7 @@ func adopt(p, from *model.Part) {
 	}
 	if id, ok := model.GuessSound(from.Name); ok {
 		applySound(p, id)
-	} else if from.Clef == model.Percussion {
+	} else if from.Clef.IsPercussion() {
 		// A percussion clef with a name nobody recognised is still drums.
 		applySound(p, "drum.group.set")
 	}

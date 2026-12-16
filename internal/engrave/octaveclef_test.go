@@ -102,3 +102,77 @@ func TestTheNotesAreInTheSamePlaceAsATrebleStaff(t *testing.T) {
 			"under the treble", octave[0], plain[0])
 	}
 }
+
+// The bass clef with an 8 under it, a bass guitar's: the sign with its 8,
+// and the notes where a bass staff puts them.
+func TestTheBassOctaveClefIsABassStaffWithAnEight(t *testing.T) {
+	if name, line := smufl.ClefGlyph(model.Bass8vb); name != "fClef8vb" || line != 6 {
+		t.Errorf("the clef is drawn as %q on step %v", name, line)
+	}
+	found := false
+	for _, g := range Engrave(tenorLine(model.Bass8vb), DefaultOptions()).Glyphs {
+		switch g.Name {
+		case "fClef8vb":
+			found = true
+		case "fClef", "gClef":
+			t.Errorf("a %s was drawn beside it", g.Name)
+		}
+	}
+	if !found {
+		t.Error("the clef was not drawn")
+	}
+	for _, p := range []model.Pitch{
+		{Step: model.StepG, Octave: 2}, {Step: model.StepD, Octave: 3},
+		{Step: model.StepE, Octave: 1},
+	} {
+		if got, want := StaffStep(model.Bass8vb, p), StaffStep(model.Bass, p); got != want {
+			t.Errorf("%v%d sits at step %d under the octave clef and %d "+
+				"under the bass", p.Step, p.Octave, got, want)
+		}
+	}
+}
+
+// Middle C under every clef there is a name for, and the line each sign is
+// drawn on: the clef's own note is on its line, and the number on a clef
+// moves nothing.
+func TestEveryClefPutsMiddleCWhereItBelongs(t *testing.T) {
+	c4 := model.Pitch{Step: model.StepC, Octave: 4}
+	for _, tc := range []struct {
+		clef      model.Clef
+		middleC   int
+		signStep  float64
+		glyphName string
+	}{
+		{model.Treble, -2, 2, "gClef"},
+		{model.Treble8va, -2, 2, "gClef8va"},
+		{model.Treble15mb, -2, 2, "gClef15mb"},
+		{model.Treble15ma, -2, 2, "gClef15ma"},
+		{model.French, -4, 0, "gClef"},
+		{model.Soprano, 0, 0, "cClef"},
+		{model.Mezzo, 2, 2, "cClef"},
+		{model.Alto, 4, 4, "cClef"},
+		{model.Tenor, 6, 6, "cClef"},
+		{model.BaritoneC, 8, 8, "cClef"},
+		{model.Baritone, 8, 4, "fClef"},
+		{model.Bass, 10, 6, "fClef"},
+		{model.Bass8va, 10, 6, "fClef8va"},
+		{model.Bass15mb, 10, 6, "fClef15mb"},
+		{model.Bass15ma, 10, 6, "fClef15ma"},
+		{model.SubBass, 12, 8, "fClef"},
+		{model.Percussion, 4, 4, "unpitchedPercussionClef1"},
+		{model.PercussionBox, 4, 4, "unpitchedPercussionClef2"},
+		{model.NoClef, -2, 2, ""},
+	} {
+		if got := StaffStep(tc.clef, c4); got != tc.middleC {
+			t.Errorf("%s: middle C at step %d, want %d", tc.clef.Name(), got, tc.middleC)
+		}
+		if got := PitchForStep(tc.clef, tc.middleC); got != c4 {
+			t.Errorf("%s: step %d reads as %v", tc.clef.Name(), tc.middleC, got)
+		}
+		name, step := smufl.ClefGlyph(tc.clef)
+		if name != tc.glyphName || step != tc.signStep {
+			t.Errorf("%s: drawn as %s on step %v, want %s on %v",
+				tc.clef.Name(), name, step, tc.glyphName, tc.signStep)
+		}
+	}
+}

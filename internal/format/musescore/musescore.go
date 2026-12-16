@@ -157,18 +157,21 @@ var durationValues = map[string]model.NoteValue{
 	"128th":   model.HundredTwentyEighth,
 }
 
-// clefKinds maps MuseScore's clef names. A clef that only differs by an
-// octave — the tenor's G with an 8 under it, the bass guitar's F — reads as
-// the clef it is drawn as, because that is where the notes sit on the staff.
+// clefKinds maps MuseScore's clef names. F_B and F_C are MuseScore 1's
+// names for the baritone and sub-bass clefs, and F_8va and F_15ma its
+// second drawing of the bass clef with a number over it.
 var clefKinds = map[string]model.Clef{
-	"G": model.Treble, "G8va": model.Treble, "G8vb": model.Treble8vb,
-	"G15ma": model.Treble, "G15mb": model.Treble, "G1": model.Treble,
-	"F": model.Bass, "F8va": model.Bass, "F8vb": model.Bass,
-	"F15ma": model.Bass, "F15mb": model.Bass, "F_8": model.Bass,
-	"F3": model.Bass, "F5": model.Bass,
-	"C1": model.Alto, "C2": model.Alto, "C3": model.Alto,
-	"C4": model.Tenor, "C5": model.Tenor,
-	"PERC": model.Percussion, "PERC2": model.Percussion,
+	"G": model.Treble, "G8va": model.Treble8va, "G8vb": model.Treble8vb,
+	"G15ma": model.Treble15ma, "G15mb": model.Treble15mb, "G1": model.French,
+	"F": model.Bass, "F8va": model.Bass8va, "F8vb": model.Bass8vb,
+	"F15ma": model.Bass15ma, "F15mb": model.Bass15mb, "F_8": model.Bass,
+	"F_8va": model.Bass8va, "F_15ma": model.Bass15ma,
+	"F3": model.Baritone, "F5": model.SubBass, "F_B": model.Baritone,
+	"F_C": model.SubBass,
+	"C1":  model.Soprano, "C2": model.Mezzo, "C3": model.Alto,
+	"C4": model.Tenor, "C5": model.BaritoneC,
+	"C4_8vb": model.NewClef(model.SignC, 4, -1),
+	"PERC":   model.Percussion, "PERC2": model.PercussionBox,
 	// A tablature staff's clef says nothing a staff of pitches can draw;
 	// the tab itself is drawn from the part. See model.Tablature.
 	"TAB": model.Treble, "TAB4": model.Treble, "TAB_SERIF": model.Treble,

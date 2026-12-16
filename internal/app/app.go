@@ -516,6 +516,10 @@ func (a *App) Run(addr string, mode UIMode) error {
 	}
 }
 
+// Launch opens an address in the browser the system has, for a page served
+// by something other than the editor: gscore -preview's gallery.
+func Launch(url string) { launch(url) }
+
 func launch(url string) {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
@@ -608,6 +612,8 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/petaluma-script.otf", a.handleFont)
 	mux.HandleFunc("/symbol.png", a.handleSymbolPNG)
 	mux.HandleFunc("/keysig.svg", a.handleKeySigSVG)
+	mux.HandleFunc("/clefbar.svg", a.handleClefBarSVG)
+	mux.HandleFunc("/api/clefs", a.handleClefs)
 	mux.HandleFunc("/timesig.svg", a.handleTimeSigSVG)
 	mux.HandleFunc("/print", a.handlePrint)
 	mux.HandleFunc("/api/pdf", a.handlePDF)
@@ -1425,7 +1431,7 @@ func (a *App) handleInfo(w http.ResponseWriter, r *http.Request) {
 		// tells every time it is opened.
 		instrument := p.Instrument.String()
 		family := p.Instrument.Family().String()
-		if p.Clef == model.Percussion {
+		if p.Clef.IsPercussion() {
 			instrument = drumKitName
 			// Which is not a family of instrument but is what the editor
 			// has to know: a drum staff's positions name drums, so a note

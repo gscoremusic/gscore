@@ -389,13 +389,21 @@ function consoleVerbs(out, said, read, question, given, drawings = []) {
     // bar, which is where a script that is about to write wants it; with
     // one, at(was.bar, was.staff, was.at) is how a script that moved the
     // cursor puts it back where it found it.
-    at(bar, staff, place) {
+    //
+    // The fourth number is the voice, counted from one the way notes()
+    // reports it: at(bar, staff, n.place, n.voice) stands just after that
+    // note, in its own line, so dynamic() and run() act on it. Without one
+    // the cursor stays in whatever line it was in, which in a bar of two
+    // voices may be the other note at that place.
+    at(bar, staff, place, voice) {
       spend();
       out.push({
         do: "at",
         bar: Math.max(0, Math.trunc(Number(bar)) - 1),
         staff: staff === undefined ? undefined : Math.max(0, Math.trunc(Number(staff)) - 1),
         place: place === undefined ? undefined : Math.max(0, Math.trunc(Number(place))),
+        voice: voice === undefined ? undefined
+          : Math.max(0, Math.min(3, Math.trunc(Number(voice)) - 1)),
       });
     },
     // notes reads a bar: what is written there, as it stood when the
@@ -725,6 +733,7 @@ async function doConsoleStep(step) {
         at: step.place === undefined ? 0 : step.place,
         ref: null, replace: false,
       };
+      if (step.voice !== undefined) state.selection.voice = step.voice;
       return "";
     }
     case "bar":

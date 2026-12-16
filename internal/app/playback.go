@@ -314,6 +314,8 @@ func buildPlayback(s *model.Score) Playback {
 		// An octave line shifts everything under it; it opens at one note and
 		// closes at another, possibly bars later.
 		shift := 0
+		// The clef each note is read in, for the octave on it.
+		clefOf := p.ClefsOfNotes()
 		// A trill is held across the notes it covers, like an octave line.
 		trilling := false
 		// So is a slur. Inside one the notes are not re-articulated: each
@@ -443,6 +445,16 @@ func buildPlayback(s *model.Score) Playback {
 							shift = 0
 						}
 					}
+					// And the octave of a clef the staff has changed into
+					// that is not its own: a passage marked with the treble
+					// clef and an 8 on a staff otherwise in the plain
+					// treble. See model.Part.OctavesHeard.
+					heard := shift
+					if pts := model.PitchesOf(el); len(pts) > 0 {
+						if c, ok := clefOf[pts[0]]; ok {
+							heard += p.OctavesHeard(c)
+						}
+					}
 					if mk != nil && mk.Trill != nil && mk.Trill.Start {
 						trilling = true
 					}
@@ -470,7 +482,7 @@ func buildPlayback(s *model.Score) Playback {
 					first := len(out.Events)
 					switch n := el.(type) {
 					case *model.Note:
-						gd := addGrace(&out, n.Grace, p, shift, vt, d, secondsPerWhole, pi, loud)
+						gd := addGrace(&out, n.Grace, p, heard, vt, d, secondsPerWhole, pi, loud)
 						if paired[ei] {
 							break // sounded with the note it is paired to
 						}
@@ -478,8 +490,8 @@ func buildPlayback(s *model.Score) Playback {
 							if alt, at, ok := tremoloPartner(v.Elements, ei); ok {
 								paired[at] = true
 								addTwoNoteTremolo(&out, n.Tremolo,
-									[]model.Pitch{sounding(p, n.Pitch, shift)},
-									pitchesOf(alt, p, shift),
+									[]model.Pitch{sounding(p, n.Pitch, heard)},
+									pitchesOf(alt, p, heard),
 									vt+gd, d-gd+partnerSeconds(alt, secondsPerWhole),
 									secondsPerWhole, pi, ref, p.Instrument, loud)
 								break
@@ -487,32 +499,32 @@ func buildPlayback(s *model.Score) Playback {
 							// A mark with no partner is half a mark. It sounds
 							// as the note it is written on rather than as
 							// nothing at all.
-							addNote(&out, open, &n.Marks, sounding(p, n.Pitch, shift),
+							addNote(&out, open, &n.Marks, sounding(p, n.Pitch, heard),
 								vt+gd, d-gd, pi, ref, p.Instrument, loud, n.Percussion,
 								slurring && n.SlurStop == 0)
 						} else if n.Tremolo != nil {
 							addTremolo(&out, n.Tremolo,
-								[]model.Pitch{sounding(p, n.Pitch, shift)},
+								[]model.Pitch{sounding(p, n.Pitch, heard)},
 								[]int{n.Percussion}, vt+gd, d-gd, secondsPerWhole,
 								pi, ref, p.Instrument, loud)
 						} else if isSlash(n.Head, n.Percussion) {
 							// Rhythm to comp on, not a note to play.
 						} else if isDead(n.Head, n.Percussion) {
-							addDead(&out, &n.Marks, sounding(p, n.Pitch, shift),
+							addDead(&out, &n.Marks, sounding(p, n.Pitch, heard),
 								vt+gd, d-gd, pi, ref, p.Instrument, loud)
 						} else if trilling && n.Percussion == 0 {
-							addTrill(&out, sounding(p, n.Pitch, shift), p.KeyAt(mi),
+							addTrill(&out, sounding(p, n.Pitch, heard), p.KeyAt(mi),
 								vt+gd, d-gd, pi, ref, p.Instrument, loud)
 						} else if orn, ok := ornamentOf(&n.Marks); ok && n.Percussion == 0 {
-							addOrnament(&out, orn, sounding(p, n.Pitch, shift),
+							addOrnament(&out, orn, sounding(p, n.Pitch, heard),
 								p.KeyAt(mi), vt+gd, d-gd, pi, ref, p.Instrument, loud)
 						} else {
-							addNote(&out, open, &n.Marks, sounding(p, n.Pitch, shift),
+							addNote(&out, open, &n.Marks, sounding(p, n.Pitch, heard),
 								vt+gd, d-gd, pi, ref, p.Instrument, loud, n.Percussion,
 								slurring && n.SlurStop == 0)
 						}
 					case *model.Chord:
-						gd := addGrace(&out, n.Grace, p, shift, vt, d, secondsPerWhole, pi, loud)
+						gd := addGrace(&out, n.Grace, p, heard, vt, d, secondsPerWhole, pi, loud)
 						if paired[ei] {
 							break // sounded with the chord it is paired to
 						}
@@ -521,10 +533,10 @@ func buildPlayback(s *model.Score) Playback {
 								paired[at] = true
 								ps := make([]model.Pitch, 0, len(n.Notes))
 								for _, cn := range n.Notes {
-									ps = append(ps, sounding(p, cn.Pitch, shift))
+									ps = append(ps, sounding(p, cn.Pitch, heard))
 								}
 								addTwoNoteTremolo(&out, n.Tremolo, ps,
-									pitchesOf(alt, p, shift),
+									pitchesOf(alt, p, heard),
 									vt+gd, d-gd+partnerSeconds(alt, secondsPerWhole),
 									secondsPerWhole, pi, ref, p.Instrument, loud)
 								break
@@ -536,7 +548,7 @@ func buildPlayback(s *model.Score) Playback {
 							ps := make([]model.Pitch, 0, len(n.Notes))
 							ds := make([]int, 0, len(n.Notes))
 							for _, cn := range n.Notes {
-								ps = append(ps, sounding(p, cn.Pitch, shift))
+								ps = append(ps, sounding(p, cn.Pitch, heard))
 								ds = append(ds, cn.Percussion)
 							}
 							addTremolo(&out, n.Tremolo, ps, ds, vt+gd, d-gd,
@@ -550,11 +562,11 @@ func buildPlayback(s *model.Score) Playback {
 							// A strum across damped strings: the ones the
 							// hand is fretting ring, the rest click.
 							if isDead(cn.Head, cn.Percussion) {
-								addDead(&out, &n.Marks, sounding(p, cn.Pitch, shift),
+								addDead(&out, &n.Marks, sounding(p, cn.Pitch, heard),
 									vt+gd, d-gd, pi, ref, p.Instrument, loud)
 								continue
 							}
-							addNote(&out, open, &n.Marks, sounding(p, cn.Pitch, shift),
+							addNote(&out, open, &n.Marks, sounding(p, cn.Pitch, heard),
 								vt+gd, d-gd, pi, ref, p.Instrument, loud, cn.Percussion,
 								slurring && n.SlurStop == 0)
 						}

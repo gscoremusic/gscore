@@ -503,23 +503,35 @@ func (r *reader) data(cols []*column, toks []string) {
 	}
 }
 
-// clefOf reads a clef: G2, F4, C3, Gv2.
+// clefOf reads a clef: a sign, a v under it or a ^ over it for each octave
+// it is moved, and the line it stands on — G2, Fv4, C1, G^^2. X is the
+// percussion clef.
 func clefOf(s string) (model.Clef, bool) {
-	switch s {
-	case "G2":
-		return model.Treble, true
-	case "F4":
-		return model.Bass, true
-	case "C3":
-		return model.Alto, true
-	case "C4":
-		return model.Tenor, true
-	case "Gv2":
-		return model.Treble8vb, true
-	case "X":
+	if s == "X" {
 		return model.Percussion, true
 	}
-	return model.Treble, false
+	if len(s) < 2 {
+		return model.Treble, false
+	}
+	sign := strings.IndexByte("GFC", s[0])
+	if sign < 0 {
+		return model.Treble, false
+	}
+	rest := s[1:]
+	octave := 0
+	for len(rest) > 0 && (rest[0] == 'v' || rest[0] == '^') {
+		if rest[0] == 'v' {
+			octave--
+		} else {
+			octave++
+		}
+		rest = rest[1:]
+	}
+	line, err := strconv.Atoi(rest)
+	if err != nil || line < 1 || line > 5 || octave < -2 || octave > 2 {
+		return model.Treble, false
+	}
+	return model.NewClef(model.ClefSign(sign), line, octave), true
 }
 
 // keyOf reads *k[f#c#]: the sharps or the flats written.

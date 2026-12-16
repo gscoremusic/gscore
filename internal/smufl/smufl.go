@@ -328,6 +328,9 @@ var advanceWidths = map[string]float64{
 // sign is 3.8 spaces wide and was guessed at 1.0, which printed "To Coda"
 // through its own symbol.
 func Advance(name string) float64 {
+	if name == "" {
+		return 0 // nothing drawn, such as a staff with no clef
+	}
 	if w, ok := advanceWidths[name]; ok {
 		return w
 	}
@@ -343,20 +346,40 @@ func Advance(name string) float64 {
 
 // ClefGlyph returns the glyph for a clef, and the staff position its reference
 // line sits on, counted in half spaces upward from the bottom staff line.
+//
+// SMuFL draws the G and F clefs with an 8 or a 15 over or under them, and
+// the C clef with an 8 under it; any other number on a C clef is drawn as
+// the clef alone, which still puts every note in its place.
 func ClefGlyph(c model.Clef) (name string, line float64) {
-	switch c {
-	case model.Bass:
-		return "fClef", 6
-	case model.Alto:
-		return "cClef", 4
-	case model.Tenor:
-		return "cClef", 6
-	case model.Percussion:
-		return "unpitchedPercussionClef1", 4
-	case model.Treble8vb:
-		return "gClef8vb", 2
+	line = float64(c.Step())
+	switch c.Sign() {
+	case model.SignPercussion:
+		return "unpitchedPercussionClef1", line
+	case model.SignPercussionBox:
+		return "unpitchedPercussionClef2", line
+	case model.SignNone:
+		return "", line // nothing is drawn
+	case model.SignF:
+		name = "fClef"
+	case model.SignC:
+		if c.Octave() == -1 {
+			return "cClef8vb", line
+		}
+		return "cClef", line
+	default:
+		name = "gClef"
 	}
-	return "gClef", 2
+	switch c.Octave() {
+	case -2:
+		name += "15mb"
+	case -1:
+		name += "8vb"
+	case 1:
+		name += "8va"
+	case 2:
+		name += "15ma"
+	}
+	return name, line
 }
 
 // NoteheadGlyph returns the notehead for a written note value.

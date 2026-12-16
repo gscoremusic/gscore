@@ -944,7 +944,7 @@ func (b *builder) signs(s *model.Score, bars []bar) {
 				t := bars[bi].time
 				m.Time = &t
 			}
-			if bars[bi].key != bars[bi-1].key && p.Clef != model.Percussion {
+			if bars[bi].key != bars[bi-1].key && !p.Clef.IsPercussion() {
 				k := bars[bi].key
 				m.Key = &k
 			}

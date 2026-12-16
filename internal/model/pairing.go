@@ -113,7 +113,7 @@ func (s *Score) PairWithTab(i int, tab *Tablature) error {
 		return errors.New("that staff is already the tablature of the one above it")
 	case p.Tab != nil:
 		return errors.New("that staff is written as tablature already")
-	case p.Clef == Percussion:
+	case p.Clef.IsPercussion():
 		return errors.New("a drum staff has no pitches to write a tablature of")
 	case s.mirroredBy(i) >= 0:
 		return errors.New("that staff has its tablature already")

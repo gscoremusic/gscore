@@ -196,7 +196,7 @@ func (e *engraver) tabClefWidth(p *model.Part, sp Spacings) float64 {
 // Not on a drum staff, where the notehead is the instrument and its line is
 // what says which.
 func slashed(c model.Clef, n *model.Note) bool {
-	return n.Head == model.HeadSlash && c != model.Percussion
+	return n.Head == model.HeadSlash && !c.IsPercussion()
 }
 
 // headStep is where a note sits on a staff of pitches: the clef's answer,

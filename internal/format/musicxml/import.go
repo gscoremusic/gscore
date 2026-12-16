@@ -339,7 +339,7 @@ func convert(doc *scorePartwise, lg *log) (*model.Score, error) {
 				if it.Note != nil {
 					if st := staffOf(it.Note.Staff); st <= staves {
 						seenNote[st] = true
-						it.Note.onDrumStaff = inForce[st-1] == model.Percussion
+						it.Note.onDrumStaff = inForce[st-1].IsPercussion()
 						it.Note.staffLines = ruled[st-1]
 					}
 					it.Note.drumKey = drumOf(it.Note, kits[xp.ID])
@@ -787,87 +787,70 @@ func convertTime(t *time, lg *log) model.TimeSignature {
 	return out
 }
 
-// convertClef is which of the five signs gscore draws this one is.
+// convertClef is the clef the file names: a sign on a line, with the octave
+// written over or under it.
 //
-// MusicXML writes a clef as a letter and a line, which is seventeen signs
-// and not five: the C clef on any line from one to five, the G clef on the
-// first line, the F clef on the third, and any of them moved an octave.
-// gscore draws treble, bass, alto, tenor and percussion, so the rest are
-// read as the nearest of those and said out loud — a clef read as its
-// neighbour puts every note on the staff a line or two from where it was
-// written, which is not something to do quietly.
+// A G clef on any line but the first two, an F below the third and the
+// like are signs nobody writes; they are read on the line the file says
+// all the same, which is where its notes sit. What gscore cannot draw is a
+// clef moved more than two octaves, read as moved two, and a tab or jianpu
+// clef, read as the treble — both said out loud, since a clef read as its
+// neighbour puts every note a line or two from where it was written.
 func convertClef(c *clef, lg *log) model.Clef {
 	sign := strings.ToUpper(strings.TrimSpace(c.Sign))
+	var s model.ClefSign
+	line := c.Line
 	switch sign {
+	case "G":
+		s = model.SignG
+		if line == 0 {
+			line = 2
+		}
 	case "F":
-		if c.Line != 0 && c.Line != 4 {
-			lg.say("an F clef on line %d is not one gscore draws; "+
-				"it was read as the bass clef", c.Line)
+		s = model.SignF
+		if line == 0 {
+			line = 4
 		}
-		return model.Bass
 	case "C":
-		switch c.Line {
-		case 4:
-			return model.Tenor
-		case 0, 3:
-			return model.Alto
+		s = model.SignC
+		if line == 0 {
+			line = 3
 		}
-		lg.say("a C clef on line %d is not one gscore draws; "+
-			"it was read as the alto clef", c.Line)
-		return model.Alto
 	case "PERCUSSION":
 		return model.Percussion
-	case "G":
-		if c.Line != 0 && c.Line != 2 {
-			lg.say("a G clef on line %d is not one gscore draws; "+
-				"it was read as the treble clef", c.Line)
-		}
-		// The 8 under the sign: the clef a tenor part and a guitar part
-		// are written in. The notes on the page are a treble staff's
-		// notes, so only the sign and the sound differ.
-		if c.OctaveChange == -1 {
-			return model.Treble8vb
-		}
-		if c.OctaveChange != 0 {
-			lg.say("a G clef moved %d octaves is not one gscore draws; "+
-				"it was read as the treble clef", c.OctaveChange)
-		}
-	case "TAB", "JIANPU", "NONE", "":
+	case "NONE":
+		return model.NoClef
+	case "TAB", "JIANPU", "":
 		lg.say("a %q clef is not one gscore draws; it was read as the "+
 			"treble clef", c.Sign)
+		return model.Treble
 	default:
 		lg.say("a %q clef is not one gscore knows; it was read as the "+
 			"treble clef", c.Sign)
+		return model.Treble
 	}
-	return model.Treble
+	if line < 1 || line > 5 {
+		lg.say("a %s clef on line %d is not on the staff; it was read on "+
+			"the nearest line", sign, line)
+	}
+	if c.OctaveChange < -2 || c.OctaveChange > 2 {
+		lg.say("a %s clef moved %d octaves is not one gscore draws; it "+
+			"was read as moved two", sign, c.OctaveChange)
+	}
+	return model.NewClef(s, line, c.OctaveChange)
 }
 
-// writeAnOctaveUp moves a staff written in the treble clef with an 8 under
-// it up to where it is written.
+// writeAnOctaveUp moves a staff written in a clef with an 8 under it, the
+// treble or the bass, up to where it is written.
 //
 // The file keeps what sounds; gscore keeps what is written, and under this
 // clef the two are an octave apart. The men of "La Mer" sing their first
 // note on the D below middle C and read it as the D above — which is the
 // whole purpose of the sign. Left at sounding pitch the line was drawn an
 // octave low, hanging off the bottom of the staff on ledger lines and down
-// through the words. See model.Part.WriteAnOctaveUp.
+// through the words. See model.Part.WriteForClef.
 func writeAnOctaveUp(p *model.Part, lg *log) {
-	if p.Clef != model.Treble8vb {
-		for _, m := range p.Measures {
-			if m.Clef != nil && *m.Clef == model.Treble8vb {
-				lg.say("a staff that changes into the treble clef with an " +
-					"8 under it partway through is written where it sounds " +
-					"from there on, an octave low")
-				return
-			}
-		}
-		return
-	}
-	if p.WriteAnOctaveUp() {
-		lg.say("a staff that changes out of the treble clef with an 8 " +
-			"under it is written an octave up throughout, where gscore " +
-			"moves the whole staff")
-	}
+	p.WriteForClef()
 }
 
 // convertTempo is the speed a direction sets, if it sets one.

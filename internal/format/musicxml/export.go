@@ -439,8 +439,11 @@ func buildNote(n *model.Note, dur model.Duration, c *staffCtx, inChord bool) xml
 		out.Instrument = &instrumentRef{ID: drumID(c.partID, n.Percussion)}
 	} else {
 		out.Pitch = &pitch{
-			Step:   n.Pitch.Step.String(),
-			Octave: n.Pitch.Octave + c.octaves,
+			Step: n.Pitch.Step.String(),
+			// Where it sounds under the clef it is read in: MusicXML
+			// keeps the octave a clef's number puts in the sound, and
+			// gscore what is written. See model.Part.WriteForClef.
+			Octave: n.Pitch.Octave + c.clef.Octave(),
 		}
 		if alter := n.Semitones(); alter != 0 {
 			a := alter
@@ -489,7 +492,7 @@ func buildNote(n *model.Note, dur model.Duration, c *staffCtx, inChord bool) xml
 // step and octave a treble clef would read there. The reading turned that into
 // gscore's own staff (see convertNote); this turns it back.
 func drumPlace(n *model.Note, c *staffCtx) (string, int) {
-	if c.clef != model.Percussion {
+	if !c.clef.IsPercussion() {
 		return n.Pitch.Step.String(), n.Pitch.Octave
 	}
 	at := n.Pitch.DiatonicIndex() + percussionMiddle

@@ -3239,7 +3239,7 @@ func (r *reader) noteElement(st *msStaff, ch *chordData) error {
 	if !havePitch {
 		return nil
 	}
-	if st.clef == model.Percussion {
+	if st.clef.IsPercussion() {
 		r.drumNote(st, n, pitch)
 		ch.notes = append(ch.notes, n)
 		return nil
@@ -3777,15 +3777,11 @@ func (doc *document) assemble(r *reader) (*model.Score, error) {
 			}
 			used[id] = true
 			part := toPart(p, st, i)
-			// MuseScore keeps what sounds under the treble clef with an 8
-			// under it, and gscore what is written. A tenor's part, read
-			// as it arrived, hung an octave below its staff on ledger
-			// lines. See model.Part.WriteAnOctaveUp.
-			if part.Clef == model.Treble8vb && part.WriteAnOctaveUp() {
-				r.report("a staff that changes out of the treble clef with " +
-					"an 8 under it is written an octave up throughout, where " +
-					"gscore moves the whole staff")
-			}
+			// MuseScore keeps what sounds under a clef with an 8 under
+			// it, and gscore what is written. A tenor's part, read as it
+			// arrived, hung an octave below its staff on ledger lines.
+			// See model.Part.WriteForClef.
+			part.WriteForClef()
 			s.Parts = append(s.Parts, part)
 		}
 		if len(s.Parts)-first > 1 {

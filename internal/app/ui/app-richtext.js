@@ -2376,6 +2376,10 @@ async function setStaffLinesDialog(part) {
   status(v === "1" ? "One line" : v + " lines");
 }
 
+// clefHow is how the last clef was applied — to which staves, and what
+// became of the notes — offered again the next time.
+const clefHow = { staves: "staff", notes: "pitches" };
+
 // setClefDialog changes one staff's clef, which unlike the key and the meter
 // really does belong to the staff alone.
 async function setClefDialog(part, at) {
@@ -2402,49 +2406,91 @@ async function setClefDialog(part, at) {
         "the barline.";
 
   // Drawn rather than listed. A musician knows the signs and would have to
-  // turn six words back into them to choose; the picture is the choice.
+  // turn the words back into them to choose; the picture is the choice.
   //
   // Through the same drawing the key picker uses — a staff with nothing on
-  // it but the clef — so the two windows show the music the same way.
-  const choices = [
-    { value: "treble", label: "Treble" },
-    { value: "bass", label: "Bass" },
-    { value: "alto", label: "Alto" },
-    { value: "tenor", label: "Tenor" },
-    { value: "percussion", label: "Percussion" },
-    // The tenor's clef and the guitarist's: the same staff as a treble
-    // clef, sounding an octave below what is written.
-    { value: "treble8vb", label: "Treble 8 below" },
-  ];
+  // it but the clef — so the two windows show the music the same way. In
+  // rows by sign, the way the clefs are thought of: the treble clefs, the alto
+  // clefs, the bass clefs, and the rest.
+  const listed = await fetch("/api/clefs?part=" + part)
+    .then((r) => r.json()).catch(() => ({ clefs: [], staves: 1 }));
+  const choices = listed.clefs || [];
+
+  // How it applies: to this staff or to every staff of the instrument —
+  // both hands of a piano — and what becomes of the notes already there.
+  // Kept from one time to the next, as a choice somebody made.
+  const stavesSel = $("#clefpick-staves");
+  const notesSel = $("#clefpick-notes");
+  const many = (listed.staves || 1) > 1;
+  stavesSel.options[1].textContent =
+    t("All staves of the instrument") + (many ? ` (${listed.staves})` : "");
+  stavesSel.value = many ? clefHow.staves : "staff";
+  stavesSel.disabled = !many;
+  stavesSel.onchange = () => { clefHow.staves = stavesSel.value; };
+  notesSel.value = clefHow.notes;
   const drawings = await Promise.all(choices.map((c) =>
     fetch("/keysig.svg?" + new URLSearchParams({
-      fifths: "0", clef: c.value, space: "11",
+      fifths: "0", clef: c.value, space: "8",
     }).toString()).then((r) => r.text()).catch(() => "")));
 
+  // The bar the cursor is in, as it is and as it would be: the notes keep
+  // their pitches and move on the staff, which is what a clef does and
+  // the thing worth seeing before choosing one.
+  const barURL = (clef) => "/clefbar.svg?" + new URLSearchParams({
+    part: String(part), measure: String(measure),
+    ...(clef ? { clef, notes: notesSel.value } : {}),
+  }).toString();
+  const before = $("#clefpick-before");
+  const after = $("#clefpick-after");
+  before.innerHTML = await fetch(barURL("")).then((r) => r.text()).catch(() => "");
+  let drawn = 0;
+  const drawAfter = async () => {
+    const mine = ++drawn;
+    const svg = picked
+      ? await fetch(barURL(picked)).then((r) => r.text()).catch(() => "")
+      : "";
+    if (mine === drawn) after.innerHTML = svg;
+  };
+  notesSel.onchange = () => { clefHow.notes = notesSel.value; drawAfter(); };
+
   let picked = here ? "" : now;
-  const row = $("#clefpick-row");
-  row.innerHTML = "";
+  const groups = $("#clefpick-groups");
+  groups.innerHTML = "";
   const name = $("#clefpick-name");
   const show = () => {
     const c = choices.find((x) => x.value === picked);
-    name.textContent = c ? t(c.label) : t("Pick a clef");
-    for (const b of row.children) {
+    name.textContent = c ? t(c.name) : t("Pick a clef");
+    for (const b of groups.querySelectorAll(".clefpick-one")) {
       b.classList.toggle("chosen", b.dataset.clef === picked);
     }
+    drawAfter();
   };
+  let row = null;
+  let group = "";
   choices.forEach((c, i) => {
+    if (c.group !== group) {
+      group = c.group;
+      const h = document.createElement("h3");
+      h.textContent = t(group);
+      row = document.createElement("div");
+      row.className = "clefpick-row";
+      const box = document.createElement("div");
+      box.className = "clefpick-group";
+      box.append(h, row);
+      groups.appendChild(box);
+    }
     const b = document.createElement("button");
     b.type = "button";
     b.className = "clefpick-one";
     b.dataset.clef = c.value;
-    b.title = t(c.label);
-    b.setAttribute("aria-label", t(c.label));
+    b.title = t(c.name);
+    b.setAttribute("aria-label", t(c.name));
     // The drawing comes from the server as an SVG document and goes
     // straight into the page: in an <img> it would be a document of its
     // own, unable to reach the music font, and every clef would be an
     // empty box.
     b.innerHTML = drawings[i] ||
-      `<span class="small">${escapeHTML(t(c.label))}</span>`;
+      `<span class="small">${escapeHTML(t(c.name))}</span>`;
     b.addEventListener("click", () => {
       picked = c.value;
       show();
@@ -2486,6 +2532,7 @@ async function setClefDialog(part, at) {
   const p = new URLSearchParams({
     part: String(part), measure: String(measure),
     at: String(spot), clef: v,
+    staves: stavesSel.value, notes: notesSel.value,
   });
   const sel = state.selection;
   // Which line of music, for the bars where the cursor is all there is to
@@ -2505,9 +2552,8 @@ async function setClefDialog(part, at) {
     status(`Clef change in bar ${barNumberOf(measure)} removed`);
     return;
   }
-  const said = choices.find((c) => c.value === v)?.label || v;
-  status(here ? `${said} from bar ${barNumberOf(measure)}`
-              : `${said} clef`);
+  const said = t(choices.find((c) => c.value === v)?.name || v);
+  status(here ? `${said} from bar ${barNumberOf(measure)}` : said);
 }
 
 // stepHistory takes an edit back, or puts it on again.

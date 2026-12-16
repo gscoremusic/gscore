@@ -197,14 +197,8 @@ func byLilyName(n string) sense {
 // Everything read off a staff is counted from here, so getting it wrong
 // transposes the whole part and nothing else looks amiss.
 func bottomPitch(c model.Clef) model.Pitch {
-	switch c {
-	case model.Bass:
-		return model.Pitch{Step: model.StepG, Octave: 2}
-	case model.Alto:
-		return model.Pitch{Step: model.StepF, Octave: 3}
-	case model.Tenor:
-		return model.Pitch{Step: model.StepD, Octave: 3}
-	default: // treble
-		return model.Pitch{Step: model.StepE, Octave: 4}
+	if c.IsPercussion() {
+		c = model.Treble // read as it always was
 	}
+	return model.PitchFromDiatonicIndex(-c.Offset())
 }

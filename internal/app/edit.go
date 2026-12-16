@@ -130,11 +130,9 @@ var accidentalByName = map[string]model.Accidental{
 	"double flat":  model.DoubleFlat,
 }
 
-var clefByStringName = map[string]model.Clef{
-	"treble": model.Treble, "bass": model.Bass, "alto": model.Alto,
-	"tenor": model.Tenor, "percussion": model.Percussion,
-	"treble8vb": model.Treble8vb,
-}
+// clefByStringName reads a clef's word as the page sends it: "treble",
+// "bass8vb", "baritone". See model.Clef.String.
+func clefByStringName(word string) (model.Clef, bool) { return model.ClefNamed(word) }
 
 // handleInsert puts a note or a rest into a measure.
 func (a *App) handleInsert(w http.ResponseWriter, r *http.Request) {
@@ -195,7 +193,7 @@ func (a *App) handleInsert(w http.ResponseWriter, r *http.Request) {
 		}
 		n.Stemless = dur.Cmp(model.Duration{Num: 1, Den: 4}) >= 0
 		el = n
-	case p.Clef == model.Percussion:
+	case p.Clef.IsPercussion():
 		// A drum staff's lines carry no pitches: a position names an
 		// instrument. The note still has a pitch, because everything else —
 		// stems, beams, spacing — works from staff positions, but what
@@ -902,7 +900,7 @@ func (a *App) handleAddPitch(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "no drum has that key", http.StatusBadRequest)
 			return
 		}
-		if p.Clef != model.Percussion {
+		if !p.Clef.IsPercussion() {
 			http.Error(w, "a drum is added on a drum staff", http.StatusBadRequest)
 			return
 		}
@@ -2309,7 +2307,7 @@ func (a *App) handleStaff(w http.ResponseWriter, r *http.Request) {
 			}
 			p.Measures[at].Clef = nil
 		default:
-			c, ok := clefByStringName[v]
+			c, ok := clefByStringName(v)
 			if !ok {
 				http.Error(w, "unknown clef "+v, http.StatusBadRequest)
 				return
@@ -2482,7 +2480,7 @@ func (a *App) handleStaff(w http.ResponseWriter, r *http.Request) {
 	// The music is moved, as it is when the instrument changes: what is
 	// printed goes where its player needs it, so that what is heard stays.
 	if v := strings.TrimSpace(q.Get("transposition")); v != "" {
-		if p.Clef == model.Percussion {
+		if p.Clef.IsPercussion() {
 			http.Error(w, "a drum staff reads no pitches, so it is in no key",
 				http.StatusBadRequest)
 			return
@@ -5801,7 +5799,7 @@ func (a *App) handleAddStaff(w http.ResponseWriter, r *http.Request) {
 	defer a.mu.Unlock()
 
 	clef := model.Treble
-	if c, ok := clefByStringName[q.Get("clef")]; ok {
+	if c, ok := clefByStringName(q.Get("clef")); ok {
 		clef = c
 	}
 	inst := model.AcousticGrandPiano
@@ -5851,9 +5849,9 @@ func (a *App) handleAddStaff(w http.ResponseWriter, r *http.Request) {
 		sound, inst = v, probe.Instrument
 		named, _ = model.SoundName(v)
 		trans, _ = model.SoundTransposition(v)
-		if probe.Clef == model.Percussion {
+		if probe.Clef.IsPercussion() {
 			clef = model.Percussion
-		} else if _, given := clefByStringName[q.Get("clef")]; !given {
+		} else if _, given := clefByStringName(q.Get("clef")); !given {
 			// A bassoon in the treble clef is a mistake nobody wants to
 			// correct by hand, so the clef follows the instrument unless
 			// the caller said otherwise.
@@ -5906,7 +5904,7 @@ func (a *App) handleAddStaff(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// A drum staff is not in any key: its lines carry no pitches.
-	if clef == model.Percussion {
+	if clef.IsPercussion() {
 		key = model.KeySignature{}
 	}
 
@@ -5926,7 +5924,7 @@ func (a *App) handleAddStaff(w http.ResponseWriter, r *http.Request) {
 		// way, which is what the other names should have been.
 		part.Name = capitalised(inst.String())
 		// A drum staff has no program, so the unused one must not name it.
-		if clef == model.Percussion {
+		if clef.IsPercussion() {
 			part.Name = "Drum Kit"
 		}
 	}
@@ -5944,7 +5942,7 @@ func (a *App) handleAddStaff(w http.ResponseWriter, r *http.Request) {
 			// A key change partway through is the music changing key, so it
 			// too is read off the staff it is written on and written again
 			// for this one.
-			if k := src.Measures[i].Key; k != nil && clef != model.Percussion {
+			if k := src.Measures[i].Key; k != nil && !clef.IsPercussion() {
 				c := trans.Written(src.Transpose.Sounding(*k))
 				part.Measures[i].Key = &c
 			}
@@ -8618,6 +8616,14 @@ type noteContents struct {
 	ChordMIDI []int `json:"chordMidi,omitempty"`
 	// Voice is which line of the staff it belongs to, counted from 1.
 	Voice int `json:"voice,omitempty"`
+	// Place is where at() puts the cursor to stand just after this note,
+	// which is the note dynamic() and run() then act on:
+	// at(bar, staff, n.place, n.voice).
+	//
+	// Not its position in this list. The list leaves out what is not a
+	// note or a rest, such as a symbol standing in the voice, and a script
+	// counting along it would aim at the thing before the note it meant.
+	Place int `json:"place"`
 	// Where it falls in its bar and how long it sounds, as fractions
 	// of a whole note. A script asking "what is on beat three" should
 	// not have to add the lengths up itself.
@@ -8759,7 +8765,7 @@ func (a *App) handleContents(w http.ResponseWriter, r *http.Request) {
 				// duration of nought over nought gives nought over
 				// nought, so every note came back at the start of the bar.
 				at := model.Duration{Num: 0, Den: 1}
-				for _, el := range v.Elements {
+				for ei, el := range v.Elements {
 					d := el.Duration()
 					// The length as it is written, which for a note in a
 					// tuplet is not the time it sounds: eleven in the time
@@ -8772,8 +8778,8 @@ func (a *App) handleContents(w http.ResponseWriter, r *http.Request) {
 					}
 					n := noteContents{
 						Length: lengthNumber(written), Dots: dotsOf(written),
-						Voice: vi + 1,
-						At:    at.String(), Beats: d.String(),
+						Voice: vi + 1, Place: ei + 1,
+						At: at.String(), Beats: d.String(),
 					}
 					at = at.Add(d)
 					switch e := el.(type) {

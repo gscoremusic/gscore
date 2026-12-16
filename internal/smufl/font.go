@@ -109,6 +109,9 @@ func (f *Font) Data() []byte {
 // widths are in a table; anything else is read out of the font, and a glyph
 // the font does not have is a space wide.
 func (f *Font) Advance(name string) float64 {
+	if name == "" {
+		return 0 // nothing drawn, such as a staff with no clef
+	}
 	if f.IsDefault() {
 		return Advance(name)
 	}

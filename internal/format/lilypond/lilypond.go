@@ -1290,20 +1290,35 @@ func barLength(m *model.Measure) model.Duration {
 }
 
 func clefName(c model.Clef) string {
-	switch c {
-	case model.Bass:
-		return "bass"
-	case model.Alto:
-		return "alto"
-	case model.Tenor:
-		return "tenor"
-	case model.Treble8vb:
-		// LilyPond's own name for it, which draws the 8 under the sign.
-		return "treble_8"
-	case model.Percussion:
+	if c.IsPercussion() {
 		return "percussion"
 	}
-	return "treble"
+	if c.Sign() == model.SignNone {
+		return "treble" // read where the treble reads; LilyPond draws a clef
+	}
+	name := map[model.ClefSign][6]string{
+		model.SignG: {"", "french", "treble", "treble", "treble", "treble"},
+		model.SignC: {"", "soprano", "mezzosoprano", "alto", "tenor", "baritone"},
+		model.SignF: {"", "bass", "bass", "varbaritone", "bass", "subbass"},
+	}[c.Sign()][c.Line()]
+	// LilyPond's own spelling for the octave, which draws the number over
+	// or under the sign.
+	switch c.Octave() {
+	case -2:
+		name += "_15"
+	case -1:
+		name += "_8"
+	case 1:
+		name += "^8"
+	case 2:
+		name += "^15"
+	}
+	// Quoted where there is a number, which LilyPond would otherwise read
+	// as an articulation on the clef.
+	if c.Octave() != 0 {
+		name = `"` + name + `"`
+	}
+	return name
 }
 
 // keyCommand is the key signature as LilyPond names it: a tonic and a mode.

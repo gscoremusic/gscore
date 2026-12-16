@@ -2782,7 +2782,8 @@ paths:
         - name: clef
           in: query
           required: true
-          schema: { type: string, enum: [treble, bass, alto, tenor, percussion, treble8vb, none] }
+          description: "A clef's word, as /api/clefs lists them, or none to take a change away."
+          schema: { type: string }
         - name: head
           in: query
           description: >-
@@ -2790,6 +2791,21 @@ paths:
             bar. With sel instead, only the one written on that note; with
             neither, every change in the bar.
           schema: { type: string, enum: ["1"] }
+        - name: staves
+          in: query
+          description: >-
+            `instrument` makes the same change on every staff of the player
+            this staff belongs to — both hands of a piano — at the head of
+            the same bar.
+          schema: { type: string, enum: [staff, instrument] }
+        - name: notes
+          in: query
+          description: >-
+            What becomes of the notes already written: they keep their
+            pitches and move on the staff (`pitches`, the default), or keep
+            their lines and spaces and change pitch (`lines`), which is how
+            a part written in the wrong clef is put right.
+          schema: { type: string, enum: [pitches, lines] }
       responses:
         "200": { $ref: "#/components/responses/Changed" }
         "400": { $ref: "#/components/responses/Error" }
@@ -4254,7 +4270,8 @@ paths:
           schema: { type: integer, minimum: 1, maximum: 5 }
         - name: clef
           in: query
-          schema: { type: string, enum: [treble, bass, alto, tenor, percussion] }
+          description: "A clef's word, as /api/clefs lists them."
+          schema: { type: string }
         - { name: name, in: query, description: "What to call it on the page.", schema: { type: string } }
         - { name: at, in: query, description: "Where among the staves to put it.", schema: { type: integer } }
       responses:
@@ -4352,7 +4369,8 @@ paths:
             of clef written at that bar, which is how a cello part goes up
             into the tenor clef for a passage. `none` with `at` takes a
             change away again.
-          schema: { type: string, enum: [treble, bass, alto, tenor, percussion, treble8vb, none] }
+          description: "A clef's word, as /api/clefs lists them, or none to take a change away."
+          schema: { type: string }
         - { name: time, in: query, description: "A meter, as `4/4` or `6/8`.", schema: { type: string } }
         - { name: at, in: query, description: "The bar a meter or clef change begins at.", schema: { type: integer } }
         - { name: transpose, in: query, description: "Semitones below what is written.", schema: { type: integer } }
@@ -5197,7 +5215,7 @@ paths:
       parameters:
         - { name: fifths, in: query, schema: { type: integer, minimum: -7, maximum: 7 } }
         - { name: from, in: query, description: "The signature being changed from, so the naturals that cancel it are drawn.", schema: { type: integer } }
-        - { name: clef, in: query, schema: { type: string, enum: [treble, bass, alto, tenor, percussion] } }
+        - { name: clef, in: query, description: "A clef's word, as /api/clefs lists them.", schema: { type: string } }
         - { name: space, in: query, schema: { type: number } }
       responses:
         "200":
@@ -5205,6 +5223,50 @@ paths:
           content:
             image/svg+xml:
               schema: { type: string }
+
+  /clefbar.svg:
+    get:
+      tags: [render]
+      summary: The bar the cursor is in, drawn under a clef
+      description: "For the clef picker: one bar of a staff, alone, under the clef asked for or the one it is read in now, so what a clef does to the music is seen before it is chosen. The notes keep their pitches and move on the staff."
+      parameters:
+        - { name: part, in: query, required: true, schema: { type: integer } }
+        - { name: measure, in: query, required: true, schema: { type: integer } }
+        - { name: clef, in: query, description: "A clef's word, as /api/clefs lists them. Left out, the clef the bar is read in now.", schema: { type: string } }
+        - { name: notes, in: query, description: "With clef: `lines` to keep the notes on their lines and change their pitches; otherwise they keep their pitches and move.", schema: { type: string, enum: [pitches, lines] } }
+      responses:
+        "200":
+          description: The drawing.
+          content:
+            image/svg+xml:
+              schema: { type: string }
+        "400":
+          description: There is no such staff.
+
+  /api/clefs:
+    get:
+      tags: [render]
+      summary: The clefs there are to pick
+      description: "In the order the picker offers them: the treble clefs (G), the alto clefs (C), the bass clefs (F) and the others — two percussion clefs and no clef. A clef with no word of its own is written as its sign and line, with the octave as LilyPond writes one: `c3_8`. With the number of staves the player of `part` reads, which a change can be made on together."
+      parameters:
+        - { name: part, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: The clefs, and the staves of the player.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  staves: { type: integer, description: "How many staves the player of `part` reads: two for a piano." }
+                  clefs:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        value: { type: string, description: "The word to ask for it by: treble, bass8vb, baritone." }
+                        name: { type: string, description: "What it is called: Baritone clef." }
+                        group: { type: string, description: "The picker's row: Treble clefs, Alto clefs, Bass clefs, Other clefs." }
 
   /timesig.svg:
     get:

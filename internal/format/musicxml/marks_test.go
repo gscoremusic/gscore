@@ -323,13 +323,6 @@ var shortOf = map[string]map[string]int{
 	"34c-Font-Size.musicxml":                       {"key changes": 2},
 	"46j-EmptyMeasure.musicxml":                    {"meter changes": 2},
 
-	// Seventeen clefs, of which gscore draws five. MusicXML writes a clef
-	// as a letter and a line, so a C clef alone is five signs; gscore has
-	// alto and tenor and no others, and the rest are read as the nearest
-	// one and logged. Nothing is lost but the sign — the pitches are
-	// written as they sound either way.
-	"12a-Clefs.musicxml": {"clef changes": 12},
-
 	// Two chord symbols over one note: the harmony changes halfway
 	// through it. gscore writes one symbol over a note; the second is
 	// logged rather than dropped in silence.

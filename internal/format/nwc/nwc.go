@@ -398,19 +398,7 @@ func parsePos(s string) (step int, acc model.Accidental, tie bool, err error) {
 	return n + 4, acc, tie, nil
 }
 
-func clefOffset(c model.Clef) int {
-	switch c {
-	case model.Bass:
-		return 10
-	case model.Alto:
-		return 4
-	case model.Tenor:
-		return 6
-	case model.Percussion:
-		return 4
-	}
-	return -2
-}
+func clefOffset(c model.Clef) int { return c.Offset() }
 
 func (p *parser) pitchAt(step int, acc model.Accidental) model.Pitch {
 	pitch := model.PitchFromDiatonicIndex(step - clefOffset(p.cur.Clef))

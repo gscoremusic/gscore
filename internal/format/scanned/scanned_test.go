@@ -403,7 +403,8 @@ func TestWhatWasLeftOutIsNotHiddenByWhatWasMisread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	odd := strings.Replace(onePage, "<sign>G</sign><line>2</line>", "<sign>C</sign><line>1</line>", 1)
+	odd := strings.Replace(onePage, "<sign>G</sign><line>2</line>",
+		"<sign>G</sign><line>2</line><clef-octave-change>3</clef-octave-change>", 1)
 	said := "cat > \"${first%.*}.musicxml\" <<'XML'\n" + odd + "XML\n" +
 		"echo 'Could not read page page-01_1.png and left it out: No staffs found' >&2\n"
 	if err := os.WriteFile(eng.Command[0], append(body, said...), 0o700); err != nil {
@@ -422,12 +423,12 @@ func TestWhatWasLeftOutIsNotHiddenByWhatWasMisread(t *testing.T) {
 	}
 	short := partial.Error()
 	if !strings.HasPrefix(short, "the page reader left out one page it could not read; ") ||
-		!strings.Contains(short, "C clef") {
+		!strings.Contains(short, "G clef moved") {
 		t.Errorf("said in short: %q", short)
 	}
 	got := partial.Details()
 	if len(got) != 2 || got[0] != "page 2 of claves.pdf was left out: No staffs found" ||
-		!strings.Contains(got[1], "C clef") {
+		!strings.Contains(got[1], "G clef moved") {
 		t.Errorf("said at length: %q", got)
 	}
 }

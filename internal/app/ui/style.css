@@ -1139,6 +1139,7 @@ body.native #menubar { padding-left: 12px; }
 #canvas svg,
 #canvas text.g[data-ref],
 #canvas image[data-symbol] { cursor: crosshair; }
+#canvas path[data-symbol], #canvas .symbol-hit { cursor: crosshair; }
 
 /* A corner of the picked symbol, which resizes it rather than moving it. */
 #canvas-wrap .symbol-handle { cursor: nwse-resize; }
@@ -2204,29 +2205,46 @@ body.piano-mode .menu-items button > kbd[data-lent] {
  * and would have to translate the words back into them. Each one is a
  * button, the chosen one is ringed, and they wrap where the window is
  * narrow rather than running off the edge. */
-#clefpick-row {
+/* Wide rather than tall: the groups go two to a line, each wide enough
+ * for the longest row, the seven bass clefs, so the dialog fits on a
+ * laptop screen without scrolling. */
+#clefpick {
+  width: min(calc(900px * var(--ui-scale)), 95vw);
+  max-width: 95vw;
+}
+#clefpick-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(400px * var(--ui-scale)), 1fr));
+  gap: 0 20px;
+}
+#clefpick-groups h3 {
+  font-size: calc(12px * var(--ui-scale));
+  font-weight: 600;
+  opacity: .7;
+  margin: 10px 0 4px;
+}
+.clefpick-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;
+  gap: 6px;
   margin-bottom: 4px;
 }
 .clefpick-one {
   background: var(--paper);
   border: 2px solid var(--line);
   border-radius: 6px;
-  padding: 4px 8px;
+  padding: 2px 6px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: calc(54px * var(--ui-scale));
-  min-height: calc(74px * var(--ui-scale));
+  min-width: calc(48px * var(--ui-scale));
+  min-height: calc(60px * var(--ui-scale));
   overflow: hidden;
 }
 .clefpick-one svg {
   display: block;
-  height: calc(66px * var(--ui-scale));
+  height: calc(54px * var(--ui-scale));
   width: auto;
 }
 .clefpick-one:hover { border-color: var(--accent, #6aa0ff); }
@@ -2234,11 +2252,65 @@ body.piano-mode .menu-items button > kbd[data-lent] {
   border-color: var(--accent, #6aa0ff);
   box-shadow: 0 0 0 2px rgba(106, 160, 255, .35);
 }
-#clefpick-name {
-  text-align: center;
-  font-size: calc(15px * var(--ui-scale));
-  margin: 4px 0 10px;
+/* The bar the cursor is in, before the clef and after it. */
+#clefpick-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: #fff;
+  color: #222;
+  border: 2px solid var(--accent, #6aa0ff);
+  border-radius: 8px;
+  padding: 8px 14px;
+  min-height: calc(120px * var(--ui-scale));
 }
+.clefpick-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.clefpick-side span {
+  font-size: calc(11px * var(--ui-scale));
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  opacity: .6;
+}
+.clefpick-side svg {
+  display: block;
+  max-width: calc(280px * var(--ui-scale));
+  max-height: calc(130px * var(--ui-scale));
+  width: auto;
+  height: auto;
+}
+.clefpick-arrow { font-size: calc(22px * var(--ui-scale)); opacity: .55; }
+/* How the change applies: two menus side by side, the same kind of control
+ * for both. */
+.clefpick-how {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+.clefpick-how label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+  font-size: calc(12px * var(--ui-scale));
+  flex: 1 1 calc(200px * var(--ui-scale));
+}
+.clefpick-how select { font-weight: normal; }
+#clefpick-notes-note { margin: 6px 0 0; opacity: .7; }
+#clefpick-name {
+  text-align: left;
+  font-weight: 600;
+  font-size: calc(15px * var(--ui-scale));
+  margin: 8px 0 2px;
+}
+
 #keysig-scale, #setup-key-scale {
   display: flex;
   justify-content: space-between;

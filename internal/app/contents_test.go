@@ -90,6 +90,29 @@ func TestEachNoteSaysWhereInTheBarItFalls(t *testing.T) {
 	}
 }
 
+// Each note says where at() has to stand to act on it, and that is not its
+// place in the list: a symbol standing in the voice is not listed, and a
+// script counting along the list would take the dynamic off the note
+// before the one it read.
+func TestEachNoteSaysWhereTheCursorStandsAfterIt(t *testing.T) {
+	h := newHarness(t)
+	h.note(0, 0, 2, "quarter")
+	h.note(0, 0, 4, "quarter")
+	v := h.app.score.Parts[0].Measures[0].Voices[0]
+	v.Elements = append([]model.Element{&model.SymbolElement{}}, v.Elements...)
+
+	notes := contentsOf(t, h)[0].Measures[0].Notes
+	if len(notes) < 2 {
+		t.Fatalf("%d notes came back", len(notes))
+	}
+	for i, want := range []int{2, 3} {
+		if notes[i].Place != want {
+			t.Errorf("note %d says the cursor stands at %d after it, want %d",
+				i, notes[i].Place, want)
+		}
+	}
+}
+
 // Everything written on a note reaches a script.
 func TestWhatIsWrittenOnANoteIsRead(t *testing.T) {
 	h := newHarness(t)

@@ -60,7 +60,7 @@ func (a *App) handleDrumCycle(w http.ResponseWriter, r *http.Request) {
 	defer a.mu.Unlock()
 	changed, name := 0, ""
 	for _, n := range notes {
-		if n.Percussion == 0 || n.part == nil || n.part.Clef != model.Percussion {
+		if n.Percussion == 0 || n.part == nil || !n.part.Clef.IsPercussion() {
 			continue
 		}
 		was, ok := drumByKey(n.Percussion)

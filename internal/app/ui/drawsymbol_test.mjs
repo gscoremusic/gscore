@@ -133,8 +133,18 @@ test("any drawn symbol can be picked, however it was drawn", () => {
   // A grid comes out as an <image> and an outline as a <path>. Asking
   // only for the first made every symbol from the folder unpickable:
   // visible on the page and deaf to the mouse.
-  assert.match(src, /e\.target\.closest\("\[data-symbol\]"\)/);
+  assert.match(src, /const img = symbolUnder\(e\.target\)/);
+  assert.match(src, /t\.closest\("\[data-symbol\]"\)/);
   assert.match(src, /\$\$\("#canvas-wrap \[data-symbol\]"\)/);
+});
+
+test("a click in the hollow of an outline picks it up", () => {
+  // An outline takes a click only on its ink: inside a lens of the glasses
+  // a click fell through to the bar. Each is drawn after an unseen box over
+  // the whole of it, and a click on the box is a click on the symbol after.
+  const body = grab("symbolUnder");
+  assert.match(body, /closest\("\.symbol-hit"\)/);
+  assert.match(body, /nextElementSibling/);
 });
 
 test("an outline is dragged by its transform, a grid by its corner", () => {

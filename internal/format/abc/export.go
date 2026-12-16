@@ -748,7 +748,7 @@ func keyText(k model.KeySignature) string {
 }
 
 func clefText(c model.Clef) string {
-	switch c {
+	switch c.Classic() {
 	case model.Bass:
 		return "bass"
 	case model.Alto:

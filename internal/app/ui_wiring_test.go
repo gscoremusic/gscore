@@ -846,6 +846,10 @@ func knobWords() string {
 	for _, k := range AllTextKinds {
 		b.WriteString(" " + k)
 	}
+	// And the clef picker's, which come from the clefs themselves.
+	for _, c := range model.Clefs() {
+		b.WriteString(" " + c.Name() + " " + clefGroups[c.Sign()])
+	}
 	return b.String()
 }
 

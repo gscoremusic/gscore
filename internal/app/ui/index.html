@@ -1168,8 +1168,28 @@
 <dialog id="clefpick">
   <h2>Clef</h2>
   <p class="small" id="clefpick-where">Pick the clef this staff is read in.</p>
-  <div id="clefpick-row"></div>
+  <div id="clefpick-preview">
+    <div class="clefpick-side"><span>Before</span><div id="clefpick-before"></div></div>
+    <div class="clefpick-arrow" aria-hidden="true">→</div>
+    <div class="clefpick-side"><span>After</span><div id="clefpick-after"></div></div>
+  </div>
   <p id="clefpick-name">Treble</p>
+  <div id="clefpick-groups"></div>
+  <div class="clefpick-how">
+    <label>Staves
+      <select id="clefpick-staves">
+        <option value="staff">This staff</option>
+        <option value="instrument">All staves of the instrument</option>
+      </select>
+    </label>
+    <label>Existing notes
+      <select id="clefpick-notes">
+        <option value="pitches">Keep the same pitches (notes move on the staff)</option>
+        <option value="lines">Keep notes on the same lines (pitches change)</option>
+      </select>
+    </label>
+  </div>
+  <p class="small" id="clefpick-notes-note">Same lines is for fixing a part written in the wrong clef, such as a treble clef that should have sounded an octave lower.</p>
   <form method="dialog" class="ask-buttons">
     <button value="ok" type="submit" class="primary">OK</button>
     <button value="remove" type="submit" formnovalidate id="clefpick-remove" hidden>Remove this change</button>
@@ -2631,6 +2651,12 @@
        the editor’s own voices and not the soundfont, so that it answers at once;
        turn it off to write in silence.</p>
     <hr>
+    <label class="setting"><input type="checkbox" id="setting-offer-recovery">
+      <span>Offer unsaved work back when gscore starts</span></label>
+    <p class="small">When gscore was stopped before a score was saved, it asks at
+       start-up whether to open it again. Turned off, it does not ask; the copies
+       are kept, and are offered again once this is turned back on.</p>
+    <hr>
     <!-- How a file of several movements is opened. Only where there are
          tabs to open them in: see chooseMovements. -->
     <div id="setting-movements-row" data-needs-tabs hidden>
@@ -2831,6 +2857,7 @@
           <option value="tenor">Tenor</option>
           <option value="percussion">Percussion</option>
           <option value="treble8vb">Treble 8 below</option>
+          <option value="bass8vb">Bass 8 below</option>
         </select>
       </div>
       <p class="small">Double-click an instrument to change it.</p>

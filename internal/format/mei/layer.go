@@ -510,7 +510,7 @@ func (lc *layerCtx) note(n *node, dur model.Duration) *model.Note {
 	step, ok := steps[pname]
 	oct, err := strconv.Atoi(n.attr("oct"))
 	if !ok || err != nil {
-		if n.attr("loc") != "" || lc.st.clef == model.Percussion {
+		if n.attr("loc") != "" || lc.st.clef.IsPercussion() {
 			// An unpitched note, placed on the staff by its line.
 			loc, _ := strconv.Atoi(n.attr("loc"))
 			out := &model.Note{Pitch: model.PitchFromDiatonicIndex(loc - 4), Dur: dur}

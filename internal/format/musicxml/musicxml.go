@@ -1277,13 +1277,16 @@ var accidentalValues = func() map[string]model.Accidental {
 	return m
 }()
 
-var clefSigns = map[model.Clef]clef{
-	model.Treble:     {Sign: "G", Line: 2},
-	model.Bass:       {Sign: "F", Line: 4},
-	model.Alto:       {Sign: "C", Line: 3},
-	model.Tenor:      {Sign: "C", Line: 4},
-	model.Percussion: {Sign: "percussion", Line: 3},
-	model.Treble8vb:  {Sign: "G", Line: 2, OctaveChange: -1},
+// clefSign is a clef as MusicXML writes it: its sign, its line, and the
+// octave over or under it.
+func clefSign(c model.Clef) clef {
+	if c.IsPercussion() {
+		return clef{Sign: "percussion", Line: 3}
+	}
+	if c.Sign() == model.SignNone {
+		return clef{Sign: "none", Line: 2}
+	}
+	return clef{Sign: string("GFC"[c.Sign()]), Line: c.Line(), OctaveChange: c.Octave()}
 }
 
 var modeNames = map[model.Mode]string{

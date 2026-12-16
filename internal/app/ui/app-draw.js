@@ -849,7 +849,7 @@ function drawingAt(e, through) {
     // the bar; only the outline is the drawing's, unless the pencil is in
     // hand.
     if (d && (through || !d.classList.contains("fill"))) return d.dataset.drawing;
-    if (!through && el.closest("[data-symbol]")) return null;
+    if (!through && symbolUnder(el)) return null;
   }
   return null;
 }

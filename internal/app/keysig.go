@@ -59,15 +59,6 @@ func (a *App) handleKeySignatures(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
-var clefByName = map[string]model.Clef{
-	"treble": model.Treble, "bass": model.Bass,
-	"alto": model.Alto, "tenor": model.Tenor,
-	// The two the picker draws and a key signature never asked for: the
-	// drummer's pair of strokes, which is in no key at all, and the
-	// tenor's treble clef with an 8 under it.
-	"percussion": model.Percussion, "treble8vb": model.Treble8vb,
-}
-
 // handleKeySigSVG draws one key signature on a short staff: the modern
 // equivalent of treble_G_sharp.xpm, generated rather than drawn.
 func (a *App) handleKeySigSVG(w http.ResponseWriter, r *http.Request) {
@@ -81,7 +72,7 @@ func (a *App) handleKeySigSVG(w http.ResponseWriter, r *http.Request) {
 		fifths = 7
 	}
 	clef := model.Treble
-	if c, ok := clefByName[q.Get("clef")]; ok {
+	if c, ok := clefByStringName(q.Get("clef")); ok {
 		clef = c
 	}
 	space := 7.0

@@ -228,6 +228,13 @@ type settings struct {
 	// imitation of it. So it is a checkbox, and it is remembered.
 	NoEntrySound bool `json:"noEntrySound,omitempty"`
 
+	// NoRecoveryOffer stops gscore asking, as it starts, what to do with
+	// scores an earlier run was stopped without saving.
+	//
+	// The copies are still kept and still offered once this is turned back
+	// on: what is turned off is the question, not the safety net.
+	NoRecoveryOffer bool `json:"noRecoveryOffer,omitempty"`
+
 	// ScanReader is what the page reader runs on: empty or "cpu" for the
 	// processor, "cuda" for an NVIDIA card, or "custom" for the command in
 	// ScanCommand. See scanengine.go for how the choice is used.
@@ -608,6 +615,9 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		if v, ok := r.URL.Query()["entrySound"]; ok && len(v) > 0 {
 			s.NoEntrySound = v[0] == "0"
 		}
+		if v, ok := r.URL.Query()["offerRecovery"]; ok && len(v) > 0 {
+			s.NoRecoveryOffer = v[0] == "0"
+		}
 		if v, ok := r.URL.Query()["firstScore"]; ok && len(v) > 0 {
 			s.NoFirstScore = v[0] == "0"
 		}
@@ -752,6 +762,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		"scorePDF":         SaveScorePDF(),
 		"trackBarlines":    TrackBarlines(),
 		"entrySound":       EntrySound(),
+		"offerRecovery":    OfferRecovery(),
 		"firstScore":       !loadSettings().NoFirstScore,
 		"scanReader":       scanReaderChoice(loadSettings()),
 		"scanCommand":      loadSettings().ScanCommand,
@@ -788,3 +799,7 @@ func TrackBarlines() bool { return !loadSettings().LooseBarlines }
 
 // EntrySound says whether to sound a note as it is written.
 func EntrySound() bool { return !loadSettings().NoEntrySound }
+
+// OfferRecovery says whether gscore asks, as it starts, about scores an
+// earlier run was stopped without saving.
+func OfferRecovery() bool { return !loadSettings().NoRecoveryOffer }

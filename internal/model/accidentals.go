@@ -10,6 +10,8 @@
 
 package model
 
+import "slices"
+
 /*
  * Which notes print an accidental.
  *
@@ -57,6 +59,25 @@ func (s *Score) SpellAccidentals() {
 	for _, group := range s.instrumentStaves() {
 		spellStaves(s, group)
 	}
+}
+
+// PlayerStaves are the staves read by the player who reads staff i, i among
+// them — both hands of a piano — leaving out a tab staff, which has no clef,
+// and a staff that shows another's music.
+func (s *Score) PlayerStaves(i int) []int {
+	for _, group := range s.instrumentStaves() {
+		if !slices.Contains(group, i) {
+			continue
+		}
+		var out []int
+		for _, j := range group {
+			if p := s.Parts[j]; j == i || (p.Tab == nil && !p.Mirrors()) {
+				out = append(out, j)
+			}
+		}
+		return out
+	}
+	return []int{i}
 }
 
 // instrumentStaves groups the parts by the player reading them.

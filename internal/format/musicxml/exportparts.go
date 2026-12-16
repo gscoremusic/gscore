@@ -400,7 +400,6 @@ type staffCtx struct {
 	part      *model.Part
 	number    int // which staff of the part, from one; nothing for a part on one
 	staves    int // how many staves the part has
-	octaves   int // the octave a Treble8vb staff keeps in its clef
 	clef      model.Clef
 	divisions int
 	partID    string
@@ -449,16 +448,6 @@ func buildPart(s *model.Score, fp filePart, index, divisions int,
 		c := &staffCtx{part: p, divisions: divisions, partID: fp.id, staves: len(fp.staves)}
 		if multi {
 			c.number = si + 1
-		}
-		// The treble clef with an 8 under it is the one clef that carries
-		// an octave in its sign, and MusicXML writes the notes under it
-		// where they sound. gscore keeps what is written — see
-		// model.Treble8vb — so the octave the clef puts in the sound is
-		// taken out of the writing here, as the reading put it in. A
-		// tenor's middle C goes back out as the C below it, which is the
-		// one that will be read as middle C.
-		if p.Clef == model.Treble8vb {
-			c.octaves = -1
 		}
 		ctxs[si] = c
 	}
@@ -628,7 +617,7 @@ func measureAttributes(fp filePart, ctxs []*staffCtx, mi, divisions int) *attrib
 	multi := len(fp.staves) > 1
 	m := lead.Measures[mi]
 	clefOf := func(c *staffCtx, cl model.Clef) clef {
-		v := clefSigns[cl]
+		v := clefSign(cl)
 		v.Number = c.number
 		return v
 	}
@@ -655,12 +644,10 @@ func measureAttributes(fp filePart, ctxs []*staffCtx, mi, divisions int) *attrib
 		}
 		// What the staff sounds as against what it reads: the clarinet in
 		// B flat a tone below its part. The octave the reading moved into
-		// the transposition for a treble clef with an 8 under it goes back
-		// into the clef, where the file keeps it (see writeAnOctaveUp).
+		// the transposition for a clef with an 8 under it goes back into
+		// the clef, where the file keeps it (see writeAnOctaveUp).
 		t := lead.Transpose
-		if lead.Clef == model.Treble8vb {
-			t.OctaveChange++
-		}
+		t.OctaveChange -= lead.Clef.Octave()
 		if !t.IsZero() {
 			a.Transposes = []transpose{{
 				Diatonic: t.Diatonic, Chromatic: float64(t.Chromatic),
@@ -744,7 +731,7 @@ func writeVoice(xm *xmlMeasure, c *staffCtx, voice *model.Voice, name string, mi
 		// the note it changes at, which is what the specification means by
 		// attributes between notes.
 		if mk != nil && mk.Clef != nil {
-			cl := clefSigns[*mk.Clef]
+			cl := clefSign(*mk.Clef)
 			cl.Number = c.number
 			xm.add(measureItem{Attributes: &attributes{Clefs: []clef{cl}}})
 			c.clef = *mk.Clef

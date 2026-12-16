@@ -196,6 +196,8 @@ const state = {
   // Whether a note is sounded as it is written. Read from the settings at
   // boot; see soundAsWritten.
   entrySound: true,
+  // Whether work an earlier run left unsaved is offered back at start-up.
+  offerRecovery: true,
   // The continuous strip is gscore's own view and stays the default: the
   // program called itself non-page-oriented, and the strip is what makes it
   // good to edit in. Pagination is for printing.

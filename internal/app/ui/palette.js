@@ -284,6 +284,8 @@ const PALETTE = [
     items: [
       { g: "", label: "Treble", staff: "clef", value: "treble", atBar: true },
       { g: "", label: "Bass", staff: "clef", value: "bass", atBar: true },
+      { g: "", label: "Treble 8 below", staff: "clef", value: "treble8vb", atBar: true },
+      { g: "", label: "Bass 8 below", staff: "clef", value: "bass8vb", atBar: true },
       { g: "", label: "Alto", staff: "clef", value: "alto", atBar: true },
       { g: "", label: "Tenor", staff: "clef", value: "tenor", atBar: true },
       { g: "", label: "Percussion", staff: "clef", value: "percussion", atBar: true },

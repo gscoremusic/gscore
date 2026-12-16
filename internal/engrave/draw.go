@@ -322,10 +322,10 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 			// of Danse Macabre at bar 149 looked like. clefLead books the
 			// room for both, so there is somewhere to put it.
 			cx := x - e.accidentalLead(e.clef, v.el) - w - e.opt.Spacings.ClefAfter
-			e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
+			e.putClef(Glyph{
 				Name: name,
 				X:    cx,
-				Y:    e.y + stepY(clefRefStep[e.clef]),
+				Y:    e.y + stepY(clefRefStep(e.clef)),
 				Size: clefChangeSize,
 			})
 			at := v.order
@@ -772,9 +772,9 @@ func (e *engraver) drawSignatureChange(part *model.Part, b measureBox, x float64
 	// it is written before the key that follows it.
 	if b.change.hasClef {
 		name, _ := smufl.ClefGlyph(*b.change.clef)
-		e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
+		e.putClef(Glyph{
 			Name: name, X: x,
-			Y:    e.y + stepY(clefRefStep[*b.change.clef]),
+			Y:    e.y + stepY(clefRefStep(*b.change.clef)),
 			Size: clefChangeSize,
 		})
 		w := e.font.Advance(name) * clefChangeScale
@@ -2802,7 +2802,7 @@ func (e *engraver) drawSingleStem(p *placed) {
 	if p.value <= model.Whole {
 		// No stem. A tremolo on one still has to go somewhere, and over the
 		// notehead is where it goes.
-		e.drawTremolo(p, 0, 0, 0)
+		e.drawTremolo(p, 0, 0, 0, 0)
 		return
 	}
 	up := e.stemUp(p)
@@ -2836,7 +2836,8 @@ func (e *engraver) drawSingleStem(p *placed) {
 	if up && flag != "" {
 		y2 = e.roomForFlag(p, flag, y2)
 	}
-	y2 = e.roomForTremolo(p, clear, y2, up)
+	fromEnd := e.tremoloClear(flag, up, 0)
+	y2 = e.roomForTremolo(p, clear, y2, up, fromEnd)
 	e.lay.Lines = append(e.lay.Lines, Line{X1: sx, Y1: y1, X2: sx, Y2: y2, Thickness: th})
 
 	if g := flag; g != "" {
@@ -2844,8 +2845,36 @@ func (e *engraver) drawSingleStem(p *placed) {
 			Name: g, X: sx, Y: y2, Size: e.glyphSize(),
 		})
 	}
-	e.drawTremolo(p, sx, clear, y2)
+	e.drawTremolo(p, sx, clear, y2, fromEnd)
 }
+
+// tremoloClear is how far a stem's slashes are kept from its end.
+//
+// A bare stem's end is a point, and tremoloFromEnd keeps them off it. A
+// flag is not: it hangs from the end three spaces and more down the stem,
+// and the slashes, measured from the tip, were drawn into its curl — the
+// eighth of F, A, B and C in the test suite's chord tremolos had its three
+// strokes through its flag. A beamed stem has its beams stacked inwards
+// from the end, beams deep of them.
+func (e *engraver) tremoloClear(flag string, up bool, beams float64) float64 {
+	clear := tremoloFromEnd + beams
+	if flag == "" {
+		return clear
+	}
+	box, ok := e.font.BBox(flag)
+	if !ok {
+		return clear
+	}
+	reach := box.Top // a stem down: the flag rises from the end
+	if up {
+		reach = -box.Bottom // a stem up: it hangs from it
+	}
+	return math.Max(clear, reach*e.sc()+tremoloFlagGap)
+}
+
+// tremoloFlagGap is the air between a flag's curl and the slashes above or
+// below it, in staff spaces.
+const tremoloFlagGap = 0.35
 
 // drawWholeNoteTremolos draws the pairs that have no stems.
 //
@@ -3021,12 +3050,16 @@ func tremoloPairOpens(elems []voiced) bool {
 // the rule in Behind Bars and LilyPond does the same in stem-tremolo.cc.
 // Only ever lengthens, so a stem that already reaches the middle line of
 // the staff keeps whatever it had.
-func (e *engraver) roomForTremolo(p *placed, head, end float64, up bool) float64 {
+//
+// fromEnd is how far the slashes have to stay from the end of the stem: the
+// flag's reach where it carries one, the stack of beams on a beamed stem.
+// See tremoloClear.
+func (e *engraver) roomForTremolo(p *placed, head, end float64, up bool, fromEnd float64) float64 {
 	m := p.marks()
 	if m == nil || m.Tremolo == nil || m.Tremolo.Paired() {
 		return end
 	}
-	want := tremoloFromHead + tremoloRun(m.Tremolo) + tremoloFromEnd
+	want := tremoloFromHead + e.tremoloRun(m.Tremolo) + fromEnd
 	if up {
 		if to := head - want; to < end {
 			return to
@@ -3039,15 +3072,46 @@ func (e *engraver) roomForTremolo(p *placed, head, end float64, up bool) float64
 	return end
 }
 
+// tremoloNear is the notehead of a beamed element nearest its beam, where
+// it carries slashes of its own.
+func (e *engraver) tremoloNear(p *placed, up bool) (float64, bool) {
+	m := p.marks()
+	if m == nil || m.Tremolo == nil || m.Tremolo.Paired() {
+		return 0, false
+	}
+	if up {
+		return e.y + p.crossDY + stepY(float64(p.hi)), true
+	}
+	return e.y + p.crossDY + stepY(float64(p.lo)), true
+}
+
+// beamStack is how deep the beams over a note reach in from the line they
+// are laid on: the first beam's thickness and every one after it with its
+// gap.
+func (e *engraver) beamStack(p *placed) float64 {
+	n := p.flags()
+	if n < 1 {
+		return 0
+	}
+	return e.beamTh() + float64(n-1)*(e.beamTh()+e.beamGap())
+}
+
 // tremoloRun is how much of the stem a run of slashes takes up, in staff
-// spaces: half a space each, and a little for the thickness of the outer
-// two.
-func tremoloRun(t *model.Tremolo) float64 {
+// spaces: the height of the glyph that is drawn.
+//
+// From the font, not reckoned. Reckoned at half a space a stroke and a
+// little over, four strokes came to 2.35 spaces where Bravura's are 2.98 —
+// slanted strokes stand taller than their spacing — so the stem was
+// lengthened too little and the run was drawn down onto the notehead.
+func (e *engraver) tremoloRun(t *model.Tremolo) float64 {
+	if box, ok := e.font.BBox(tremoloGlyph(t)); ok && box.Top > box.Bottom {
+		return (box.Top - box.Bottom) * e.sc()
+	}
 	n := t.Beams()
 	if n < 1 {
 		n = 1
 	}
-	return 0.5*float64(n) + 0.35
+	return 0.75 * float64(n)
 }
 
 // drawTremolo draws the slashes that stand for a repeated note.
@@ -3060,7 +3124,7 @@ func tremoloRun(t *model.Tremolo) float64 {
 //
 // A note with no stem to put them on — a whole note — has them centred over
 // the notehead instead, which is where every published score puts them.
-func (e *engraver) drawTremolo(p *placed, sx, headY, endY float64) {
+func (e *engraver) drawTremolo(p *placed, sx, headY, endY, fromEnd float64) {
 	m := p.marks()
 	if m == nil || m.Tremolo == nil || m.Tremolo.Paired() {
 		return // a two-note tremolo is drawn between the stems, not through one
@@ -3084,19 +3148,24 @@ func (e *engraver) drawTremolo(p *placed, sx, headY, endY float64) {
 	if lo > hi {
 		lo, hi = hi, lo
 	}
+	//
+	// Measured to the edges of the run and not to its middle, which is
+	// where the glyph is placed: kept off the flag by its middle, the
+	// lower half of three strokes still went into the curl.
+	half := e.tremoloRun(m.Tremolo) / 2
 	y := (lo + hi) / 2
 	if headY < endY { // stem down: the head is at the top
-		if to := headY + tremoloFromHead; y < to {
+		if to := headY + tremoloFromHead + half; y < to {
 			y = to
 		}
-		if to := endY - tremoloFromEnd; y > to {
+		if to := endY - fromEnd - half; y > to {
 			y = to
 		}
 	} else {
-		if to := headY - tremoloFromHead; y > to {
+		if to := headY - tremoloFromHead - half; y > to {
 			y = to
 		}
-		if to := endY + tremoloFromEnd; y < to {
+		if to := endY + fromEnd + half; y < to {
 			y = to
 		}
 	}
@@ -3188,6 +3257,12 @@ func (e *engraver) drawBeamGroup(g []*placed) {
 			y -= extra
 		} else {
 			y += extra
+		}
+		// Room for slashes between the chord and the beams, which the
+		// line is then laid through. Left at the ordinary length, the
+		// strokes had nowhere to go but across the noteheads.
+		if near, ok := e.tremoloNear(p, up); ok {
+			y = e.roomForTremolo(p, near, y, up, e.tremoloClear("", up, e.beamStack(p)))
 		}
 		ends = append(ends, end{x: sx, y: y, p: p})
 	}
@@ -3311,8 +3386,14 @@ func (e *engraver) drawBeamGroup(g []*placed) {
 			X1: en.x, Y1: base, X2: en.x, Y2: beamY(en.x), Thickness: e.stemTh(),
 		})
 		// A beamed note can carry a tremolo too, and then the slashes go
-		// between the notehead and the beam rather than on a bare stem.
-		e.drawTremolo(en.p, en.x, base, beamY(en.x))
+		// between the beams and the notehead nearest them — not the one
+		// the stem starts from, which on a chord is at the far side of
+		// it and put the slashes across every head between.
+		if near, ok := e.tremoloNear(en.p, up); ok && !crossed {
+			e.drawTremolo(en.p, en.x, near, beamY(en.x), e.tremoloClear("", up, e.beamStack(en.p)))
+		} else {
+			e.drawTremolo(en.p, en.x, base, beamY(en.x), tremoloFromEnd)
+		}
 	}
 
 	// Beam levels: one line per flag the notes would otherwise carry. A level
@@ -3340,7 +3421,13 @@ func (e *engraver) drawBeamGroup(g []*placed) {
 			for j+1 < len(g) && g[j+1].flags() >= level {
 				j++
 			}
-			bx0, bx1 := ends[i].x, ends[j].x
+			// Out to the far edges of the stems at its ends, not to their
+			// middles. A beam is laid along the stem ends and the stems are
+			// a line thick, so stopped at their middles each end stem stood
+			// half its width proud of the beam: a notch at the corner of
+			// every beam, reported as an ugly shift between beam and stem.
+			half := e.stemTh() / 2
+			bx0, bx1 := ends[i].x-half, ends[j].x+half
 			if i == j {
 				// A lone note at this level gets a stub, pointing back toward
 				// the group it belongs to.
@@ -3349,11 +3436,13 @@ func (e *engraver) drawBeamGroup(g []*placed) {
 				// give: it was a flat one space, which is a little short of a
 				// notehead and read as a clipped beam rather than a
 				// deliberate fractional one.
+				// Measured from the stem's far edge, where the stub now
+				// starts, so that it is still a notehead long.
 				stub := e.headW(g[i].value)
 				if i > 0 {
-					bx0 = ends[i].x - stub
+					bx0 = bx1 - stub
 				} else {
-					bx1 = ends[i].x + stub
+					bx1 = bx0 + stub
 				}
 			}
 			e.beamQuad(bx0, beamY(bx0)+offset, bx1, beamY(bx1)+offset, e.beamTh(), dir)
@@ -4599,7 +4688,7 @@ func (e *engraver) drawArticulations(m *model.Marks, x float64, lo, hi int, stem
 		}
 	}
 	// The bow and pick strokes go over the staff whichever way the stems
-	// point, so they are stacked from there rather than with the rest.
+	// point.
 	//
 	// Always above: a down-bow written under a stem-up note would be read
 	// as belonging to a lower line of music, and the two strokes are the
@@ -4607,11 +4696,23 @@ func (e *engraver) drawArticulations(m *model.Marks, x float64, lo, hi int, stem
 	// the handbooks put above the staff without exception. Everything else
 	// — the staccato dot, the accent, the tenuto — belongs to the notehead
 	// and sits on the side away from the stem.
-	overY := math.Min(e.y-1.2, e.y+stepY(float64(hi))-gap)
-	overY = e.clearOfNoteheads(x, overY, true)
+	//
+	// And outermost: a stroke is about the bow, not the note, and goes
+	// past the note's own marks and past a slur. Stacked on a count of
+	// their own, the two started at the same height and a marcato under a
+	// down-bow was printed through it; and a slur starting on an up-bow
+	// note was drawn through the V.
+	var bows []model.Articulation
+	// Where the two sides' stacks begin, to tell afterwards whether
+	// anything was put over the note before the strokes.
+	yFrom, otherFrom := y, otherY
 	for ai, a := range m.Articulations {
 		if a.Ornament() {
 			e.ornament(a, x)
+			continue
+		}
+		if a == model.UpBow || a == model.DownBow {
+			bows = append(bows, a)
 			continue
 		}
 		// Which side this one is written on. The stem decides unless
@@ -4628,22 +4729,41 @@ func (e *engraver) drawArticulations(m *model.Marks, x float64, lo, hi int, stem
 				over = true
 			}
 		}
-		if a == model.UpBow || a == model.DownBow {
-			if name := smufl.ArticulationGlyph(a, true); name != "" {
-				origin, _, _ := e.centred(name, x)
-				e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
-					Name: name, X: origin, Y: overY, Ref: ref,
-				})
-				e.lay.Articulations = append(e.lay.Articulations, ArticulationPos{
-					Part: e.partIndex, Measure: e.articMeasure, Ref: ref,
-					Name: name, Mark: a.String(), Above: true,
-					X: origin, Y: overY - 0.5, Width: 1, Height: 1,
-				})
-				overY -= gap
-			}
-			continue
-		}
 		emit(a, smufl.ArticulationGlyph(a, over), over)
+	}
+	if len(bows) > 0 {
+		// Past whatever is already over the note: the next free place on
+		// that side is y where the stem points down, otherY where it
+		// points up. Only where something is there: a row of strokes with
+		// nothing under them stays level along the staff rather than
+		// following each stem's tip.
+		overY := math.Min(e.y-1.2, e.y+stepY(float64(hi))-gap)
+		overY = e.clearOfNoteheads(x, overY, true)
+		if above && y != yFrom {
+			overY = math.Min(overY, y)
+		} else if !above && otherY != otherFrom {
+			overY = math.Min(overY, otherY)
+		}
+		for _, a := range bows {
+			name := smufl.ArticulationGlyph(a, true)
+			if name == "" {
+				continue
+			}
+			origin, _, _ := e.centred(name, x)
+			if e.outsideSlur == nil {
+				e.outsideSlur = map[int]int{}
+			}
+			e.outsideSlur[len(e.lay.Glyphs)] = len(e.lay.Articulations)
+			e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
+				Name: name, X: origin, Y: overY, Ref: ref,
+			})
+			e.lay.Articulations = append(e.lay.Articulations, ArticulationPos{
+				Part: e.partIndex, Measure: e.articMeasure, Ref: ref,
+				Name: name, Mark: a.String(), Above: true,
+				X: origin, Y: overY - 0.5, Width: 1, Height: 1,
+			})
+			overY -= gap
+		}
 	}
 	for _, sm := range m.Symbols {
 		// A nudge moves the symbol from where it would otherwise land. It

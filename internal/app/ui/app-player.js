@@ -201,6 +201,9 @@ async function main() {
     // Whether a note is sounded as it is written. On unless it has been
     // turned off: see soundAsWritten.
     state.entrySound = kept.entrySound !== false;
+    // Whether work left unsaved is offered back as gscore starts. See
+    // offerRecovery.
+    state.offerRecovery = kept.offerRecovery !== false;
     // Whether the guide to a first score comes up by itself. It does until
     // its own box says not to: see firstscore.js.
     state.firstScore = kept.firstScore !== false;

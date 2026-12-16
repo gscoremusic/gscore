@@ -132,7 +132,7 @@ function setupMarquee() {
   wrap.addEventListener("mousedown", (e) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target;
-    if (t.closest?.("[data-symbol], .symbol-handle, input, textarea, select, button")) return;
+    if (t.closest?.("[data-symbol], .symbol-hit, .symbol-handle, input, textarea, select, button")) return;
     // The scrollbars belong to the wrapper too, and dragging one is
     // scrolling, not selecting.
     if (t === wrap && (e.offsetX >= wrap.clientWidth || e.offsetY >= wrap.clientHeight)) return;
@@ -477,7 +477,7 @@ function setupSymbolDragging() {
       }
       return;
     }
-    const img = e.target.closest ? e.target.closest("[data-symbol]") : null;
+    const img = symbolUnder(e.target);
     if (!img || e.button !== 0) return;
     const ref = Number(img.dataset.ref || 0);
     const where = elementByRef(ref);
@@ -626,6 +626,20 @@ function dropSymbol() {
   pickedSymbol = null;
   markPickedSymbol();
   status("Ready");
+}
+
+// symbolUnder is the symbol a click landed on: the one it is inside, or
+// the one a box to click it by stands for. An outline takes a click only on
+// its ink, so each is drawn with an unseen box over the whole of it just
+// before it (see drawVectorSymbol), and a click in the hollow of a drawing —
+// inside a lens of the glasses — is a click on the drawing.
+function symbolUnder(t) {
+  if (!t || !t.closest) return null;
+  const sym = t.closest("[data-symbol]");
+  if (sym) return sym;
+  const hit = t.closest(".symbol-hit");
+  const next = hit && hit.nextElementSibling;
+  return next && next.matches("[data-symbol]") ? next : null;
 }
 
 // markPickedSymbol outlines the one that is picked, so that it is clear

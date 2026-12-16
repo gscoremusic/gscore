@@ -316,3 +316,39 @@ func TestACrashedGscoresWorkIsOfferedAtOnce(t *testing.T) {
 		t.Errorf("a crashed gscore's work was not offered: %v", out)
 	}
 }
+
+// The question about unsaved work can be turned off, and it is the question
+// that is turned off: what the settings report is what the editor reads.
+func TestOfferingUnsavedWorkBackCanBeTurnedOff(t *testing.T) {
+	withSettings(t, func() {
+		a := &App{}
+		if !OfferRecovery() {
+			t.Error("unsaved work is not offered back by default")
+		}
+		set := func(v string) {
+			rec := httptest.NewRecorder()
+			a.handleSettings(rec, httptest.NewRequest(http.MethodPost,
+				"/api/settings?offerRecovery="+v, nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("offerRecovery=%s answered %d", v, rec.Code)
+			}
+		}
+		set("0")
+		if OfferRecovery() || !loadSettings().NoRecoveryOffer {
+			t.Error("it was turned off and is still on")
+		}
+		rec := httptest.NewRecorder()
+		a.handleSettings(rec, httptest.NewRequest(http.MethodGet, "/api/settings", nil))
+		var got map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got["offerRecovery"] != false {
+			t.Errorf("the settings report offerRecovery as %v", got["offerRecovery"])
+		}
+		set("1")
+		if !OfferRecovery() {
+			t.Error("it was turned back on and is still off")
+		}
+	})
+}

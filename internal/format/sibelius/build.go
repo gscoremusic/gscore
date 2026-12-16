@@ -96,13 +96,10 @@ func (b *builder) build() *model.Score {
 	}
 	for i, st := range b.doc.staves {
 		p := b.staff(i, st, bars)
-		// Sibelius keeps what sounds under the treble clef with an 8 under
-		// it, and gscore what is written: a tenor's part, read as it is,
-		// hangs an octave below its staff. See model.Part.WriteAnOctaveUp.
-		if p.Clef == model.Treble8vb && p.WriteAnOctaveUp() {
-			b.miss("change out of the treble clef with an 8 under it (the staff is written an octave up throughout)",
-				"changes out of the treble clef with an 8 under it (the staff is written an octave up throughout)")
-		}
+		// Sibelius keeps what sounds under a clef with an 8 under it, and
+		// gscore what is written: a tenor's part, read as it is, hangs an
+		// octave below its staff. See model.Part.WriteForClef.
+		p.WriteForClef()
 		s.Parts = append(s.Parts, p)
 	}
 	b.group(s)
@@ -993,6 +990,9 @@ func (b *builder) clef(body []byte) (model.Clef, bool) {
 	}
 	if strings.HasPrefix(name, "clef.treble.down") {
 		return model.Treble8vb, true // "clef.treble.down.8", the tenor's
+	}
+	if strings.HasPrefix(name, "clef.bass.down") {
+		return model.Bass8vb, true // "clef.bass.down.8", a bass guitar's
 	}
 	b.miss("clef of a kind not read yet ("+name+")", "clefs of kinds not read yet")
 	return model.Treble, false

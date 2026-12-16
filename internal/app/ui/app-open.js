@@ -1169,9 +1169,10 @@ async function openWithPassword(attempt) {
 // starts, the person is asked what to do with them.
 //
 // Asked by the first score's editor and no other, so that ten tabs coming up
-// ask once rather than ten times.
+// ask once rather than ten times. Not asked at all where the settings say
+// not to; the copies are kept, and offered again once the box is ticked.
 async function offerRecovery() {
-  if (tabSession) return;
+  if (tabSession || state.offerRecovery === false) return;
   let list = [];
   try {
     const res = await fetch("/api/recovery");

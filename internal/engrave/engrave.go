@@ -1194,20 +1194,12 @@ const (
 )
 
 // clefPitchOffset converts a pitch's diatonic index into a staff step, where
-// step 0 is the bottom line and each step is half a staff space.
-//
-// For the treble clef, E4 sits on the bottom line: its diatonic index is 2, so
-// the offset is -2. The others follow from where their reference line falls.
-var clefPitchOffset = map[model.Clef]int{
-	model.Treble:     -2,
-	model.Bass:       10,
-	model.Alto:       4,
-	model.Tenor:      6,
-	model.Percussion: 4,
-	// The same places as a treble clef: the 8 says where it sounds, not
-	// where it is written.
-	model.Treble8vb: -2,
-}
+// step 0 is the bottom line and each step is half a staff space. For the
+// treble clef, E4 sits on the bottom line: its diatonic index is 2, so the
+// offset is -2. See model.Clef.Offset; a clef with a number on it puts its
+// notes where the clef without one does, since the number says where they
+// sound and not where they are written.
+func clefPitchOffset(c model.Clef) int { return c.Offset() }
 
 // clefChangeScale is how large a clef written inside a line is drawn, against
 // the one at the head of a system, and clefChangeSize is the type size that
@@ -1228,21 +1220,15 @@ const (
 	clefChangeSize  = 4 * clefChangeScale
 )
 
-// clefRefStep is the staff step the clef glyph's own origin sits on.
-var clefRefStep = map[model.Clef]float64{
-	model.Treble:     2, // the G line
-	model.Bass:       6, // the F line
-	model.Alto:       4,
-	model.Tenor:      6,
-	model.Percussion: 4,
-	model.Treble8vb:  2,
-}
+// clefRefStep is the staff step the clef glyph's own origin sits on: the
+// line it names.
+func clefRefStep(c model.Clef) float64 { return float64(c.Step()) }
 
 // StaffStep returns which line or space a pitch occupies: 0 is the bottom
 // line, 8 the top. An accidental never moves it, which is why this reads
 // DiatonicIndex and not MIDI.
 func StaffStep(c model.Clef, p model.Pitch) int {
-	return p.DiatonicIndex() + clefPitchOffset[c]
+	return p.DiatonicIndex() + clefPitchOffset(c)
 }
 
 // stepY converts a staff step into a y offset from the staff's top line.
@@ -1322,7 +1308,7 @@ func (e *engraver) staffH() float64 {
 // the surest way to make them agree is for there to be one table. The editor
 // used to keep a copy with a comment admitting as much.
 func PitchForStep(c model.Clef, step int) model.Pitch {
-	return model.PitchFromDiatonicIndex(step - clefPitchOffset[c])
+	return model.PitchFromDiatonicIndex(step - clefPitchOffset(c))
 }
 
 // Engrave lays out a score.
@@ -3614,7 +3600,7 @@ func (e *engraver) glyphRunWidth(names []string) float64 { return glyphRunWidthI
 // keyWidth is the room this part's key signature needs where the system
 // begins, and none at all in a percussion clef: see keyAccidentalSteps.
 func (e *engraver) keyWidth(p *model.Part, at int) float64 {
-	if e.clefAt(p, at) == model.Percussion {
+	if e.clefAt(p, at).IsPercussion() {
 		return 0
 	}
 	return e.keySignatureWidth(p.KeyAt(at))
@@ -3901,6 +3887,11 @@ func (e *engraver) measureBox(p *model.Part, m *model.Measure, index int) measur
 		least := sp.MinNote
 		if col.width > 0 { // a flag already claimed more than the minimum
 			least = math.Max(least, col.width)
+		}
+		// And a stepped notehead, which is a notehead more than the least
+		// whatever the line is squeezed to.
+		if o := e.columnStepOut(col.elems); o > 0 {
+			least = math.Max(least, sp.MinNote+o)
 		}
 		col.width = math.Max(e.spanWidth(span, col.elems), col.width)
 		// The first of two stemless notes shaken against each other has
@@ -4541,14 +4532,25 @@ func (e *engraver) spanWidth(span model.Duration, els []voiced) float64 {
 		// dots crowding whatever came next.
 		w += sp.DotToNote + float64(dots)*e.dotStep(sp)
 	}
+	// The notehead stepped across the stem on top of everything else, the
+	// least width included. Added before the least was applied, it was
+	// swallowed by it: a sixteenth is narrower than the least by about a
+	// notehead, so a sixteenth chord with a second in it came out no wider
+	// than a plain one and the stepped head was drawn against whatever
+	// followed — the rest after an F and G, touching the G.
+	return math.Max(w, sp.MinNote) + e.columnStepOut(els)
+}
+
+// columnStepOut is the furthest any chord of a column reaches past it. See
+// chordStepOut.
+func (e *engraver) columnStepOut(els []voiced) float64 {
 	over := 0.0
 	for _, v := range els {
 		if o := e.chordStepOut(v.el); o > over {
 			over = o
 		}
 	}
-	w += over
-	return math.Max(w, sp.MinNote)
+	return over
 }
 
 // chordStepOut is how far past its own column a chord reaches.
@@ -5280,10 +5282,18 @@ func (e *engraver) drawClef(p *model.Part, x float64) float64 {
 	// one thing and the notes another, which is worse than either.
 	c := e.clef
 	name, _ := smufl.ClefGlyph(c)
-	e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
-		Name: name, X: x, Y: e.y + stepY(clefRefStep[c]),
+	e.putClef(Glyph{
+		Name: name, X: x, Y: e.y + stepY(clefRefStep(c)),
 	})
 	return x + e.font.Advance(name) + e.opt.Spacings.ClefAfter
+}
+
+// putClef puts a clef on the page, unless the staff has none: a staff
+// with no clef has no sign to draw, and takes no room for one.
+func (e *engraver) putClef(g Glyph) {
+	if g.Name != "" {
+		e.lay.Glyphs = append(e.lay.Glyphs, g)
+	}
 }
 
 // keyAccidentalSteps returns where each accidental of a key signature sits.
@@ -5299,7 +5309,7 @@ func keyAccidentalSteps(c model.Clef, fifths int) []int {
 	// signature to alter, and the books write none — where a file has one
 	// anyway, as a NoteWorthy score with its drums written on ordinary
 	// staves does, a flat over the bongos is what comes out.
-	if c == model.Percussion {
+	if c.IsPercussion() {
 		return nil
 	}
 	n := fifths
@@ -5349,7 +5359,7 @@ func keySignatureStart(c model.Clef, sharps bool) int {
 		base = trebleSharp
 		lo, hi = 3, 9
 	}
-	step := base + (clefPitchOffset[c] - clefPitchOffset[model.Treble])
+	step := base + (clefPitchOffset(c) - clefPitchOffset(model.Treble))
 	for step > hi {
 		step -= 7
 	}

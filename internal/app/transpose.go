@@ -156,7 +156,7 @@ func shiftKey(k model.KeySignature, by int) model.KeySignature {
 // fret numbers under them did not, so the two halves of one part said
 // different things and nothing reported it.
 func transposable(p *model.Part) bool {
-	return p.Clef != model.Percussion
+	return !p.Clef.IsPercussion()
 }
 
 // refretTabs works out again where every tablature's notes are played.

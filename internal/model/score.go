@@ -25,36 +25,6 @@ import (
 	"strings"
 )
 
-// Clef fixes which pitch each staff line carries.
-type Clef int
-
-// The clefs 0.0.9's staff code supported.
-const (
-	Treble Clef = iota
-	Bass
-	Alto
-	Tenor
-	Percussion
-	// Treble8vb is the treble clef with an 8 under it: the same staff
-	// positions, sounding an octave lower. It is what tenors read in every
-	// choral score there is, and what a guitar is written in.
-	//
-	// The notes on the page are the notes of a treble staff — that is the
-	// whole point of the clef — so the octave is in the sound and not in
-	// the writing, which is where Transpose keeps it.
-	Treble8vb
-)
-
-var clefNames = [...]string{"treble", "bass", "alto", "tenor", "percussion",
-	"treble8vb"}
-
-func (c Clef) String() string {
-	if c < Treble || int(c) >= len(clefNames) {
-		return "unknown"
-	}
-	return clefNames[c]
-}
-
 // Mode is the scale a key signature is understood in. Two keys can share a
 // signature and differ in mode, so the mode is kept rather than inferred.
 type Mode int
@@ -977,51 +947,26 @@ func (s *Score) MusicOf(i int) *Part {
 // it alone: bars added to it would be bars nobody reads.
 func (p *Part) Mirrors() bool { return p != nil && p.MirrorOf != nil }
 
-// WriteAnOctaveUp moves a staff that arrived at sounding pitch under the
-// treble clef with an 8 under it to where it is written.
+// WriteForClef moves a staff that arrived at sounding pitch under clefs
+// with an octave written on them — the treble with an 8 under it, the bass
+// with a 15 over it — to where it is written.
 //
-// Most files keep what sounds under that clef; gscore keeps what is
-// written — see Treble8vb — and the two are an octave apart. Left at
-// sounding pitch the line is drawn an octave low, hanging off the bottom
-// of the staff on ledger lines, and every note of it is wrong by the only
-// amount that matters.
+// Most files keep what sounds under such a clef; gscore keeps what is
+// written — see Clef — and the two are the clef's octaves apart. Left at
+// sounding pitch a tenor's line is drawn an octave low, hanging off the
+// bottom of the staff on ledger lines, and every note of it is wrong by
+// the only amount that matters.
 //
-// Every note, chord and grace note goes up an octave, and the octave goes
-// into Transpose rather than being lost, so what is played is what the
-// file had. The whole staff moves, since the octave is the staff's and
-// not a bar's. It reports whether some bar changes out of the clef, which
-// is a staff the caller may want to say something about: those bars are
-// written an octave up too.
-func (p *Part) WriteAnOctaveUp() (leaves bool) {
-	p.Transpose.OctaveChange--
-	for _, m := range p.Measures {
-		if m.Clef != nil && *m.Clef != Treble8vb {
-			leaves = true
-		}
-		for _, v := range m.Voices {
-			for _, el := range v.Elements {
-				var mk *Marks
-				switch e := el.(type) {
-				case *Note:
-					e.Pitch.Octave++
-					mk = &e.Marks
-				case *Chord:
-					for _, n := range e.Notes {
-						n.Pitch.Octave++
-					}
-					mk = &e.Marks
-				case *Rest:
-					mk = &e.Marks
-				}
-				if mk != nil && mk.Grace != nil {
-					for _, n := range mk.Grace.Notes {
-						n.Pitch.Octave++
-					}
-				}
-			}
-		}
+// Every note, chord and grace note moves by the octaves of the clef it is
+// read in, the other way. The staff's own clef's octave goes into
+// Transpose rather than being lost, and a change partway through to a clef
+// with another number on it is heard by the difference (see OctavesHeard),
+// so what is played is what the file had.
+func (p *Part) WriteForClef() {
+	for pt, c := range p.ClefsOfNotes() {
+		pt.Octave -= c.Octave()
 	}
-	return leaves
+	p.Transpose.OctaveChange += p.Clef.Octave()
 }
 
 // MusicIndex is the staff that holds the music for staff i.
@@ -1126,7 +1071,7 @@ func (p *Part) SoundName() string {
 // pitch, either because it is drawn in a percussion clef or because the file
 // named a drum.
 func (p *Part) Unpitched() bool {
-	return p.Clef == Percussion || SoundIsPercussion(p.Sound)
+	return p.Clef.IsPercussion() || SoundIsPercussion(p.Sound)
 }
 
 func (p *Part) KeyAt(index int) KeySignature {

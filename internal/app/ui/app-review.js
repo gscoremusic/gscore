@@ -239,12 +239,14 @@ async function settingsDialog() {
   const dlg = $("#settings");
   const pdf = $("#setting-score-pdf");
   const hear = $("#setting-entry-sound");
+  const recover = $("#setting-offer-recovery");
   const langBox = $("#setting-lang");
   const scan = $("#setting-scan");
   const scanCmd = $("#setting-scan-command");
   const now = await (await fetch("/api/settings")).json().catch(() => ({}));
   pdf.checked = now.scorePDF !== false;
   if (hear) hear.checked = now.entrySound !== false;
+  if (recover) recover.checked = now.offerRecovery !== false;
   // How a file of several movements is opened: asked, until it is said here
   // or in the question itself.
   const movements = $("#setting-movements");
@@ -304,6 +306,7 @@ async function settingsDialog() {
     // request per note.
     state.entrySound = hear.checked;
   }
+  if (recover) p.set("offerRecovery", recover.checked ? "1" : "0");
   if (movements) {
     p.set("movements", movements.value);
     state.movementsOpen = movements.value;

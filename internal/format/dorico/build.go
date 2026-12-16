@@ -1967,6 +1967,9 @@ func clefNamed(id string) (model.Clef, bool) {
 	// clef the part is sung an octave too high.
 	case strings.HasSuffix(id, ".treble8vb"), strings.HasSuffix(id, ".treble8ba"):
 		return model.Treble8vb, true
+	// And the bass clef with one, a bass guitar's.
+	case strings.HasSuffix(id, ".bass8vb"), strings.HasSuffix(id, ".bass8ba"):
+		return model.Bass8vb, true
 	case strings.HasSuffix(id, ".bass"):
 		return model.Bass, true
 	case strings.HasSuffix(id, ".alto"):
@@ -3382,8 +3385,8 @@ func dynamicProperty(t *tree, sub int32, kind string) string {
 	return ""
 }
 
-// writeAnOctaveUp puts a staff written in the treble clef with an 8 under
-// it onto the page the way it is read.
+// writeAnOctaveUp puts a staff written in a clef with an octave on it — the
+// treble with an 8 under it, most often — onto the page the way it is read.
 //
 // Dorico keeps what sounds; gscore keeps what is written, and under this
 // clef the two are an octave apart. The tenors of the Requiem sing their
@@ -3395,35 +3398,7 @@ func dynamicProperty(t *tree, sub int32, kind string) string {
 // The octave goes into Transpose rather than being lost, so what is played
 // is what Dorico had.
 func writeAnOctaveUp(p *model.Part, skipped map[string]int) {
-	if p.Clef != model.Treble8vb {
-		return
-	}
-	p.Transpose.OctaveChange = -1
-	for _, m := range p.Measures {
-		for _, v := range m.Voices {
-			for _, el := range v.Elements {
-				switch e := el.(type) {
-				case *model.Note:
-					e.Pitch.Octave++
-				case *model.Chord:
-					for _, n := range e.Notes {
-						n.Pitch.Octave++
-					}
-				}
-				if mk := marksOf(el); mk != nil && mk.Grace != nil {
-					for _, n := range mk.Grace.Notes {
-						n.Pitch.Octave++
-					}
-				}
-				if mk := marksOf(el); mk != nil && mk.Clef != nil &&
-					*mk.Clef != model.Treble8vb {
-					skipped["a staff that changes out of the treble clef "+
-						"with an 8 under it, where gscore moves the whole "+
-						"staff"]++
-				}
-			}
-		}
-	}
+	p.WriteForClef()
 }
 
 // marksOf gets at an element's marks, whatever kind of element it is.

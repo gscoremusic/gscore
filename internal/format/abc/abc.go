@@ -2857,9 +2857,9 @@ octaveMarks:
 // voice's own clef where it has one, the tune's otherwise.
 func (p *parser) onDrums() bool {
 	if p.cur != nil {
-		return p.cur.Clef == model.Percussion
+		return p.cur.Clef.IsPercussion()
 	}
-	return p.clef == model.Percussion
+	return p.clef.IsPercussion()
 }
 
 // drumNote reads a note on a drum staff as the drum written at that

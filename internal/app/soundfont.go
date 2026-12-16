@@ -251,7 +251,7 @@ func (a *App) voices(assign map[int]string, def string) []voice {
 			Name:       partName(p, i),
 			Instrument: p.Instrument.String(),
 			Program:    int(p.Instrument),
-			Drum:       p.Clef == model.Percussion,
+			Drum:       p.Clef.IsPercussion(),
 			Font:       chosen[i],
 		}
 		if v.Drum {

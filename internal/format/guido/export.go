@@ -665,7 +665,7 @@ func durationText(d model.Duration, el model.Element) string {
  */
 
 func clefText(c model.Clef) string {
-	switch c {
+	switch c.Classic() {
 	case model.Bass:
 		return "f4"
 	case model.Alto:

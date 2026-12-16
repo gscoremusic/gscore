@@ -113,7 +113,7 @@ func TestNotesUnderTheOctaveClefGoBackOutWhereTheySound(t *testing.T) {
 	}
 }
 
-func TestAStaffThatLeavesTheOctaveClefIsSaidSo(t *testing.T) {
+func TestAStaffThatLeavesTheOctaveClefStaysWhereItIsWritten(t *testing.T) {
 	bars := tenorBar + `
   <measure number="2">
     <attributes><clef><sign>G</sign><line>2</line></clef></attributes>
@@ -126,25 +126,65 @@ func TestAStaffThatLeavesTheOctaveClefIsSaidSo(t *testing.T) {
   <part id="P1">` + bars + `</part>
 </score-partwise>`
 	s, err := importer{}.Import(strings.NewReader(doc))
-	pe, ok := err.(*PartialError)
-	if err != nil && !ok {
+	if _, ok := err.(*PartialError); err != nil && !ok {
 		t.Fatal(err)
 	}
-	// The whole staff moves, the second bar with it.
-	n := s.Parts[0].Measures[1].Voices[0].Elements[0].(*model.Note)
-	if n.Pitch.Octave != 5 {
-		t.Errorf("the bar after the clef change is in octave %d; the whole "+
-			"staff is written an octave up", n.Pitch.Octave)
+	// Each bar is moved by its own clef: the second, in the plain treble,
+	// is middle C on the page and in the sound.
+	p := s.Parts[0]
+	n := p.Measures[1].Voices[0].Elements[0].(*model.Note)
+	if n.Pitch.Octave != 4 {
+		t.Errorf("the bar after the clef change is written in octave %d, "+
+			"want 4: it is in the plain treble", n.Pitch.Octave)
 	}
-	found := false
-	if pe != nil {
-		for _, s := range pe.Skipped {
-			if strings.Contains(s, "changes out of the treble clef with an 8") {
-				found = true
-			}
-		}
+	heard := p.Transpose.Apply(n.Pitch)
+	heard.Octave += p.OctavesHeard(*p.Measures[1].Clef)
+	if heard.Octave != 4 {
+		t.Errorf("it sounds in octave %d, want 4", heard.Octave)
 	}
-	if !found {
-		t.Errorf("nothing was said about the staff leaving the clef: %v", err)
+	// And it goes back out as it came in.
+	var out bytes.Buffer
+	if err := Export(&out, s); err != nil {
+		t.Fatal(err)
+	}
+	back, err := importer{}.Import(strings.NewReader(out.String()))
+	if _, ok := err.(*PartialError); err != nil && !ok {
+		t.Fatal(err)
+	}
+	if got := back.Parts[0].Measures[1].Voices[0].Elements[0].(*model.Note).Pitch; got.Octave != 4 {
+		t.Errorf("after a round trip the bar is written in octave %d", got.Octave)
+	}
+}
+
+// The bass clef with an 8 under it comes in and goes out the same way: the
+// file's sounding E1, a bass guitar's open low string, is written E2.
+func TestTheBassOctaveClefRoundTrips(t *testing.T) {
+	s := score(t, `
+  <measure number="1">
+    <attributes>
+      <divisions>1</divisions>
+      <clef><sign>F</sign><line>4</line><clef-octave-change>-1</clef-octave-change></clef>
+    </attributes>
+    <note><pitch><step>E</step><octave>1</octave></pitch>
+      <duration>4</duration><type>whole</type></note>
+  </measure>`)
+	p := s.Parts[0]
+	if p.Clef != model.Bass8vb || p.Transpose.OctaveChange != -1 {
+		t.Fatalf("read as clef %v, sounding %d octaves away", p.Clef, p.Transpose.OctaveChange)
+	}
+	n := p.Measures[0].Voices[0].Elements[0].(*model.Note)
+	if want := (model.Pitch{Step: model.StepE, Octave: 2}); n.Pitch != want {
+		t.Errorf("the note is written %v, want %v", n.Pitch, want)
+	}
+	var out bytes.Buffer
+	if err := Export(&out, s); err != nil {
+		t.Fatal(err)
+	}
+	x := out.String()
+	if !strings.Contains(x, "<sign>F</sign>") || !strings.Contains(x, "<clef-octave-change>-1</clef-octave-change>") {
+		t.Error("the clef did not go back out with its 8:\n" + x)
+	}
+	if !strings.Contains(x, "<octave>1</octave>") || strings.Contains(x, "<transpose>") {
+		t.Error("the note did not go back out where it sounds:\n" + x)
 	}
 }

@@ -1785,3 +1785,101 @@ test("the clock stops while a question is on the screen", async () => {
   v.note("c4", 4);
   assert.equal(out.length, 1, "the script was stopped for their reading time");
 });
+
+// at() with a voice stands in that line of the staff, so that a mark taken
+// away in a bar of two voices is taken from the note it was read on.
+test("at can stand in a voice, counted from one", () => {
+  const { out, v } = verbs();
+  v.at(3, 1, 2, 2);
+  assert.deepEqual([out[0].bar, out[0].place, out[0].voice], [2, 2, 1]);
+  v.at(3, 1, 2);
+  assert.equal(out[1].voice, undefined, "a voice nobody asked for was chosen");
+  assert.match(grab("doConsoleStep"), /step\.voice !== undefined[\s\S]{0,80}selection\.voice = step\.voice/,
+    "the voice at() was given is not where the cursor goes");
+});
+
+// A staff of bars, each note a dynamic and what else is written on it.
+// place counts from one along the voice, as /api/contents sends it.
+const dynamicsStaff = (name, bars) => {
+  const measures = bars.map((b, i) => ({
+    number: i + 1,
+    ...(b.bar || {}),
+    notes: (b.notes || b).map((n, j) => ({
+      pitch: "C5", length: 4, midi: 72, at: `${j}/4`, place: j + 1, ...n,
+    })),
+  }));
+  return { name, bars: measures.map((m) => m.notes), measures };
+};
+const removed = (out) => {
+  const got = [];
+  for (let i = 0; i < out.length; i++) {
+    if (out[i].do !== "dynamic") continue;
+    assert.equal(out[i].name, "none", "it wrote a dynamic instead of taking one away");
+    const a = out[i - 1];
+    assert.equal(a.do, "at", "a dynamic was taken away from wherever the cursor was");
+    got.push([a.staff + 1, a.bar + 1, a.place, a.voice + 1]);
+  }
+  return got;
+};
+
+test("the repeated-dynamics sample takes away a level said twice", async () => {
+  const { out, said } = await runPlugin("repeated-dynamics.js", {
+    staves: [dynamicsStaff("Flute", [
+      [{ dynamic: "p" }, {}, { dynamic: "p" }],     // the second p goes
+      [{ dynamic: "f" }, { dynamic: "f" }],          // the second f goes
+      [{ dynamic: "mf", hairpin: "diminuendo" }, {}, { dynamic: "mf" }], // kept: a hairpin came between
+      [{ dynamic: "sfz" }, { dynamic: "f" }],        // kept: an accent came between
+      [{ dynamic: "f", text: ["subito"] }],          // kept: subito
+      [{ dynamic: "f", text: ["cresc."] }, { dynamic: "f" }], // the first goes, the second follows a cresc.
+    ])],
+  });
+  assert.deepEqual(removed(out), [[1, 1, 3, 1], [1, 2, 2, 1], [1, 6, 1, 1]]);
+  assert.match(said.join("\n"), /Removed 3 repeated dynamics/);
+  assert.match(said.join("\n"), /bar 1, Flute: p/);
+});
+
+test("the repeated-dynamics sample reads each staff and voice in time", async () => {
+  const { out } = await runPlugin("repeated-dynamics.js", {
+    staves: [
+      dynamicsStaff("Right", [
+        [{ dynamic: "mp", voice: 1 }, { dynamic: "mp", voice: 2, at: "0/1", place: 1 }],
+      ]),
+      // Another staff is another player: its mp is its own first.
+      dynamicsStaff("Left", [[{ dynamic: "mp" }]]),
+    ],
+  });
+  assert.deepEqual(removed(out), [[1, 1, 1, 2]],
+    "the second voice's mp, at the same moment as the first's, is the repeat");
+});
+
+test("the repeated-dynamics sample keeps a level made new by the music", async () => {
+  const { out, said } = await runPlugin("repeated-dynamics.js", {
+    staves: [dynamicsStaff("Oboe", [
+      [{ dynamic: "p" }],
+      { bar: { section: "II" }, notes: [{ dynamic: "p" }] },
+      { bar: { ending: [2] }, notes: [{ dynamic: "p" }] },
+      [{ dynamic: "mp-f", dynamicText: "mp-f" }, { dynamic: "f" }],
+    ])],
+  });
+  assert.deepEqual(removed(out), []);
+  assert.match(said.join("\n"), /No dynamic repeats/);
+});
+
+test("with bars picked up, the sample changes only those", async () => {
+  const { out } = await runPlugin("repeated-dynamics.js", {
+    staves: [dynamicsStaff("Horn", [
+      [{ dynamic: "p" }, { dynamic: "p" }],
+      [{ dynamic: "p" }],
+      [{ dynamic: "p" }],
+    ])],
+    picked: {
+      staff: 1, bar: 2, at: 0, count: 1,
+      from: { staff: 1, bar: 2, index: 0 }, to: { staff: 1, bar: 2, index: 0 },
+    },
+  });
+  // Bar 1's repeat is outside; bar 2's p is still a repeat of bar 1's.
+  assert.deepEqual(removed(out), [[1, 2, 1, 1]]);
+  const last = out[out.length - 1];
+  assert.deepEqual([last.do, last.bar, last.place], ["at", 1, 0],
+    "the cursor was left after the last mark rather than put back");
+});

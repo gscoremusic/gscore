@@ -825,7 +825,7 @@ func build(doc document, meta metadata, census map[string]int) (*model.Score, []
 		// staves: of the hundred and forty-four in the collection to hand,
 		// every note of every one is a percussion key and no staff of any
 		// other clef holds one.
-		if part.Clef == model.Percussion && rd.doc.DrumsAreKeys {
+		if part.Clef.IsPercussion() && rd.doc.DrumsAreKeys {
 			rd.percussion = true
 		}
 
@@ -863,12 +863,10 @@ func build(doc document, meta metadata, census map[string]int) (*model.Score, []
 			part.Measures = append(part.Measures, m)
 		}
 		rd.pairTies(part)
-		// Under the treble clef with an 8 below it, what Finale keeps is
-		// what sounds and what gscore keeps is what is written.
-		if part.Clef == model.Treble8vb && spec.Notation != "tab" {
-			if part.WriteAnOctaveUp() {
-				rd.skip("changes out of the treble clef with an 8 under it (the staff is written an octave up throughout)")
-			}
+		// Under a clef with an 8 below it, what Finale keeps is what
+		// sounds and what gscore keeps is what is written.
+		if spec.Notation != "tab" {
+			part.WriteForClef()
 		}
 		score.Parts = append(score.Parts, part)
 		tabs = append(tabs, tabStaff{spec: spec, tab: spec.Notation == "tab"})
@@ -1599,6 +1597,9 @@ func clefOf(id int, r *reader) model.Clef {
 		// staff is moved up to where it is written once it is read — see
 		// the staff loop.
 		return model.Treble8vb
+	case 6:
+		// Bass with an 8 under it, a bass guitar's, the same way round.
+		return model.Bass8vb
 	}
 	r.skip("clefs gscore has no name for")
 	return model.Treble
@@ -2866,6 +2867,9 @@ var middleLine = map[model.Clef]model.Pitch{
 	model.Alto:       {Step: model.StepC, Octave: 4},
 	model.Tenor:      {Step: model.StepA, Octave: 3},
 	model.Percussion: {Step: model.StepC, Octave: 4},
+	// Where they are written, which is where gscore keeps their notes.
+	model.Treble8vb: {Step: model.StepB, Octave: 4},
+	model.Bass8vb:   {Step: model.StepD, Octave: 3},
 }
 
 // slashStaves replaces the notes of a rhythm staff with the slashes Finale

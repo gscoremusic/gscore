@@ -807,22 +807,29 @@ func (b *builder) clefOf(n *node) (model.Clef, bool) {
 	if shape == "" {
 		return model.Treble, false
 	}
-	switch {
-	case shape == "G" && dis == "8" && place == "below":
-		return model.Treble8vb, true
-	case shape == "G" || shape == "GG":
-		return model.Treble, true
-	case shape == "F":
-		return model.Bass, true
-	case shape == "C" && line == "4":
-		return model.Tenor, true
-	case shape == "C":
-		return model.Alto, true
-	case shape == "perc":
+	switch shape {
+	case "perc":
 		return model.Percussion, true
-	case shape == "TAB":
+	case "TAB":
 		b.miss("tablature staff (read as a staff of notes)")
 		return model.Treble8vb, true
+	case "G", "GG", "F", "C":
+		// The sign on its line, with the 8 or 15 the clef carries over
+		// or under it.
+		sign := map[string]model.ClefSign{"G": model.SignG, "GG": model.SignG,
+			"F": model.SignF, "C": model.SignC}[shape]
+		n, err := strconv.Atoi(line)
+		if err != nil || n < 1 || n > 5 {
+			n = map[model.ClefSign]int{model.SignG: 2, model.SignF: 4, model.SignC: 3}[sign]
+		}
+		octave := map[string]int{"8": 1, "15": 2}[dis]
+		if place == "below" {
+			octave = -octave
+		}
+		if shape == "GG" && octave == 0 {
+			octave = -1 // the doubled G is the tenor's, an octave down
+		}
+		return model.NewClef(sign, n, octave), true
 	}
 	b.miss("clef " + shape + line)
 	return model.Treble, false

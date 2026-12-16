@@ -427,20 +427,58 @@ func (b *builder) identity(s *model.Score) {
 	s.Identity.Copyright = h["copyright"]
 }
 
-var clefNames = map[string]model.Clef{
-	"treble": model.Treble, "violin": model.Treble, "g": model.Treble, "g2": model.Treble,
-	"french": model.Treble, "bass": model.Bass, "f": model.Bass, "f4": model.Bass,
-	"alto": model.Alto, "c": model.Alto, "c3": model.Alto, "viola": model.Alto,
-	"tenor": model.Tenor, "c4": model.Tenor, "percussion": model.Percussion,
-	"drum": model.Percussion, "treble_8": model.Treble8vb, "g_8": model.Treble8vb,
-	"tab": model.Treble, "subbass": model.Bass, "varbaritone": model.Bass,
-	"baritone": model.Bass, "mezzosoprano": model.Alto, "soprano": model.Treble,
+// clefLines are LilyPond's clefs by name: the sign and the line it stands
+// on. The baritone is the C clef on the top line and the varbaritone the
+// F clef on the middle one, which is the other way round from what most
+// people call a baritone clef.
+var clefLines = map[string]struct {
+	sign model.ClefSign
+	line int
+}{
+	"treble": {model.SignG, 2}, "violin": {model.SignG, 2}, "g": {model.SignG, 2},
+	"g2": {model.SignG, 2}, "french": {model.SignG, 1}, "g1": {model.SignG, 1},
+	"soprano": {model.SignC, 1}, "c1": {model.SignC, 1},
+	"mezzosoprano": {model.SignC, 2}, "c2": {model.SignC, 2},
+	"alto": {model.SignC, 3}, "c": {model.SignC, 3}, "c3": {model.SignC, 3},
+	"viola": {model.SignC, 3}, "tenor": {model.SignC, 4}, "c4": {model.SignC, 4},
+	"baritone": {model.SignC, 5}, "c5": {model.SignC, 5},
+	"varbaritone": {model.SignF, 3}, "f3": {model.SignF, 3},
+	"bass": {model.SignF, 4}, "f": {model.SignF, 4}, "f4": {model.SignF, 4},
+	"subbass": {model.SignF, 5}, "f5": {model.SignF, 5},
+	// A tab staff's clef is the tab, which is drawn from the part.
+	"tab": {model.SignG, 2},
 }
 
+// clefOf reads a clef's name, with the octave LilyPond writes after it:
+// "treble_8" is the treble with an 8 under it, "bass^15" the bass with a
+// 15 over it. "GG" and "tenorG" are LilyPond's own names for the first.
 func (b *builder) clefOf(name string) model.Clef {
 	key := strings.ToLower(strings.Trim(name, `"`))
-	if c, ok := clefNames[key]; ok {
-		return c
+	switch key {
+	case "percussion", "drum", "perc":
+		return model.Percussion
+	case "gg", "tenorg":
+		return model.Treble8vb
+	}
+	octave := 0
+	if at := strings.IndexAny(key, "_^"); at > 0 {
+		n := strings.Trim(key[at+1:], "()[]{}")
+		switch n {
+		case "8":
+			octave = 1
+		case "15":
+			octave = 2
+		default:
+			b.ctx.lg.say("a clef moved by %s is not one gscore draws; the "+
+				"number was left off: %s", n, name)
+		}
+		if key[at] == '_' {
+			octave = -octave
+		}
+		key = key[:at]
+	}
+	if c, ok := clefLines[key]; ok {
+		return model.NewClef(c.sign, c.line, octave)
 	}
 	b.ctx.lg.say("a clef not drawn here, read as a treble clef: %s", name)
 	return model.Treble

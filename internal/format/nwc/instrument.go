@@ -180,7 +180,7 @@ func nameInstruments(s *model.Score) []string {
 		// A staff with no name at all is not a failed translation: there
 		// was nothing to translate, and a percussion staff is not a
 		// General MIDI program in the first place.
-		if n := strings.TrimSpace(p.Name); n != "" && p.Clef != model.Percussion {
+		if n := strings.TrimSpace(p.Name); n != "" && !p.Clef.IsPercussion() {
 			unknown = append(unknown, n)
 		}
 	}

@@ -593,8 +593,24 @@ func drawVectorSymbol(b *strings.Builder, opt Options, g engrave.Glyph,
 	if g.Colour != "" {
 		fill = html.EscapeString(g.Colour)
 	}
-	fmt.Fprintf(b, `<path d="%s" fill="%s" transform="translate(%.2f,%.2f) scale(%.4f)"%s/>`+"\n",
-		html.EscapeString(sym.Path), fill, g.X*s, g.Y*s, s*k, attr)
+	transform := fmt.Sprintf("translate(%.2f,%.2f) scale(%.4f)", g.X*s, g.Y*s, s*k)
+	// In the editor, a box over the whole symbol to click it by, just
+	// before it and unseen. Only the ink of an outline takes a click, and
+	// an outline drawing is mostly not ink: the glasses are two thin rims,
+	// and a click inside a lens fell through to the bar under it. The box
+	// carries no name of its own — the editor takes a click on it as one
+	// on the symbol that follows — so nothing that counts the symbols on
+	// the page counts it.
+	if interactive {
+		if p, err := symbol.ParsePath(sym.Path); err == nil && len(p) > 0 {
+			const pad = 0.25 // staff spaces of room around the drawing
+			x0, y0, x1, y1 := p.Bounds()
+			fmt.Fprintf(b, `<rect class="symbol-hit" x="%.3f" y="%.3f" width="%.3f" height="%.3f" fill="transparent" transform="%s"/>`+"\n",
+				x0-pad, y0-pad, x1-x0+2*pad, y1-y0+2*pad, transform)
+		}
+	}
+	fmt.Fprintf(b, `<path d="%s" fill="%s" transform="%s"%s/>`+"\n",
+		html.EscapeString(sym.Path), fill, transform, attr)
 	return nil
 }
 
