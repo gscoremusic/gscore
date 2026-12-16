@@ -2124,6 +2124,13 @@ body.piano-mode .menu-items button > kbd[data-lent] {
 }
 .settings-grid p.small { margin: 2px 0 8px; opacity: .75; }
 .settings-grid button { margin-top: 0; }
+/* What turning a setting off loses, said under it while it is off. */
+.settings-grid p.settings-warning {
+  opacity: 1;
+  color: var(--mark);
+  border-left: 3px solid var(--mark);
+  padding-left: 8px;
+}
 #setting-scan-command { width: 100%; box-sizing: border-box; }
 /* Under what it reports on, whether or not the command row is showing. */
 #setting-scan-status { grid-column: 2; overflow-wrap: anywhere; }
@@ -4043,3 +4050,67 @@ dialog .templates-card:hover, dialog .templates-card:focus-visible {
 .ruler line.here { stroke: var(--accent); stroke-width: 1.5; }
 .ruler rect.staff { fill: var(--accent-soft); }
 .ruler text { fill: var(--muted); font-size: calc(9px * var(--ui-scale)); }
+
+/* ---------- the versions of a score ---------- */
+
+/* The list at the left and the page of the version chosen beside it: wide,
+   because a page is, and the general rule for a dialog is a column of
+   questions. */
+#versions {
+  width: min(calc(860px * var(--ui-scale)), 95vw);
+  max-width: 95vw;
+}
+#versions-body {
+  display: grid;
+  grid-template-columns: calc(270px * var(--ui-scale)) minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 10px;
+  height: min(62vh, calc(540px * var(--ui-scale)));
+}
+#versions-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+#versions-list button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  margin: 0;
+  padding: 7px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  text-align: left;
+}
+#versions-list button:hover { background: var(--panel-dark); }
+#versions-list li.chosen button { background: var(--accent-soft); color: var(--paper-ink); }
+.versions-what { font-weight: 600; overflow-wrap: anywhere; }
+.versions-when { font-size: calc(12px * var(--ui-scale)); opacity: .75; }
+/* The page, on paper whatever the screen is set to. */
+#versions-page {
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-dark);
+  padding: 12px;
+  color: var(--paper-ink);
+}
+#versions-page .sheet {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--paper);
+  box-shadow: 0 1px 4px rgba(0,0,0,.25);
+}
+#versions-page .sheet svg { display: block; width: 100%; height: auto; }
+@media (max-width: 640px) {
+  #versions-body { grid-template-columns: 1fr; height: auto; }
+  #versions-list { max-height: 30vh; }
+}

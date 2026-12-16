@@ -1340,6 +1340,10 @@ const KEY_BINDINGS = [
   // under the hands of anybody already using it.
   { id: "save", menu: "save", keys: "s", also: "Mod+s", group: "The file",
     label: "Save", run: () => action("save") },
+  // Save with shift held: the same key, and a line asked for to say what
+  // this version is. See saveWithNote.
+  { id: "save-note", menu: "save-note", keys: "Mod+S", group: "The file",
+    label: "Save with a note", run: () => action("save-note") },
   { id: "print", menu: "print", keys: "p", group: "The file",
     label: "Print", run: () => action("print") },
   { id: "save-pdf", menu: "save-pdf", keys: "P", group: "The file",

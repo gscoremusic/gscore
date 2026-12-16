@@ -55,6 +55,12 @@
            key printed beside it that does something else is worse than one
            with no key at all. -->
       <button data-action="save-as"><span>Save as…</span></button>
+      <!-- A save that asks what to call the version it makes. The only one
+           that asks anything, which is why it is not Save: see
+           saveWithNote. And the versions themselves, to look at and go
+           back to. -->
+      <button data-action="save-note"><span>Save with a note…</span><kbd></kbd></button>
+      <button data-action="versions"><span>Versions…</span></button>
       <!-- The score as it stands, kept to start new ones from. Saved on the
            machine gscore runs on, in Gscore/Templates. -->
       <button data-action="save-template" data-needs-files><span>Save as template…</span></button>
@@ -1578,6 +1584,27 @@
   </form>
 </dialog>
 
+<!-- The versions the file keeps of the score: every save, the newest
+     first, with the first page of the one chosen beside the list. See
+     app-versions.js. -->
+<dialog id="versions">
+  <h2>Versions</h2>
+  <p class="small">Every save of this score, the newest first. Going back to one
+     changes the score in the editor and nothing in the file until it is saved,
+     and that save is one more version: none is lost.</p>
+  <div id="versions-body">
+    <ol id="versions-list" role="listbox" aria-label="Versions"></ol>
+    <div id="versions-page" data-no-i18n></div>
+  </div>
+  <p class="small" id="versions-none" hidden></p>
+  <form method="dialog">
+    <div class="ask-buttons">
+      <button value="ok" type="submit" class="primary" id="versions-restore">Go back to this version</button>
+      <button value="cancel" type="submit" formnovalidate>Close</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="unsaved">
   <h2>Save the changes?</h2>
   <p class="small" id="unsaved-what">This score has changes that are not saved.</p>
@@ -2639,6 +2666,7 @@
        MENU_DRAWINGS, so a page looks like the menu entries it gathers. -->
   <div class="settings-tabs setup-tabs" role="tablist">
     <button type="button" role="tab" data-page="general" data-drawing="settings"><span>General</span></button>
+    <button type="button" role="tab" data-page="files" data-drawing="save"><span>Files</span></button>
     <button type="button" role="tab" data-page="writing" data-drawing="draw-symbol"><span>Writing</span></button>
     <button type="button" role="tab" data-page="playback" data-drawing="playback-sound"><span>Playback</span></button>
     <button type="button" role="tab" data-page="appearance" data-drawing="review-colours"><span>Appearance</span></button>
@@ -2664,6 +2692,12 @@
             <span>Show the guide to a first score</span></label>
           <p class="small">The guide also stays on the Help menu as Write your first score.</p>
         </div>
+      </div>
+    </section>
+
+    <!-- What a saved file holds, and how one of several movements opens. -->
+    <section class="settings-page" data-page="files" role="tabpanel">
+      <div class="settings-grid">
         <div class="settings-head">Saving</div>
         <div>
           <label class="setting"><input type="checkbox" id="setting-score-pdf">
@@ -2673,6 +2707,30 @@
              <code>.pdf</code> opens in anything that reads one — and anybody you send it
              to can read the score without gscore. With it off the file holds the music
              alone, and saving is quicker on a long piece.</p>
+          <label class="setting"><input type="checkbox" id="setting-score-history">
+            <span>Carry a git bundle inside saved <code>.gscore</code> files</span></label>
+          <p class="small">Every save is then a version kept inside the file, to look at
+             and go back to with File ▸ Versions. The file is a git repository too: git
+             clone it, and git log and git diff show what changed from one save to the
+             next.</p>
+          <p class="small settings-warning" id="setting-score-history-warning" hidden>With
+             this off gscore cannot keep track of the history of a score: each save
+             replaces the one before, there is no version to go back to, and a file
+             saved this way loses the versions it had. Autosave stops as well.</p>
+          <label class="setting" for="setting-autosave"><span>Autosave</span></label>
+          <select id="setting-autosave" class="setting-field">
+            <option value="0">Never</option>
+            <option value="1">Every minute</option>
+            <option value="2">Every 2 minutes</option>
+            <option value="5">Every 5 minutes</option>
+            <option value="10">Every 10 minutes</option>
+            <option value="15">Every 15 minutes</option>
+            <option value="30">Every 30 minutes</option>
+          </select>
+          <p class="small">Only a score saved once as a .gscore is saved without being
+             asked, when it has had changes for that long. Each autosave is a version
+             like any other, so what it replaces is still in the file.</p>
+          <button type="button" data-setting-action="versions">Show versions…</button>
         </div>
         <!-- How a file of several movements is opened. Only where there are
              tabs to open them in: see chooseMovements. -->
@@ -3683,6 +3741,7 @@
 <script src="app-symbols.js"></script>
 <script src="app-draw.js"></script>
 <script src="app-review.js"></script>
+<script src="app-versions.js"></script>
 <script src="app-layout.js"></script>
 <script src="app-engraving.js"></script>
 <script src="app-transpose.js"></script>

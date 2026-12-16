@@ -31,6 +31,7 @@ import (
 	"github.com/stricaud/gscore/internal/engrave"
 	"github.com/stricaud/gscore/internal/format"
 	gscorefmt "github.com/stricaud/gscore/internal/format/gscore"
+	"github.com/stricaud/gscore/internal/gitstore"
 	"github.com/stricaud/gscore/internal/model"
 	ghtml "github.com/stricaud/gscore/internal/render/html"
 	gpdf "github.com/stricaud/gscore/internal/render/pdf"
@@ -429,6 +430,9 @@ func (a *App) openPathWith(path, password, reader string) error {
 	// the artwork in the zip: a symbol placed, sized and saved was gone
 	// the moment the score was opened again.
 	a.adoptSymbols(bytes.NewReader(data), password)
+	if isGscoreName(path) {
+		a.adoptVersions(data, password)
+	}
 	a.mu.Unlock()
 	a.remember(path)
 	return nil
@@ -481,27 +485,35 @@ func (a *App) handleSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := a.saveTo(path, r); err != nil {
+		http.Error(w, err.Error(), statusFor(err))
+		return
+	}
+	writeJSON(w, map[string]string{"status": "ok", "path": path})
+}
+
+// saveTo writes the score to a path and, where what was written is the
+// score, takes note that it is saved. It is the whole of a save once where
+// it goes is known: the menu's, and the one nobody asked for.
+func (a *App) saveTo(path string, r *http.Request) error {
 	// One movement of a work kept in a .gscore, saved back to it: the file
 	// is the whole work, so the whole work is what is written. See
 	// movements.go.
 	work, err := a.workFor(path)
 	if err != nil {
-		http.Error(w, err.Error(), statusFor(err))
-		return
+		return err
 	}
 	if work != nil {
 		r = withWork(r, work)
 	}
 	if err := a.writeFile(path, r); err != nil {
-		http.Error(w, err.Error(), statusFor(err))
-		return
+		return err
 	}
 	if !savesTheScore(filepath.Ext(path)) {
 		// A drawing or a recording of the score is not the score, and
 		// writing one leaves the edits still unsaved. It is not a file to
 		// reopen either, so it is not remembered.
-		writeJSON(w, map[string]string{"status": "ok", "path": path})
-		return
+		return nil
 	}
 
 	a.lock()
@@ -521,7 +533,7 @@ func (a *App) handleSave(w http.ResponseWriter, r *http.Request) {
 	}
 	// A score saved is a score to be reopened.
 	a.remember(path)
-	writeJSON(w, map[string]string{"status": "ok", "path": path})
+	return nil
 }
 
 // askSavePath asks where a save is to go, by the system's panel, and says
@@ -1343,28 +1355,27 @@ func (a *App) writeDocument(out io.Writer, ext string, r *http.Request) error {
 			scores = book
 			r = withWork(r, &saveWork{scores: book, symbols: symbols})
 		}
-		// Locked under a password, the file is the sealed music alone: a
-		// PDF in front of it would show anyone what the password keeps.
-		if password != "" {
-			return gscorefmt.WriteAllEncrypted(out, scores, symbols, password)
-		}
 		// The one format that can carry the drawings gets handed them, and
-		// a PDF of the score in front of them unless that was turned off.
-		// Renamed .pdf, the same file opens in anything that reads one.
+		// a PDF of the score with them unless that was turned off. Renamed
+		// .pdf, the same file opens in anything that reads one.
 		var preview []byte
 		// The setting decides unless this one save says otherwise.
 		want := SaveScorePDF()
 		if v := r.URL.Query().Get("pdf"); v != "" {
 			want = v != "0"
 		}
-		if want {
+		// Locked under a password, the file is the sealed music alone: a
+		// PDF beside it would show anyone what the password keeps.
+		if want && password == "" {
 			var buf bytes.Buffer
 			if err := a.renderPDF(&buf, r); err != nil {
 				return err
 			}
 			preview = buf.Bytes()
 		}
-		return gscorefmt.WriteAllWithPDF(out, scores, symbols, preview)
+		// And one more version, where the file keeps them. See versions.go.
+		message, always := saveNote(r)
+		return a.writeGscore(out, scores, symbols, password, preview, message, always)
 	}
 
 	exp, err := format.ExporterFor("score" + ext)
@@ -1393,7 +1404,13 @@ func (a *App) sendDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	// Sniffed rather than declared: half of what comes through here is a
 	// zip and half is text, and a zip announced as text arrives broken.
-	w.Header().Set("Content-Type", http.DetectContentType(buf.Bytes()))
+	kind := http.DetectContentType(buf.Bytes())
+	if gitstore.IsBundle(buf.Bytes()) {
+		// A .gscore that keeps its versions begins with a line of text,
+		// and is not text.
+		kind = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", kind)
 	w.Header().Set("Content-Disposition",
 		fmt.Sprintf("attachment; filename=%q", name))
 	w.Write(buf.Bytes())

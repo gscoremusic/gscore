@@ -140,6 +140,12 @@ const MENU_DRAWINGS = {
   "open": '<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4L11 8.5h8.5A1.5 1.5 0 0 1 21 10v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z"/>',
   "save": '<path d="M5 4h11l3.5 3.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/>' +
     '<path d="M8 4v5h7V4"/><path d="M7.5 20v-6h9v6"/>',
+  // The disc with a line of writing on its label: saved, and said what.
+  "save-note": '<path d="M5 4h11l3.5 3.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/>' +
+    '<path d="M8 4v4h7V4"/><path d="M8 13.5h8M8 16.5h5"/>',
+  // A clock run backwards: what the score was.
+  "versions": '<path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5"/><path d="M4.5 4.5v3.5H8"/>' +
+    '<path d="M12 8v4.2l2.6 1.8"/>',
   // The same disc with a nib on it: saved, but under a name you choose.
   // An A beside a note: the type and the music, which is what is chosen.
   "score-fonts": '<path d="M3 19 7.5 5h1L13 19M4.6 14h6.8"/>' +

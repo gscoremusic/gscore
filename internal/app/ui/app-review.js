@@ -312,6 +312,21 @@ async function settingsDialog() {
   const scanCmd = $("#setting-scan-command");
   const now = await (await fetch("/api/settings")).json().catch(() => ({}));
   pdf.checked = now.scorePDF !== false;
+  // Whether the file keeps its versions, and the autosave that needs them.
+  // Turned off, the warning under the box says what goes with it, there
+  // and then: it is the one setting here that loses something.
+  const history = $("#setting-score-history");
+  const autosave = $("#setting-autosave");
+  if (history) {
+    history.checked = now.scoreHistory !== false;
+    if (autosave) autosave.value = String(Number(now.autosave) || 0);
+    const warn = () => {
+      $("#setting-score-history-warning").hidden = history.checked;
+      if (autosave) autosave.disabled = !history.checked;
+    };
+    warn();
+    history.onchange = warn;
+  }
   if (hear) hear.checked = now.entrySound !== false;
   if (recover) recover.checked = now.offerRecovery !== false;
 
@@ -407,6 +422,15 @@ async function settingsDialog() {
     state.entrySound = hear.checked;
   }
   if (recover) p.set("offerRecovery", recover.checked ? "1" : "0");
+  if (history) {
+    p.set("scoreHistory", history.checked ? "1" : "0");
+    state.scoreHistory = history.checked;
+  }
+  if (autosave) {
+    p.set("autosave", autosave.value);
+    state.autosave = Number(autosave.value) || 0;
+  }
+  watchAutosave();
   if (movements) {
     p.set("movements", movements.value);
     state.movementsOpen = movements.value;

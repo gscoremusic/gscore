@@ -12,6 +12,7 @@ package app
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/stricaud/gscore/internal/model"
 )
@@ -97,6 +98,9 @@ func (a *App) recordEdit(before snapshot) {
 	// The one place every edit passes through, and it already knows
 	// whether the edit took: an edit that can be undone is an edit that
 	// is not on disk.
+	if !a.unsaved {
+		a.unsavedAt = time.Now()
+	}
 	a.unsaved = true
 
 	// Which notes print an accidental, worked out again.

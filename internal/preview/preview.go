@@ -34,7 +34,6 @@ import (
 	gscorefmt "github.com/stricaud/gscore/internal/format/gscore"
 	"github.com/stricaud/gscore/internal/model"
 	ghtml "github.com/stricaud/gscore/internal/render/html"
-	gpdf "github.com/stricaud/gscore/internal/render/pdf"
 	"github.com/stricaud/gscore/internal/render/svg"
 	"github.com/stricaud/gscore/internal/smufl"
 	"github.com/stricaud/gscore/internal/symbol"
@@ -295,7 +294,7 @@ func (pv *previewer) thumb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		it.thumb, it.thumbErr = safely(func() ([]byte, error) {
-			return firstPage(it.score, it.symbols, it.scope)
+			return app.FirstPage(it.score, it.symbols, it.scope)
 		})
 	})
 	if it.thumbErr != nil {
@@ -367,58 +366,6 @@ func (pv *previewer) view(w http.ResponseWriter, r *http.Request) {
 	w.Write(it.page)
 }
 
-// ownFonts says whether a drawing is set in anything but the music font
-// the gallery serves, so has to carry its fonts with it.
-func ownFonts(lay *engrave.Layout) bool {
-	return (lay.Font != nil && lay.Font.Family != smufl.FontFamily) ||
-		lay.ChordFace != nil || len(lay.Faces) > 0
-}
-
-// firstPage is the first page of a score as it is printed, on a sheet the
-// shape of its paper, to go inside the gallery.
-func firstPage(s *model.Score, syms *symbol.Registry, scope string) ([]byte, error) {
-	// Set as -o OUT.pdf sets it, so that the first page here is the first
-	// page of the PDF.
-	eopt := engrave.DefaultOptions()
-	eopt.Mode = engrave.Paginated
-	eopt.ShowMeasureNumbers = true
-	eopt.ShowPartNames = len(s.Parts) > 1
-	popt := app.PaperFor(s.Page)
-	popt, eopt = gpdf.Fit(s, popt, eopt)
-	lay := engrave.Engrave(s, eopt)
-
-	top, bottom := 0.0, lay.Height
-	marginTop := popt.MarginTop
-	if bands := gpdf.PageBands(lay, popt); len(bands) > 0 {
-		top, bottom = bands[0].Top, bands[0].Bottom
-		marginTop = bands[0].MarginTop
-	}
-	ropt := svg.DefaultOptions()
-	ropt.StaffSpace = popt.StaffSpace
-	ropt.Symbols = syms
-	ropt.Scope = scope
-	ropt.EmbedFont = ownFonts(lay)
-	// Less the engraver's own border at the sides, as the PDF leaves it
-	// off: the page margins are the margins. And as wide as the line the
-	// paper holds, not as the ink: a score of one short system was cut to
-	// that system and then stretched across the sheet, a bar of music the
-	// width of a page.
-	line := (popt.PageWidth - popt.MarginLeft - popt.MarginRight) / popt.StaffSpace
-	ropt.Crop = &svg.Box{X0: lay.Inset, Y0: top, X1: lay.Inset + max(line, lay.Width-2*lay.Inset), Y1: bottom}
-
-	// The margins as shares of the sheet's width, which is what a
-	// percentage of padding is measured against on every side.
-	share := func(v float64) float64 { return 100 * v / popt.PageWidth }
-	var b bytes.Buffer
-	fmt.Fprintf(&b, `<div class="sheet" style="aspect-ratio:%.1f/%.1f;padding:%.2f%% %.2f%% 0 %.2f%%">`,
-		popt.PageWidth, popt.PageHeight, share(marginTop), share(popt.MarginRight), share(popt.MarginLeft))
-	if err := svg.Render(&b, lay, ropt); err != nil {
-		return nil, err
-	}
-	b.WriteString("</div>")
-	return b.Bytes(), nil
-}
-
 // scorePage is the page -o OUT.html writes: the music and a player.
 func scorePage(s *model.Score, syms *symbol.Registry) ([]byte, error) {
 	eopt := engrave.DefaultOptions()
@@ -429,7 +376,7 @@ func scorePage(s *model.Score, syms *symbol.Registry) ([]byte, error) {
 	ropt.Symbols = syms
 	hopt := ghtml.DefaultOptions()
 	hopt.SVG = ropt
-	if !ownFonts(lay) {
+	if !app.OwnFonts(lay) {
 		hopt.FontURL = "/font.otf"
 	}
 	hopt.Sound = app.PageSound(s, lay, ropt.StaffSpace)

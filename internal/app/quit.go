@@ -22,7 +22,7 @@ import (
 	"strings"
 
 	"github.com/stricaud/gscore/internal/format"
-	gscorefmt "github.com/stricaud/gscore/internal/format/gscore"
+	"github.com/stricaud/gscore/internal/model"
 )
 
 /*
@@ -108,13 +108,10 @@ func (a *App) writeScore(path string) error {
 	defer f.Close()
 
 	if strings.EqualFold(filepath.Ext(path), ".gscore") {
-		// Locked, the file is the sealed music alone, with no PDF in
-		// front of it. See gscorefmt.WriteEncrypted.
-		if password != "" {
-			return gscorefmt.WriteEncrypted(f, score, symbols, password)
-		}
+		// Locked, the file is the sealed music alone, with no PDF beside
+		// it. See gscorefmt.Save.
 		var preview []byte
-		if SaveScorePDF() {
+		if SaveScorePDF() && password == "" {
 			var buf bytes.Buffer
 			// No request behind this one: the defaults are what a save from
 			// the menu uses when nothing is asked for.
@@ -122,7 +119,8 @@ func (a *App) writeScore(path string) error {
 				preview = buf.Bytes()
 			}
 		}
-		if err := gscorefmt.WriteWithPDF(f, score, symbols, preview); err != nil {
+		if err := a.writeGscore(f, []*model.Score{score}, symbols, password,
+			preview, savedMessage, false); err != nil {
 			return err
 		}
 	} else {

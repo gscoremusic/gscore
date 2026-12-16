@@ -26,11 +26,13 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/stricaud/gscore/internal/app"
 	"github.com/stricaud/gscore/internal/engrave"
 	"github.com/stricaud/gscore/internal/format"
 	gscorefmt "github.com/stricaud/gscore/internal/format/gscore"
+	"github.com/stricaud/gscore/internal/gitstore"
 	"github.com/stricaud/gscore/internal/model"
 	"github.com/stricaud/gscore/internal/preview"
 	ghtml "github.com/stricaud/gscore/internal/render/html"
@@ -376,6 +378,17 @@ func saveTags(s *model.Score, path string, added, asked []string, withPDF bool) 
 		return err
 	}
 	pdf := gscorefmt.PDFPrefix(was)
+	// And the versions it keeps, to which this is one more. A file that
+	// keeps them has its drawing laid through it and not in front, where
+	// it cannot be lifted out whole; that one is drawn again.
+	history, _ := gscorefmt.ReadHistory(was, "")
+	if history != nil && gscorefmt.HasPDF(was) && withPDF {
+		var drawn bytes.Buffer
+		if err := renderPDFTo(&drawn, s); err != nil {
+			return err
+		}
+		pdf = drawn.Bytes()
+	}
 	if !withPDF {
 		pdf = nil
 	}
@@ -395,7 +408,12 @@ func saveTags(s *model.Score, path string, added, asked []string, withPDF bool) 
 	}
 	defer os.Remove(tmp.Name())
 
-	if err := gscorefmt.WriteWithPDF(tmp, s, symbols, pdf); err != nil {
+	save := gscorefmt.Save{
+		Scores: []*model.Score{s}, Symbols: symbols, PDF: pdf,
+		History: history, Message: "Tagged " + strings.Join(added, ", "),
+		When: time.Now(),
+	}
+	if err := save.Write(tmp); err != nil {
 		tmp.Close()
 		return err
 	}
@@ -478,19 +496,25 @@ func convertTo(s *model.Score, path string, withPDF bool) error {
 	}
 	defer f.Close()
 
-	// A .gscore carries a PDF of itself in front of the music, as a saved
-	// score does: renamed .pdf, the same file opens in anything that reads
-	// one. -nopdf writes the music alone, which is three decimal orders
-	// smaller.
+	// A .gscore carries a PDF of itself with the music, as a saved score
+	// does: renamed .pdf, the same file opens in anything that reads one.
+	// -nopdf writes the music alone, which is three decimal orders
+	// smaller. Either way it is the first version of a file that keeps
+	// them, as one saved from the editor is: git clone reads it.
 	if e := strings.ToLower(filepath.Ext(path)); e == ".mid" || e == ".midi" {
 		return app.MIDIFile(f, s)
 	}
-	if withPDF && strings.EqualFold(filepath.Ext(path), ".gscore") {
+	if strings.EqualFold(filepath.Ext(path), ".gscore") {
 		var pdf bytes.Buffer
-		if err := renderPDFTo(&pdf, s); err != nil {
-			return err
+		if withPDF {
+			if err := renderPDFTo(&pdf, s); err != nil {
+				return err
+			}
 		}
-		return gscorefmt.WriteWithPDF(f, s, nil, pdf.Bytes())
+		return gscorefmt.Save{
+			Scores: []*model.Score{s}, PDF: pdf.Bytes(),
+			History: gitstore.New(), Message: "Converted", When: time.Now(),
+		}.Write(f)
 	}
 	return exp.Export(f, s)
 }

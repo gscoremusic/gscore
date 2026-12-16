@@ -513,8 +513,11 @@ async function exportSymbolPack() {
 // parameter of that name shadowed it — so the one path that needs to ask
 // for a name, a browser with no system save panel, called a boolean and
 // threw. Save did nothing at all there, and said nothing about why.
-async function saveScore(saveAs) {
+async function saveScore(saveAs, note = "") {
   const here = state.info?.filename || "";
+  // What this save is called among the versions of the file, where
+  // somebody said: see saveWithNote.
+  const noted = note ? "note=" + encodeURIComponent(note) : "";
 
   // Save as is where a .gscore is locked or unlocked; a plain save keeps
   // the file as it was opened.
@@ -528,7 +531,7 @@ async function saveScore(saveAs) {
       return;
     }
   }
-  const withLock = (q) => [q, lock.query].filter(Boolean).join("&");
+  const withLock = (q) => [q, lock.query, noted].filter(Boolean).join("&");
   const saved = (where) => status(lock.query === "lock=1"
     ? "Saved " + where + " — locked under the password"
     : "Saved " + where);
@@ -550,7 +553,7 @@ async function saveScore(saveAs) {
   }
 
   if (!saveAs && here) {
-    const back = await saveRequest("path=" + encodeURIComponent(here), "Saving…");
+    const back = await saveRequest(withLock("path=" + encodeURIComponent(here)), "Saving…");
     if (back.ok) {
       const d = await back.json();
       await loadInfo();

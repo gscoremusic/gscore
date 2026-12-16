@@ -489,8 +489,21 @@ paths:
           schema: { type: string }
         - name: pdf
           in: query
-          description: "`0` writes a .gscore with no PDF of itself in front of the music."
+          description: "`0` writes a .gscore with no PDF of itself in it."
           schema: { type: string, enum: ["0", "1"] }
+        - name: note
+          in: query
+          description: >-
+            What this save is called among the versions a `.gscore` keeps of
+            itself, in place of "Saved". A save with a note is a version even
+            where nothing has changed since the last one. See `/api/versions`.
+          schema: { type: string }
+        - name: auto
+          in: query
+          description: >-
+            `1` for a save nobody asked for, which the versions list as
+            "Autosaved".
+          schema: { type: string, enum: ["1"] }
         - name: piano
           in: query
           description: >-
@@ -6012,6 +6025,94 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/UndoState" }
 
+  /api/autosave:
+    post:
+      tags: [score]
+      summary: Save the score to its file, if it is time
+      description: |
+        Asked by the page every so often, where autosave is on. The score is
+        saved where it has had changes for as long as the `autosave` setting
+        says and has a `.gscore` of its own on this machine, saved there once
+        already; and only while its versions are kept, so that what the save
+        replaces is still in the file. The save is the version listed as
+        "Autosaved". Otherwise nothing is written.
+      responses:
+        "200":
+          description: Whether it was saved, and where.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  saved: { type: boolean }
+                  path: { type: string }
+
+  /api/versions:
+    get:
+      tags: [score]
+      summary: The versions the score's file keeps of it
+      description: |
+        A `.gscore` saved with its history is a git bundle as well as a
+        container and a PDF, and every save of it is a commit on `main`:
+        `git clone piece.gscore` gives the files of the score, `git log` its
+        saves and `git diff` what changed between two of them. This is the
+        same list, newest first.
+      responses:
+        "200":
+          description: The versions, and whether the next save adds one.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  kept:
+                    type: boolean
+                    description: False where the history is turned off in the settings.
+                  versions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, description: The commit, in hexadecimal. }
+                        when: { type: string, format: date-time }
+                        message: { type: string }
+                        auto: { type: boolean, description: Saved without being asked. }
+                        noted: { type: boolean, description: Saved with a note, which is the message. }
+    post:
+      tags: [score]
+      summary: Go back to a version
+      description: |
+        The version becomes the score in the editor, as an edit that undo
+        takes back. Nothing in the file changes until the score is saved,
+        and that save is one more version: none is ever lost by going back.
+        In a file of several movements it is this movement that goes back.
+      parameters:
+        - name: restore
+          in: query
+          required: true
+          description: The `id` of the version.
+          schema: { type: string }
+      responses:
+        "200": { description: The score is that version now. }
+        "400": { description: No such version. }
+
+  /api/versions/page:
+    get:
+      tags: [score]
+      summary: The first page of a version, drawn
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: A sheet with the drawing on it, to put in a page.
+          content:
+            text/html:
+              schema: { type: string }
+        "400": { description: No such version. }
+
   /api/redo:
     post:
       tags: [app]
@@ -6112,6 +6213,20 @@ paths:
             a file on this disk.
           schema: { type: string }
         - { name: scorePDF, in: query, schema: { type: string, enum: ["0", "1"] } }
+        - name: scoreHistory
+          in: query
+          description: >-
+            Whether a saved `.gscore` keeps its earlier versions, as a git
+            bundle in the file. On unless turned off; `0` writes the music
+            as it stands and none of what it was.
+          schema: { type: string, enum: ["0", "1"] }
+        - name: autosave
+          in: query
+          description: >-
+            How many minutes a changed score waits before it is saved to its
+            file without being asked, from 0 (never) to 60. Only a `.gscore`
+            that has been saved once, and only while its versions are kept.
+          schema: { type: integer, minimum: 0, maximum: 60 }
         - { name: trackBarlines, in: query, schema: { type: string, enum: ["0", "1"] } }
         - name: firstScore
           in: query

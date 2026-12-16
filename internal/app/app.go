@@ -39,12 +39,14 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/stricaud/gscore/docs"
 	"github.com/stricaud/gscore/internal/brand"
 	"github.com/stricaud/gscore/internal/desktop"
 	"github.com/stricaud/gscore/internal/engrave"
 	"github.com/stricaud/gscore/internal/format"
+	"github.com/stricaud/gscore/internal/gitstore"
 	"github.com/stricaud/gscore/internal/model"
 	gpdf "github.com/stricaud/gscore/internal/render/pdf"
 	"github.com/stricaud/gscore/internal/render/svg"
@@ -171,6 +173,9 @@ type App struct {
 	// disk. Set by the wrapper every edit goes through and cleared where the
 	// score is written or replaced, so no handler has to remember to.
 	unsaved bool
+	// unsavedAt is when it came to have them, which is what an autosave
+	// waits from. See handleAutosave.
+	unsavedAt time.Time
 	// loaded records that a score has been opened or started here since
 	// the document was made. A document that has had neither, and no edit,
 	// is the empty one gscore opens on: the place a new score or a file
@@ -180,7 +185,11 @@ type App struct {
 	// when it is saved: empty for a score that is not locked. askPassword
 	// is a file the shell asked to open that turned out to be locked, for
 	// the interface to ask the password of. See password.go.
-	password    string
+	password string
+	// versions is the history the score's file carried when it was opened,
+	// and what the last save wrote. Nil where it has none. Read and never
+	// added to: see versions.go.
+	versions    *gitstore.Repo
 	askPassword string
 
 	// movement is what this score is called where it is one movement of a
@@ -673,6 +682,7 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/copy", a.handleCopy)
 	mux.HandleFunc("/api/pickfile", a.handlePickFile)
 	mux.HandleFunc("/api/save", a.handleSave)
+	mux.HandleFunc("/api/autosave", a.handleAutosave)
 	mux.HandleFunc("/api/savetogether", a.handleSaveTogether)
 	mux.HandleFunc("/api/movements", a.handleMovements)
 	mux.HandleFunc("/api/exportsymbols", a.handleExportSymbols)
@@ -707,6 +717,7 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/symbolpicture", a.handleSymbolPicture)
 
 	mux.HandleFunc("/api/undo", a.handleUndo)
+	mux.HandleFunc("/api/versions/page", a.handleVersionPage)
 	mux.HandleFunc("/api/redo", a.handleRedo)
 
 	// Everything that changes the music. Each is wrapped so that it can be
@@ -804,6 +815,7 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 		"/api/removesymbol":     a.handleRemoveSymbol,
 		"/api/movesymbol":       a.handleMoveSymbol,
 		"/api/drawing":          a.handleDrawing,
+		"/api/versions":         a.handleVersions,
 	} {
 		mux.HandleFunc(path, a.undoable(h))
 	}
@@ -1536,6 +1548,8 @@ func (a *App) setBook(scores []*model.Score, filename string, err error) {
 	// And no password, until whoever opened it says otherwise: a locked
 	// file's is set by the opening once this has run.
 	a.password = ""
+	// Nor the last file's versions.
+	a.versions = nil
 }
 
 // readProblems splits an importer's error into the one line the status bar
@@ -1636,6 +1650,12 @@ func (a *App) handleOpen(w http.ResponseWriter, r *http.Request) {
 		// other way in takes them: a score that refers to symbols the
 		// registry has not got is a score with holes in it.
 		a.adoptSymbols(bytesReader(body), password)
+		// And its versions, which is the only place they are once the
+		// file has been handed over: a page has no disk to read them
+		// back from.
+		if isGscoreName(name) {
+			a.adoptVersions(body, password)
+		}
 		a.mu.Unlock()
 		// The movements of a work, one to a tab, where the page has tabs
 		// and that is how they are wanted. Where it is to be asked, the

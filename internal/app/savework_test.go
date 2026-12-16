@@ -288,13 +288,15 @@ func TestTheFileInFrontOfAWorkIsADrawingOfAllOfIt(t *testing.T) {
 		t.Fatalf("answered %d: %s", code, body)
 	}
 	data, _ := os.ReadFile(path)
-	if !bytes.HasPrefix(data, []byte("%PDF-")) {
-		t.Fatal("there is no drawing in front of the file")
+	// In front of the container, or laid through a file that keeps its
+	// versions: either way it is where a PDF reader looks.
+	if !gscorefmt.HasPDF(data) {
+		t.Fatal("there is no drawing in the file")
 	}
 	// Two movements, each beginning a page of its own: two pages at least.
-	if n := bytes.Count(gscorefmt.PDFPrefix(data), []byte("/Type /Page\n")) +
-		bytes.Count(gscorefmt.PDFPrefix(data), []byte("/Type /Page ")) +
-		bytes.Count(gscorefmt.PDFPrefix(data), []byte("/Type/Page/")); n < 2 {
+	if n := bytes.Count(data, []byte("/Type /Page\n")) +
+		bytes.Count(data, []byte("/Type /Page ")) +
+		bytes.Count(data, []byte("/Type/Page/")); n < 2 {
 		t.Logf("pages counted: %d", n)
 	}
 	if got := inFile(t, path); got != "Kyrie=C Gloria=D" {

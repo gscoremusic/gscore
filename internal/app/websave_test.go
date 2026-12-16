@@ -13,6 +13,7 @@ package app
 import (
 	"archive/zip"
 	"bytes"
+	gscorefmt "github.com/stricaud/gscore/internal/format/gscore"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -91,8 +92,9 @@ func TestSavingInAPageWritesEveryFormat(t *testing.T) {
 		as    string
 		magic string // what the first bytes of that format look like
 	}{
-		// A .gscore leads with a PDF of the score, so that the one file is
-		// both; the zip is behind it and the test above reads it.
+		// A .gscore carries a PDF of the score, so that the one file is
+		// both: in front of the zip, or behind the few lines that make
+		// the file a git bundle where it keeps its versions.
 		{"gscore", "%PDF"},
 		{"mxl", "PK"},
 		{"abc", "X:"},
@@ -108,7 +110,14 @@ func TestSavingInAPageWritesEveryFormat(t *testing.T) {
 		if got := res.Header().Get("Content-Disposition"); !strings.Contains(got, "."+tc.as) {
 			t.Errorf("%s: offered as %q", tc.as, got)
 		}
-		if body := res.Body.String(); !strings.HasPrefix(body, tc.magic) {
+		body := res.Body.String()
+		if tc.as == "gscore" {
+			if !gscorefmt.HasPDF(res.Body.Bytes()) {
+				t.Error("gscore: a PDF reader finds no drawing in the file")
+			}
+			continue
+		}
+		if !strings.HasPrefix(body, tc.magic) {
 			head := body
 			if len(head) > 24 {
 				head = head[:24]

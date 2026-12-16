@@ -193,15 +193,40 @@ func WritePack(w io.Writer, symbols *symbol.Registry) error {
 }
 
 func write(w io.Writer, scores []*model.Score, symbols *symbol.Registry, names []string) error {
+	entries, err := collect(scores, symbols, names)
+	if err != nil {
+		return err
+	}
 	zw := zip.NewWriter(w)
-
-	put := func(name string, data []byte) error {
-		f, err := zw.Create(name)
+	for _, e := range entries {
+		f, err := zw.Create(e.name)
 		if err != nil {
 			return err
 		}
-		_, err = f.Write(data)
-		return err
+		if _, err := f.Write(e.data); err != nil {
+			return err
+		}
+	}
+	return zw.Close()
+}
+
+// entry is one file of the container: its path in it, and its bytes.
+type entry struct {
+	name string
+	data []byte
+}
+
+// collect is what a container holds, in the order it is written: the
+// format, the music, the fonts and the symbols.
+//
+// Gathered before anything is written, because the same files are two
+// things in a .gscore that keeps its versions: the entries of the ZIP, and
+// the version the history records. See versions.go.
+func collect(scores []*model.Score, symbols *symbol.Registry, names []string) ([]entry, error) {
+	var entries []entry
+	put := func(name string, data []byte) error {
+		entries = append(entries, entry{name, data})
+		return nil
 	}
 	putJSON := func(name string, v any) error {
 		b, err := json.MarshalIndent(v, "", "  ")
@@ -215,14 +240,14 @@ func write(w io.Writer, scores []*model.Score, symbols *symbol.Registry, names [
 		Format: "gscore", Version: FormatVersion,
 		Generator: "gscore " + version.Version,
 	}); err != nil {
-		return err
+		return nil, err
 	}
 	if err := putJSON("score.json", encodeScore(scores[0])); err != nil {
-		return err
+		return nil, err
 	}
 	for i, s := range scores[1:] {
 		if err := putJSON(movementEntry(i+2), encodeScore(s)); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
@@ -237,7 +262,7 @@ func write(w io.Writer, scores []*model.Score, symbols *symbol.Registry, names [
 			}
 			fonts[entry] = true
 			if err := put(entry, f.Data); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
@@ -259,7 +284,7 @@ func write(w io.Writer, scores []*model.Score, symbols *symbol.Registry, names [
 			if sym.Kind == symbol.FromVector && sym.Path != "" {
 				file := "symbols/" + safeName(name) + ".path"
 				if err := put(file, []byte(sym.Path)); err != nil {
-					return err
+					return nil, err
 				}
 				index = append(index, symbolEntry{
 					Name: name, File: file, Kind: "vector",
@@ -272,7 +297,7 @@ func write(w io.Writer, scores []*model.Score, symbols *symbol.Registry, names [
 			}
 			file := "symbols/" + safeName(name) + ".xpm"
 			if err := put(file, symbol.EncodeXPM(sym.Pixels, name)); err != nil {
-				return err
+				return nil, err
 			}
 			index = append(index, symbolEntry{
 				Name: name, File: file,
@@ -284,11 +309,11 @@ func write(w io.Writer, scores []*model.Score, symbols *symbol.Registry, names [
 		}
 		if len(index) > 0 {
 			if err := putJSON("symbols/index.json", index); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
-	return zw.Close()
+	return entries, nil
 }
 
 type symbolEntry struct {

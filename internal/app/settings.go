@@ -84,6 +84,23 @@ type settings struct {
 	// for a page nobody looks at, and this is how they stop.
 	NoScorePDF bool `json:"noScorePDF,omitempty"`
 
+	// NoScoreHistory turns off the history a .gscore file keeps of itself.
+	//
+	// On by default, and the negative of it for the same reason as the
+	// PDF: with it on, every save is a version that can be looked at and
+	// gone back to, kept in the file as a git bundle, so that the file can
+	// be cloned with git and its versions compared. With it off a save
+	// writes the music as it stands and nothing of what it was — and
+	// whatever history the file had is not written again.
+	NoScoreHistory bool `json:"noScoreHistory,omitempty"`
+
+	// Autosave is how many minutes a changed score waits before it is
+	// saved to its file without being asked. Zero is never.
+	//
+	// Only where the history is kept: saving over somebody's file behind
+	// their back is only safe when what was there can be had back.
+	Autosave int `json:"autosave,omitempty"`
+
 	// Lang is the language the interface is shown in, as a two-letter code.
 	//
 	// Empty means whichever the browser asks for, which is right nearly
@@ -609,6 +626,13 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		if v, ok := r.URL.Query()["scorePDF"]; ok && len(v) > 0 {
 			s.NoScorePDF = v[0] == "0"
 		}
+		if v, ok := r.URL.Query()["scoreHistory"]; ok && len(v) > 0 {
+			s.NoScoreHistory = v[0] == "0"
+		}
+		if v, ok := r.URL.Query()["autosave"]; ok && len(v) > 0 {
+			n, _ := strconv.Atoi(v[0])
+			s.Autosave = min(max(n, 0), 60)
+		}
 		if v, ok := r.URL.Query()["trackBarlines"]; ok && len(v) > 0 {
 			s.LooseBarlines = v[0] == "0"
 		}
@@ -760,6 +784,8 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		"recordFontStored": loadSettings().RecordFont,
 		"instrumentFonts":  loadSettings().InstrumentFonts,
 		"scorePDF":         SaveScorePDF(),
+		"scoreHistory":     SaveScoreHistory(),
+		"autosave":         loadSettings().Autosave,
 		"trackBarlines":    TrackBarlines(),
 		"entrySound":       EntrySound(),
 		"offerRecovery":    OfferRecovery(),
@@ -792,6 +818,20 @@ func MovementsOpen() string {
 
 // SaveScorePDF says whether a .gscore file should carry a PDF of the score.
 func SaveScorePDF() bool { return !loadSettings().NoScorePDF }
+
+// SaveScoreHistory says whether a .gscore file keeps its earlier versions.
+func SaveScoreHistory() bool { return !loadSettings().NoScoreHistory }
+
+// AutosaveMinutes is how long a changed score waits before it is saved
+// without being asked, and zero where it never is — which is also the
+// answer while no history is kept. See Settings.Autosave.
+func AutosaveMinutes() int {
+	s := loadSettings()
+	if s.NoScoreHistory {
+		return 0
+	}
+	return s.Autosave
+}
 
 // TrackBarlines says whether notes that overflow a bar are moved into the
 // next one.

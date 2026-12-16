@@ -95,6 +95,15 @@ func WriteAllEncrypted(w io.Writer, scores []*model.Score, symbols *symbol.Regis
 	if err := write(&inner, scores, symbols, usedByAll(scores)); err != nil {
 		return err
 	}
+	return sealContainer(w, inner.Bytes(), password)
+}
+
+// sealContainer writes a container locked under a password: inner, whole,
+// is what is sealed.
+func sealContainer(w io.Writer, plain []byte, password string) error {
+	if password == "" {
+		return errors.New("gscore: a password is needed to protect the file")
+	}
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
 		return fmt.Errorf("gscore: %w", err)
@@ -103,7 +112,7 @@ func WriteAllEncrypted(w io.Writer, scores []*model.Score, symbols *symbol.Regis
 	if err != nil {
 		return fmt.Errorf("gscore: %w", err)
 	}
-	sealed, err := seal(key, inner.Bytes())
+	sealed, err := seal(key, plain)
 	if err != nil {
 		return fmt.Errorf("gscore: %w", err)
 	}
@@ -192,33 +201,10 @@ func openContainer(data []byte, password string) (map[string]*zip.File, formatIn
 			_ = json.Unmarshal(b, &info)
 		}
 	}
-	enc := info.Encryption
-	if enc == nil {
+	if info.Encryption == nil {
 		return files, info, nil
 	}
-	if password == "" {
-		return nil, info, ErrPasswordNeeded
-	}
-	if enc.Cipher != cipherName || enc.KDF != kdfName || enc.Iterations <= 0 {
-		return nil, info, fmt.Errorf("gscore: the file is locked in a way this version cannot open (%s, %s)", enc.Cipher, enc.KDF)
-	}
-	salt, err := base64.StdEncoding.DecodeString(enc.Salt)
-	if err != nil {
-		return nil, info, fmt.Errorf("gscore: the file's lock is damaged: %w", err)
-	}
-	sf, ok := files[encryptedEntry]
-	if !ok {
-		return nil, info, errors.New("gscore: the locked container holds nothing")
-	}
-	sealed, err := readAll(sf)
-	if err != nil {
-		return nil, info, fmt.Errorf("gscore: %w", err)
-	}
-	key, err := pbkdf2.Key(sha256.New, password, salt, enc.Iterations, 32)
-	if err != nil {
-		return nil, info, fmt.Errorf("gscore: %w", err)
-	}
-	plain, err := open(key, sealed)
+	plain, err := unseal(files, info, password)
 	if err != nil {
 		return nil, info, err
 	}
@@ -226,4 +212,55 @@ func openContainer(data []byte, password string) (map[string]*zip.File, formatIn
 	// with the password: a container locked inside a locked container is
 	// nothing this writes, and reading it would be reading forever.
 	return openContainer(plain, "")
+}
+
+// unlocked returns the container inside a locked file, and nothing for a
+// file that is not locked.
+func unlocked(data []byte, password string) ([]byte, error) {
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return nil, fmt.Errorf("gscore: not a .gscore container: %w", err)
+	}
+	files := map[string]*zip.File{}
+	for _, f := range zr.File {
+		files[f.Name] = f
+	}
+	var info formatInfo
+	if f, ok := files["META-INF/format.json"]; ok {
+		if b, err := readAll(f); err == nil {
+			_ = json.Unmarshal(b, &info)
+		}
+	}
+	if info.Encryption == nil {
+		return nil, nil
+	}
+	return unseal(files, info, password)
+}
+
+// unseal opens what a locked container holds.
+func unseal(files map[string]*zip.File, info formatInfo, password string) ([]byte, error) {
+	enc := info.Encryption
+	if password == "" {
+		return nil, ErrPasswordNeeded
+	}
+	if enc.Cipher != cipherName || enc.KDF != kdfName || enc.Iterations <= 0 {
+		return nil, fmt.Errorf("gscore: the file is locked in a way this version cannot open (%s, %s)", enc.Cipher, enc.KDF)
+	}
+	salt, err := base64.StdEncoding.DecodeString(enc.Salt)
+	if err != nil {
+		return nil, fmt.Errorf("gscore: the file's lock is damaged: %w", err)
+	}
+	sf, ok := files[encryptedEntry]
+	if !ok {
+		return nil, errors.New("gscore: the locked container holds nothing")
+	}
+	sealed, err := readAll(sf)
+	if err != nil {
+		return nil, fmt.Errorf("gscore: %w", err)
+	}
+	key, err := pbkdf2.Key(sha256.New, password, salt, enc.Iterations, 32)
+	if err != nil {
+		return nil, fmt.Errorf("gscore: %w", err)
+	}
+	return open(key, sealed)
 }

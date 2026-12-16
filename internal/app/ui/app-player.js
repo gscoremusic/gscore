@@ -204,6 +204,11 @@ async function main() {
     // Whether work left unsaved is offered back as gscore starts. See
     // offerRecovery.
     state.offerRecovery = kept.offerRecovery !== false;
+    // Whether a file keeps its versions, and how long before a changed
+    // score is saved without being asked. See app-versions.js.
+    state.scoreHistory = kept.scoreHistory !== false;
+    state.autosave = Number(kept.autosave) || 0;
+    watchAutosave();
     // Whether the guide to a first score comes up by itself. It does until
     // its own box says not to: see firstscore.js.
     state.firstScore = kept.firstScore !== false;

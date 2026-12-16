@@ -18,6 +18,7 @@
  *   app-pianoentry.js    playing the music in, and the typing keyboard as a piano
  *   app-symbols.js       drawing a symbol
  *   app-review.js        marking bars while checking a score, and the assistant
+ *   app-versions.js      the versions a file keeps of its score: saving with a note, autosave, looking back
  *   app-layout.js        finding words and changing them, where the lines of music end, and how the bars are numbered
  *   app-engraving.js     the engraving window and its pictures, and the flute's fingerings
  *   app-transpose.js     transposing
@@ -198,6 +199,11 @@ const state = {
   entrySound: true,
   // Whether work an earlier run left unsaved is offered back at start-up.
   offerRecovery: true,
+  // Whether a saved .gscore keeps its versions, and how many minutes a
+  // changed score waits before it is saved without being asked: none,
+  // where it never is. Read from the settings at boot; see app-versions.js.
+  scoreHistory: true,
+  autosave: 0,
   // The continuous strip is gscore's own view and stays the default: the
   // program called itself non-page-oriented, and the strip is what makes it
   // good to edit in. Pagination is for printing.
@@ -2077,6 +2083,12 @@ async function action(name) {
       break;
     case "save-as":
       await saveScore(true);
+      break;
+    case "save-note":
+      await saveWithNote();
+      break;
+    case "versions":
+      await versionsDialog();
       break;
     case "settings":
       await settingsDialog();
