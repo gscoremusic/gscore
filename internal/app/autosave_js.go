@@ -12,7 +12,10 @@
 
 package app
 
-import "net/http"
+import (
+	"net/http"
+	"time"
+)
 
 // As a web page there is no disk to keep copies on: see autosave.go for the
 // gscore that has one.
@@ -21,6 +24,8 @@ type autosaver struct{}
 func (s *Server) startAutosave() {}
 
 func (s *Server) forgetCopies() {}
+
+func (s *Server) keepTimedCopies(time.Time) {}
 
 func (s *Server) handleRecovery(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"scores": []any{}})

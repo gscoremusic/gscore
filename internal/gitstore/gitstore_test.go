@@ -158,3 +158,40 @@ func TestGitClonesTheBundle(t *testing.T) {
 		t.Errorf("git diff between two versions shows:\n%s", diff)
 	}
 }
+
+func TestTheLastVersionsOfAHistoryAreAHistoryOfTheirOwn(t *testing.T) {
+	r := New()
+	at := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	for i, text := range []string{"one", "two", "three", "four"} {
+		r.Add(map[string][]byte{"score.json": []byte(text)}, at.Add(time.Duration(i)*time.Minute), text)
+	}
+	short, err := r.Last(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := short.Log()
+	if len(log) != 2 || log[0].Message != "four" || log[1].Message != "three" {
+		t.Fatalf("the last two of four are %+v", log)
+	}
+	if !log[1].When.Equal(at.Add(2 * time.Minute)) {
+		t.Errorf("the version kept is dated %v", log[1].When)
+	}
+	files, err := short.Files(log[1].ID)
+	if err != nil || string(files["score.json"]) != "three" {
+		t.Errorf("it holds %q: %v", files["score.json"], err)
+	}
+	// Nothing of what was dropped is carried: the oldest kept has no
+	// version before it.
+	for _, o := range short.Objects() {
+		if o.Kind == Blob && (string(o.Data) == "one" || string(o.Data) == "two") {
+			t.Errorf("a dropped version's %q is still in the history", o.Data)
+		}
+	}
+	// And the one it was taken from is as it was.
+	if len(r.Log()) != 4 {
+		t.Errorf("taking the last two left %d in the history they came from", len(r.Log()))
+	}
+	if all, _ := r.Last(10); len(all.Log()) != 4 {
+		t.Error("asking for more than there are did not give them all")
+	}
+}

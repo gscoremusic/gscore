@@ -114,6 +114,30 @@ func (r *Repo) Clone() *Repo {
 	return out
 }
 
+// Last is a history of the newest n versions of this one and none of the
+// ones before: for a history that is a convenience and not a record, and
+// would otherwise grow for as long as it was added to.
+//
+// A new history, written again from what the versions held. A version is
+// named after the one before it, so the ones kept are not the same
+// commits they were; what they hold, when they were made and what they
+// were called are.
+func (r *Repo) Last(n int) (*Repo, error) {
+	log := r.Log()
+	if len(log) > n {
+		log = log[:max(n, 0)]
+	}
+	out := New()
+	for i := len(log) - 1; i >= 0; i-- {
+		files, err := r.Files(log[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		out.Add(files, log[i].When, log[i].Message)
+	}
+	return out, nil
+}
+
 // Get returns an object by its name.
 func (r *Repo) Get(id ID) (*Object, bool) {
 	o, ok := r.objects[id]

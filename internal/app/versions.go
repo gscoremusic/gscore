@@ -14,10 +14,15 @@ package app
 //
 // A .gscore that keeps its history is a git bundle as well as a container
 // — see gscorefmt.Save — and every save of it is a commit: the ones asked
-// for, the ones made without asking where autosave is on, and the ones
-// somebody put a note on. This is the editor's end of that: adding to the
-// history when a score is written, listing it, drawing what a version
-// looked like and going back to one.
+// for, and the ones somebody put a note on. This is the editor's end of
+// that: adding to the history when a score is written, listing it, drawing
+// what a version looked like and going back to one.
+//
+// The file is written when somebody says Save and not otherwise. What is
+// kept without being asked — a copy of a changed score, every half hour
+// unless that is changed — is kept on this machine, in a folder of
+// gscore's own beside the settings, and is listed with the versions as
+// what it is. See timedcopies.go.
 //
 // The history is the file's. It is read from the file at each save and not
 // carried about in memory from the moment of opening, because a work of
@@ -34,10 +39,14 @@ package app
 
 import (
 	"bytes"
+	"crypto/sha1"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -105,12 +114,8 @@ func (a *App) historyFor() *gitstore.Repo {
 // version even where nothing changed: a note is somebody marking the
 // place, which they may do twice.
 func saveNote(r *http.Request) (message string, always bool) {
-	q := r.URL.Query()
-	if note := strings.TrimSpace(q.Get("note")); note != "" {
+	if note := strings.TrimSpace(r.URL.Query().Get("note")); note != "" {
 		return note, true
-	}
-	if q.Get("auto") == "1" {
-		return autosavedMessage, false
 	}
 	return savedMessage, false
 }
@@ -134,51 +139,6 @@ func (a *App) writeGscore(out interface{ Write([]byte) (int, error) },
 	return nil
 }
 
-// handleAutosave saves the score to its file where that is due, and says
-// whether it did.
-//
-// The page asks, every so often and only where autosave is on; whether it
-// is time is decided here, where the score is. It is time when the score
-// has had changes for as long as the setting says, and has a .gscore of
-// its own on this machine to go into: a score never saved has no file,
-// and one that came from another format is not written over as something
-// it was not. And only while versions are kept — see Settings.Autosave —
-// so that what a save nobody asked for replaces is still in the file.
-func (a *App) handleAutosave(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST required", http.StatusMethodNotAllowed)
-		return
-	}
-	wait := time.Duration(AutosaveMinutes()) * time.Minute
-	a.mu.Lock()
-	path, due := a.filename, false
-	if wait > 0 && a.local && a.unsaved && isGscoreName(path) {
-		if a.unsavedAt.IsZero() {
-			// Unsaved without having been edited here: work offered
-			// back after a crash. The wait starts now.
-			a.unsavedAt = time.Now()
-		}
-		due = time.Since(a.unsavedAt) >= wait
-	}
-	a.mu.Unlock()
-	if due {
-		if _, err := os.Stat(path); err != nil {
-			due = false // never saved there, or gone since
-		}
-	}
-	if !due {
-		writeJSON(w, map[string]any{"saved": false})
-		return
-	}
-	auto := r.Clone(r.Context())
-	auto.URL.RawQuery = "auto=1"
-	if err := a.saveTo(path, auto); err != nil {
-		http.Error(w, err.Error(), statusFor(err))
-		return
-	}
-	writeJSON(w, map[string]any{"saved": true, "path": path})
-}
-
 // versionInfo is one line of the list of versions.
 type versionInfo struct {
 	ID string `json:"id"`
@@ -190,18 +150,20 @@ type versionInfo struct {
 	// the first two in the reader's language and leave a note alone.
 	Auto  bool `json:"auto"`
 	Noted bool `json:"noted"`
+	// Local says it is a copy kept on this machine and not a version in
+	// the file: nobody the file is sent to has it.
+	Local bool `json:"local"`
 }
 
 // handleVersions lists the versions of the score, newest first, and with
 // restore=ID goes back to one.
 func (a *App) handleVersions(w http.ResponseWriter, r *http.Request) {
-	repo := a.historyOf()
 	if r.Method == http.MethodPost {
-		a.restoreVersion(w, r, repo)
+		a.restoreVersion(w, r)
 		return
 	}
 	out := []versionInfo{}
-	if repo != nil {
+	if repo := a.historyOf(); repo != nil {
 		for _, v := range repo.Log() {
 			out = append(out, versionInfo{
 				ID: v.ID.String(), When: v.When, Message: v.Message,
@@ -209,6 +171,17 @@ func (a *App) handleVersions(w http.ResponseWriter, r *http.Request) {
 				Noted: v.Message != autosavedMessage && v.Message != savedMessage,
 			})
 		}
+	}
+	// And the copies kept on this machine without being asked, each where
+	// it falls among the saves.
+	if repo := a.timedCopies(); repo != nil {
+		for _, v := range repo.Log() {
+			out = append(out, versionInfo{
+				ID: v.ID.String(), When: v.When, Message: v.Message,
+				Auto: true, Local: true,
+			})
+		}
+		sort.SliceStable(out, func(i, j int) bool { return out[i].When.After(out[j].When) })
 	}
 	writeJSON(w, map[string]any{
 		"versions": out,
@@ -219,18 +192,33 @@ func (a *App) handleVersions(w http.ResponseWriter, r *http.Request) {
 }
 
 // versionScore is this score as a version had it, with the drawings the
-// version carried.
+// version carried: a version in the file, or a copy kept on this machine.
 //
 // This score and not the file: a file of several movements has each in a
 // tab of its own, and going back in one of them is going back in that one.
-func (a *App) versionScore(repo *gitstore.Repo, name string) (*model.Score, *symbol.Registry, error) {
-	if repo == nil {
-		return nil, nil, errors.New("this score has no earlier versions")
-	}
+func (a *App) versionScore(name string) (*model.Score, *symbol.Registry, error) {
 	id, err := gitstore.ParseID(name)
 	if err != nil {
 		return nil, nil, err
 	}
+	a.mu.RLock()
+	at, movement := a.current, a.movementAt
+	a.mu.RUnlock()
+
+	repo := a.historyOf()
+	if _, ok := versionIn(repo, id); ok {
+		// The file holds the whole work, and this is one movement of it.
+		if movement > 0 {
+			at = movement - 1
+		}
+	} else if repo = a.timedCopies(); repo == nil {
+		return nil, nil, errors.New("this score has no such version")
+	} else if _, ok := versionIn(repo, id); !ok {
+		return nil, nil, errors.New("this score has no such version")
+	}
+	// A copy kept here is of what this tab held, and is counted as the
+	// tab counts.
+
 	scores, symbols, err := gscorefmt.ReadVersion(repo, id)
 	if len(scores) == 0 {
 		if err == nil {
@@ -238,12 +226,6 @@ func (a *App) versionScore(repo *gitstore.Repo, name string) (*model.Score, *sym
 		}
 		return nil, nil, err
 	}
-	a.mu.RLock()
-	at := a.current
-	if a.movementAt > 0 {
-		at = a.movementAt - 1
-	}
-	a.mu.RUnlock()
 	if at < 0 || at >= len(scores) {
 		return nil, nil, fmt.Errorf("that version has %d movements, and this is number %d",
 			len(scores), at+1)
@@ -251,11 +233,78 @@ func (a *App) versionScore(repo *gitstore.Repo, name string) (*model.Score, *sym
 	return scores[at], symbols, nil
 }
 
+// versionIn finds a version in a history, which may be nil.
+func versionIn(repo *gitstore.Repo, id gitstore.ID) (*gitstore.Object, bool) {
+	if repo == nil {
+		return nil, false
+	}
+	o, ok := repo.Get(id)
+	return o, ok && o.Kind == gitstore.Commit
+}
+
+// timedCopiesDir is where the copies made without being asked are kept:
+// beside the settings, as the copies of unsaved work are, and not in a
+// cache folder, which a system is free to empty. The same on every
+// system gscore runs on — os.UserConfigDir says where that is on each.
+//
+// Not in the folder of the copies of unsaved work: whatever is in that
+// one when gscore starts is offered back as work nobody was asked about.
+func timedCopiesDir() (string, error) {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "Gscore", "Versions"), nil
+}
+
+// timedCopiesPath is the file this score's copies are kept in, and empty
+// where it has none: a score with no file of its own to be the copies of,
+// or one on somebody else's machine. The caller holds the lock.
+//
+// Named after where the score's file is, and which movement of it this is
+// — two tabs of one work are two scores — and not after what it is
+// called, so that two files of one name do not share their copies.
+func (a *App) timedCopiesPath() string {
+	if !a.local || a.filename == "" {
+		return ""
+	}
+	dir, err := timedCopiesDir()
+	if err != nil {
+		return ""
+	}
+	path := a.filename
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
+	sum := sha1.Sum([]byte(fmt.Sprintf("%s\x00%d", filepath.Clean(path), a.movementAt)))
+	return filepath.Join(dir, hex.EncodeToString(sum[:])+".gscore")
+}
+
+// timedCopies is the copies of this score kept on this machine, and nil
+// where there are none.
+func (a *App) timedCopies() *gitstore.Repo {
+	a.mu.RLock()
+	path, password := a.timedCopiesPath(), a.password
+	a.mu.RUnlock()
+	if path == "" {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	repo, err := gscorefmt.ReadHistory(data, password)
+	if err != nil {
+		return nil
+	}
+	return repo
+}
+
 // restoreVersion makes a version the score in the editor. It is an edit
 // like any other — the route is wrapped, see undoable — so undo brings
 // back what was there.
-func (a *App) restoreVersion(w http.ResponseWriter, r *http.Request, repo *gitstore.Repo) {
-	score, symbols, err := a.versionScore(repo, r.URL.Query().Get("restore"))
+func (a *App) restoreVersion(w http.ResponseWriter, r *http.Request) {
+	score, symbols, err := a.versionScore(r.URL.Query().Get("restore"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -276,7 +325,7 @@ func (a *App) restoreVersion(w http.ResponseWriter, r *http.Request, repo *gitst
 // handleVersionPage draws the first page of a version, to be looked at
 // before going back to it.
 func (a *App) handleVersionPage(w http.ResponseWriter, r *http.Request) {
-	score, symbols, err := a.versionScore(a.historyOf(), r.URL.Query().Get("id"))
+	score, symbols, err := a.versionScore(r.URL.Query().Get("id"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return

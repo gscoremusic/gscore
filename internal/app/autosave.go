@@ -16,12 +16,16 @@ package app
 // settings, so that work is not lost to a crash, a power cut or an
 // application quit without asking.
 //
-// It is a copy, never the file. The file is the person's, written when they
-// say Save and not otherwise: a score saved behind their back is a score
-// they cannot go back to, and the version they were trying out overwrites
-// the one they meant to keep. So the copy lives in a folder of gscore's own,
-// and is offered back the next time gscore starts — opened as the unsaved
-// work it was, under the file's name, for them to save or throw away.
+// It is a copy, never the file. What is written here is written every few
+// seconds, of work that may never have been saved anywhere, and none of
+// that belongs in somebody's file. So the copy lives in a folder of
+// gscore's own, and is offered back the next time gscore starts — opened
+// as the unsaved work it was, under the file's name, for them to save or
+// throw away.
+//
+// These copies are for work that would otherwise be lost, and go when it
+// is saved. The copies kept every half hour, to go back to, are another
+// thing and are kept in another folder: see timedcopies.go.
 //
 // A copy is made when a score has changed since the last one, every few
 // seconds and not on every keystroke. It goes when the score is saved, when
@@ -138,6 +142,7 @@ func (s *Server) startAutosave() {
 	go func() {
 		for range time.Tick(autosaveEvery) {
 			s.keepCopies()
+			s.keepTimedCopies(time.Now())
 		}
 	}()
 }

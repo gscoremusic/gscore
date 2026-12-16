@@ -61,27 +61,38 @@ test("the history box is beside the PDF one, with its warning under it", () => {
 test("the history is kept unless it is turned off", () => {
   const fn = grab("settingsDialog");
   assert.match(fn, /history\.checked = now\.scoreHistory !== false/);
-  // Unticking shows the warning and stops autosave there and then.
+  // Unticking shows the warning there and then.
   assert.match(fn, /"#setting-score-history-warning"\)\.hidden = history\.checked/);
-  assert.match(fn, /autosave\.disabled = !history\.checked/);
+  // Autosave keeps its copies on this computer and not in the file, so
+  // the box says nothing about it.
+  assert.doesNotMatch(fn, /autosave\.disabled/);
   assert.match(fn, /history\.onchange = warn/);
   assert.match(fn, /p\.set\("scoreHistory", history\.checked \? "1" : "0"\)/);
   assert.match(fn, /p\.set\("autosave", autosave\.value\)/);
   assert.match(src, /^\s*scoreHistory: true,/m, "the page starts with the history off");
 });
 
-test("autosave is never, until somebody chooses", () => {
+test("autosave is every half hour, until somebody chooses", () => {
   const select = html.slice(html.indexOf('<select id="setting-autosave"'));
   const options = [...select.slice(0, select.indexOf("</select>"))
     .matchAll(/<option value="(\d+)">/g)].map((m) => Number(m[1]));
   assert.equal(options[0], 0, "the first choice is not Never");
   assert.ok(options.length > 3 && options.every((v) => v <= 60));
-  assert.match(src, /^\s*autosave: 0,/m);
-  // Asked only where it is on and versions are kept to save into.
-  const on = grab("autosaveOn");
-  assert.match(on, /Number\(state\.autosave\) > 0/);
-  assert.match(on, /state\.scoreHistory !== false/);
-  assert.match(grab("autosaveNow"), /fetch\("\/api\/autosave", \{ method: "POST" \}\)/);
+  // What it is before anybody chooses is one of the choices.
+  assert.ok(options.includes(30), "there is no half hour to choose");
+  assert.match(grab("settingsDialog"), /Number\(now\.autosave \?\? 30\)/);
+});
+
+// The copies are the server's to make, on its own disk. A page that saved
+// the score every so often would be writing to somebody's file without
+// being asked, which is the one thing autosave is not to do.
+test("the page saves nothing by itself", () => {
+  assert.doesNotMatch(src, /\/api\/autosave/);
+  const versions = readFileSync(new URL("./app-versions.js", import.meta.url), "utf8");
+  assert.doesNotMatch(versions, /setInterval|setTimeout/);
+  // And says of a copy that it is one.
+  assert.match(grab("versionPlace"), /v\.local/);
+  assert.match(html, /never in your file/);
 });
 
 test("save asks nothing, and the note has a command and a key of its own", () => {
@@ -125,7 +136,7 @@ test("going back is asked of the server and can be undone", () => {
 test("it is all said in French too", () => {
   for (const en of ["Save with a note…", "Versions…", "Go back to this version",
     "Autosave", "Never", "Show versions…", "Carry a git bundle inside saved",
-    "Saved", "Autosaved", "Files"]) {
+    "Saved", "Autosaved", "Files", "on this computer, not in the file"]) {
     assert.ok(i18n.includes(`"${en}": "`), `no French for ${en}`);
   }
 });

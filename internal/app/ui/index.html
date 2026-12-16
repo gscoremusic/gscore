@@ -1589,9 +1589,10 @@
      app-versions.js. -->
 <dialog id="versions">
   <h2>Versions</h2>
-  <p class="small">Every save of this score, the newest first. Going back to one
-     changes the score in the editor and nothing in the file until it is saved,
-     and that save is one more version: none is lost.</p>
+  <p class="small">Every save of this score, the newest first, and among them the
+     copies autosave keeps on this computer. Going back to one changes the score
+     in the editor and nothing in the file until it is saved, and that save is one
+     more version: none is lost.</p>
   <div id="versions-body">
     <ol id="versions-list" role="listbox" aria-label="Versions"></ol>
     <div id="versions-page" data-no-i18n></div>
@@ -2715,8 +2716,8 @@
              next.</p>
           <p class="small settings-warning" id="setting-score-history-warning" hidden>With
              this off gscore cannot keep track of the history of a score: each save
-             replaces the one before, there is no version to go back to, and a file
-             saved this way loses the versions it had. Autosave stops as well.</p>
+             replaces the one before, there is no version of it to go back to, and a
+             file saved this way loses the versions it had.</p>
           <label class="setting" for="setting-autosave"><span>Autosave</span></label>
           <select id="setting-autosave" class="setting-field">
             <option value="0">Never</option>
@@ -2727,9 +2728,11 @@
             <option value="15">Every 15 minutes</option>
             <option value="30">Every 30 minutes</option>
           </select>
-          <p class="small">Only a score saved once as a .gscore is saved without being
-             asked, when it has had changes for that long. Each autosave is a version
-             like any other, so what it replaces is still in the file.</p>
+          <p class="small">A copy of a changed score, kept without being asked: every
+             30 minutes unless you choose otherwise. The copies are kept on this
+             computer, in gscore’s own folder, and never in your file, which is written
+             only when you save. They are listed with the versions, for a score that
+             has a file.</p>
           <button type="button" data-setting-action="versions">Show versions…</button>
         </div>
         <!-- How a file of several movements is opened. Only where there are

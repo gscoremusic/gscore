@@ -173,9 +173,13 @@ type App struct {
 	// disk. Set by the wrapper every edit goes through and cleared where the
 	// score is written or replaced, so no handler has to remember to.
 	unsaved bool
-	// unsavedAt is when it came to have them, which is what an autosave
-	// waits from. See handleAutosave.
+	// unsavedAt is when it came to have them, which is what the copy kept
+	// without being asked waits from; timedAt and timedGen are when the
+	// last such copy was made, and the count of writes it was made at. See
+	// timedcopies.go.
 	unsavedAt time.Time
+	timedAt   time.Time
+	timedGen  uint64
 	// loaded records that a score has been opened or started here since
 	// the document was made. A document that has had neither, and no edit,
 	// is the empty one gscore opens on: the place a new score or a file
@@ -682,7 +686,6 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/copy", a.handleCopy)
 	mux.HandleFunc("/api/pickfile", a.handlePickFile)
 	mux.HandleFunc("/api/save", a.handleSave)
-	mux.HandleFunc("/api/autosave", a.handleAutosave)
 	mux.HandleFunc("/api/savetogether", a.handleSaveTogether)
 	mux.HandleFunc("/api/movements", a.handleMovements)
 	mux.HandleFunc("/api/exportsymbols", a.handleExportSymbols)

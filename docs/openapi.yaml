@@ -498,12 +498,6 @@ paths:
             itself, in place of "Saved". A save with a note is a version even
             where nothing has changed since the last one. See `/api/versions`.
           schema: { type: string }
-        - name: auto
-          in: query
-          description: >-
-            `1` for a save nobody asked for, which the versions list as
-            "Autosaved".
-          schema: { type: string, enum: ["1"] }
         - name: piano
           in: query
           description: >-
@@ -6025,28 +6019,6 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/UndoState" }
 
-  /api/autosave:
-    post:
-      tags: [score]
-      summary: Save the score to its file, if it is time
-      description: |
-        Asked by the page every so often, where autosave is on. The score is
-        saved where it has had changes for as long as the `autosave` setting
-        says and has a `.gscore` of its own on this machine, saved there once
-        already; and only while its versions are kept, so that what the save
-        replaces is still in the file. The save is the version listed as
-        "Autosaved". Otherwise nothing is written.
-      responses:
-        "200":
-          description: Whether it was saved, and where.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  saved: { type: boolean }
-                  path: { type: string }
-
   /api/versions:
     get:
       tags: [score]
@@ -6057,6 +6029,11 @@ paths:
         `git clone piece.gscore` gives the files of the score, `git log` its
         saves and `git diff` what changed between two of them. This is the
         same list, newest first.
+
+        Among them, each where it falls, are the copies gscore keeps of a
+        changed score without being asked (see the `autosave` setting).
+        Those are marked `local`: they are on this machine and not in the
+        file, and nobody the file is sent to has them.
       responses:
         "200":
           description: The versions, and whether the next save adds one.
@@ -6076,7 +6053,10 @@ paths:
                         id: { type: string, description: The commit, in hexadecimal. }
                         when: { type: string, format: date-time }
                         message: { type: string }
-                        auto: { type: boolean, description: Saved without being asked. }
+                        auto: { type: boolean, description: Kept without being asked. }
+                        local:
+                          type: boolean
+                          description: A copy kept on this machine, and not a version in the file.
                         noted: { type: boolean, description: Saved with a note, which is the message. }
     post:
       tags: [score]
@@ -6223,9 +6203,12 @@ paths:
         - name: autosave
           in: query
           description: >-
-            How many minutes a changed score waits before it is saved to its
-            file without being asked, from 0 (never) to 60. Only a `.gscore`
-            that has been saved once, and only while its versions are kept.
+            How many minutes a changed score waits before a copy of it is
+            kept without being asked, from 0 (never) to 60. It is 30 until
+            something else is chosen. The copies are kept on the machine
+            gscore runs on, in its own folder beside the settings, and not
+            in the score's file, which is written only by a save. Only a
+            score that has a file. See `/api/versions`.
           schema: { type: integer, minimum: 0, maximum: 60 }
         - { name: trackBarlines, in: query, schema: { type: string, enum: ["0", "1"] } }
         - name: firstScore

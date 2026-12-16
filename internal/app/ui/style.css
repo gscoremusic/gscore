@@ -4094,6 +4094,8 @@ dialog .templates-card:hover, dialog .templates-card:focus-visible {
 #versions-list li.chosen button { background: var(--accent-soft); color: var(--paper-ink); }
 .versions-what { font-weight: 600; overflow-wrap: anywhere; }
 .versions-when { font-size: calc(12px * var(--ui-scale)); opacity: .75; }
+/* A copy kept on this computer and not a version in the file. */
+#versions-list li.local .versions-what { font-weight: 400; font-style: italic; }
 /* The page, on paper whatever the screen is set to. */
 #versions-page {
   overflow-y: auto;

@@ -7,14 +7,20 @@
  * Permission is hereby granted, free of charge, under the terms of the MIT
  * licence; see the LICENSE file at the root of this repository.
  *
- * The versions a file keeps of its score: saving with a note, saving
- * without being asked, and looking back.
+ * The versions a file keeps of its score: saving with a note, and looking
+ * back.
  *
  * A .gscore that keeps its history is a git bundle as well as a container,
  * and every save of it is a commit — see internal/app/versions.go. Nothing
  * here knows that. What the page has is a list of saves, each with the time
  * it was made and what it was called, a drawing of any of them, and a way
  * back to one.
+ *
+ * Among the saves are the copies gscore keeps of a changed score without
+ * being asked, every half hour unless that is changed. Those are made by
+ * the server and kept on its machine, not in the file — see
+ * internal/app/timedcopies.go — and nothing here makes one: the page only
+ * lists them, as what they are.
  *
  * A piece of the editor: see app.js for how the pieces fit.
  */
@@ -56,51 +62,6 @@ async function saveWithNote() {
   await saveScore(false, note.trim());
 }
 
-/* ---------- saving without being asked ---------- */
-
-// How often the page asks whether it is time. Whether it is, is the
-// server's to say: it knows how long the score has had its changes.
-const autosaveEvery = 20000;
-let autosaveClock = 0;
-let autosaving = false;
-
-// autosaveOn says whether there is anything to ask about: autosave is set
-// to something, and versions are kept for it to save into.
-function autosaveOn() {
-  return Number(state.autosave) > 0 && state.scoreHistory !== false;
-}
-
-// watchAutosave starts or stops asking, as the settings stand.
-function watchAutosave() {
-  if (autosaveOn() === !!autosaveClock) return;
-  if (autosaveClock) {
-    clearInterval(autosaveClock);
-    autosaveClock = 0;
-    return;
-  }
-  autosaveClock = setInterval(() => void autosaveNow(), autosaveEvery);
-}
-
-// autosaveNow asks the server to save the score if it is time, and says so
-// where it did.
-async function autosaveNow() {
-  // Nor where there is no disk, or the score is only being read.
-  if (autosaving || !autosaveOn() || state.readOnly || !state.info?.local) return;
-  autosaving = true;
-  try {
-    const res = await fetch("/api/autosave", { method: "POST" });
-    if (!res.ok) return; // said the next time somebody saves; tried again meanwhile
-    const d = await res.json();
-    if (!d.saved) return;
-    await loadInfo();
-    status(t("Autosaved") + " " + d.path);
-  } catch (_) {
-    // The server is away. So is everything else, and that is said elsewhere.
-  } finally {
-    autosaving = false;
-  }
-}
-
 /* ---------- looking back ---------- */
 
 // versionName is what a version is called: the note somebody put on it, or
@@ -113,6 +74,12 @@ function versionName(v) {
 function versionTime(v) {
   const d = new Date(v.when);
   return isNaN(d) ? "" : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+// versionPlace says where a version is, for the ones that are not in the
+// file: a copy kept without being asked is on this computer only.
+function versionPlace(v) {
+  return v.local ? t("on this computer, not in the file") : "";
 }
 
 // versionsDialog lists the versions of the score, shows the one chosen and
@@ -157,8 +124,9 @@ async function versionsDialog() {
     what.textContent = versionName(v);
     const when = document.createElement("span");
     when.className = "versions-when";
-    when.textContent = versionTime(v);
+    when.textContent = [versionTime(v), versionPlace(v)].filter(Boolean).join(" · ");
     b.append(what, when);
+    if (v.local) row.classList.add("local");
     b.addEventListener("click", () => void show(v, row));
     row.append(b);
     list.append(row);

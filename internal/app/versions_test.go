@@ -62,7 +62,7 @@ func TestEverySaveOfAScoreIsAVersionOfIt(t *testing.T) {
 		h.note(0, 0, 2, "quarter")
 		save("")
 		h.note(0, 0, 4, "quarter")
-		save("&auto=1")
+		save("")
 		h.note(0, 0, 6, "quarter")
 		save("&note=" + url.QueryEscape("Before the key change"))
 
@@ -74,11 +74,10 @@ func TestEverySaveOfAScoreIsAVersionOfIt(t *testing.T) {
 		if !list[0].Noted || list[0].Message != "Before the key change" {
 			t.Errorf("the save with a note is listed as %+v", list[0])
 		}
-		if !list[1].Auto || list[1].Noted {
-			t.Errorf("the autosave is listed as %+v", list[1])
-		}
-		if list[2].Auto || list[2].Noted || list[2].Message != savedMessage {
-			t.Errorf("the plain save is listed as %+v", list[2])
+		for _, v := range list[1:] {
+			if v.Auto || v.Noted || v.Local || v.Message != savedMessage {
+				t.Errorf("a plain save is listed as %+v", v)
+			}
 		}
 
 		// And they are in the file, which is what is cloned and sent.
@@ -102,7 +101,7 @@ func TestSavingWhatIsAlreadySavedAddsNoVersion(t *testing.T) {
 		h.note(0, 0, 2, "quarter")
 		save("")
 		save("")
-		save("&auto=1")
+		save("")
 		if list, _ := h.versionsOf(); len(list) != 1 {
 			t.Errorf("saving one state three times made %d versions", len(list))
 		}
@@ -173,10 +172,9 @@ func TestAFileKeepsNoVersionsWhereThatIsTurnedOff(t *testing.T) {
 		if SaveScoreHistory() {
 			t.Fatal("the history was turned off and is still on")
 		}
-		// Nothing is saved behind anybody's back where it cannot be had
-		// back.
-		if AutosaveMinutes() != 0 {
-			t.Error("autosave is still on with no history to save into")
+		// The copies kept on this machine are another thing, and go on.
+		if AutosaveMinutes() != 5 {
+			t.Errorf("with no history in the file, autosave is every %d minutes", AutosaveMinutes())
 		}
 		h.note(0, 0, 4, "quarter")
 		save("")
@@ -196,9 +194,6 @@ func TestAFileKeepsNoVersionsWhereThatIsTurnedOff(t *testing.T) {
 		}
 
 		h.post("/api/settings?scoreHistory=1")
-		if AutosaveMinutes() != 5 {
-			t.Errorf("autosave came back as %d minutes", AutosaveMinutes())
-		}
 	})
 }
 
@@ -305,62 +300,206 @@ func TestAPageIsHandedItsVersionsToo(t *testing.T) {
 	})
 }
 
-func TestAChangedScoreIsSavedWithoutBeingAskedWhenThatIsOn(t *testing.T) {
+func TestAChangedScoreIsCopiedWithoutBeingAskedAndItsFileLeftAlone(t *testing.T) {
 	withSettings(t, func() {
 		h, path, save := saver(t)
-		ask := func() bool {
+		now := time.Now()
+		keep := func() bool {
 			t.Helper()
-			return h.post("/api/autosave")["saved"] == true
+			kept, err := h.app.keepTimedCopy(now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return kept
 		}
-		// Left long enough for any setting.
-		wait := func() { h.app.unsavedAt = time.Now().Add(-2 * time.Hour) }
+		later := func(d time.Duration) { now = now.Add(d) }
 
-		h.note(0, 0, 2, "quarter")
-		wait()
-		if ask() {
-			t.Fatal("it is off unless turned on, and the score was saved")
+		// Every half hour, until somebody says otherwise.
+		if AutosaveMinutes() != defaultAutosave || defaultAutosave != 30 {
+			t.Fatalf("nothing chosen, autosave is every %d minutes", AutosaveMinutes())
 		}
-		h.post("/api/settings?autosave=5")
-		// Never saved: there is no file of its own to save into.
-		h.app.filename = path
-		if ask() {
-			t.Fatal("a score with no file yet was written to one")
+
+		// A score never saved has no file to be the copies of.
+		h.note(0, 0, 2, "quarter")
+		later(2 * time.Hour)
+		if keep() {
+			t.Fatal("a score with no file was copied")
 		}
 		save("")
+		onDisk, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
 
+		// Saved, there is nothing to copy; changed this moment, not yet.
+		later(2 * time.Hour)
+		if keep() {
+			t.Error("a score with nothing unsaved was copied")
+		}
 		h.note(0, 0, 4, "quarter")
-		if ask() {
-			t.Error("a change made this moment was saved at once")
+		h.app.unsavedAt = now
+		later(29 * time.Minute)
+		if keep() {
+			t.Error("a change twenty-nine minutes old was copied")
 		}
-		wait()
-		if !ask() {
-			t.Fatal("a change five minutes old and more was not saved")
+		later(time.Minute)
+		if !keep() {
+			t.Fatal("a change half an hour old was not copied")
 		}
-		if h.app.unsaved {
-			t.Error("the score was saved and still says it is not")
+
+		// The file is as the save left it, and the score still has its
+		// changes to save.
+		after, _ := os.ReadFile(path)
+		if !bytes.Equal(onDisk, after) {
+			t.Error("keeping a copy wrote to the score's own file")
 		}
+		if !h.app.unsaved {
+			t.Error("keeping a copy marked the score as saved")
+		}
+		// The copy is in gscore's own folder, beside the settings.
+		dir, err := timedCopiesDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		base, _ := os.UserConfigDir()
+		if !strings.HasPrefix(dir, base) || strings.Contains(dir, "Autosave") {
+			t.Errorf("the copies are kept in %s", dir)
+		}
+		if files, _ := os.ReadDir(dir); len(files) != 1 {
+			t.Fatalf("%d files in the folder of copies", len(files))
+		}
+
+		// Listed with the versions, as what it is: the newest, and local.
 		list, _ := h.versionsOf()
-		if len(list) != 2 || !list[0].Auto {
-			t.Fatalf("the autosave is not a version of its own: %+v", list)
-		}
-		if ask() {
-			t.Error("a score with nothing new was saved again")
+		if len(list) != 2 || !list[0].Auto || !list[0].Local || list[1].Local {
+			t.Fatalf("the versions are listed as %+v", list)
 		}
 
-		// A file of another kind is not written over as a .gscore.
+		// Nothing new, nothing more, however long it is left.
+		later(2 * time.Hour)
+		if keep() {
+			t.Error("a score not changed since its copy was copied again")
+		}
+		// Changed again, it is copied when it is half an hour since the
+		// last copy: at once here, and not again ten minutes on.
 		h.note(0, 0, 6, "quarter")
-		wait()
-		h.app.filename = filepath.Join(t.TempDir(), "piece.musicxml")
-		if ask() {
-			t.Error("a score from another format was autosaved")
+		if !keep() {
+			t.Error("a change made hours after the last copy was not copied")
 		}
-		h.app.filename = path
+		h.note(0, 0, 5, "quarter")
+		later(10 * time.Minute)
+		if keep() {
+			t.Error("a second copy was kept ten minutes after the first")
+		}
+		later(25 * time.Minute)
+		if !keep() {
+			t.Error("the next change was never copied")
+		}
+		if list, _ := h.versionsOf(); len(list) != 4 {
+			t.Fatalf("three copies and a save are listed as %d versions", len(list))
+		}
 
-		// And with no history to save into, nothing is saved behind
-		// anybody's back.
+		// Going back to a copy is going back to a version.
+		list, _ = h.versionsOf()
+		first := list[2]
+		if !first.Local {
+			t.Fatalf("the third of the list is %+v", first)
+		}
+		if page := h.get("/api/versions/page?id=" + first.ID); !strings.Contains(page, "<svg") {
+			t.Error("a copy has no page to look at")
+		}
+		h.post("/api/versions?restore=" + first.ID)
+		if n := countNotes(h.app.score); n != 2 {
+			t.Errorf("back at the first copy the score has %d notes", n)
+		}
+
+		// With the history in the file turned off they are still kept:
+		// they are not in the file.
 		h.post("/api/settings?scoreHistory=0")
-		if ask() {
-			t.Error("it autosaved over a file that keeps no versions")
+		h.note(0, 0, 8, "quarter")
+		later(31 * time.Minute)
+		if !keep() {
+			t.Error("no copy was kept while the file keeps no versions")
+		}
+
+		// And never is never.
+		h.post("/api/settings?autosave=0")
+		if AutosaveMinutes() != 0 {
+			t.Fatalf("turned off, autosave is every %d minutes", AutosaveMinutes())
+		}
+		var told map[string]any
+		if err := json.Unmarshal([]byte(h.get("/api/settings")), &told); err != nil || told["autosave"] != float64(0) {
+			t.Fatalf("the settings report autosave as %v", told["autosave"])
+		}
+		h.note(0, 0, 3, "quarter")
+		later(5 * time.Hour)
+		if keep() {
+			t.Error("it was turned off, and a copy was kept")
+		}
+	})
+}
+
+func TestOnlySoManyCopiesOfAScoreAreKept(t *testing.T) {
+	withSettings(t, func() {
+		h, _, save := saver(t)
+		h.note(0, 0, 2, "quarter")
+		save("")
+		now := time.Now()
+		// A history already as long as is kept, written where the copies go.
+		repo := gitstore.New()
+		for i := 0; i < timedCopiesKept; i++ {
+			h.app.score.Identity.Title = "Take " + itoa(i)
+			var b bytes.Buffer
+			err := gscorefmt.Save{
+				Scores: h.app.book, Symbols: h.app.symbols, History: repo,
+				Message: autosavedMessage, When: now.Add(time.Duration(i) * time.Minute),
+			}.Write(&b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if i == timedCopiesKept-1 {
+				if err := writeTimedCopies(h.app.timedCopiesPath(), b.Bytes()); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if n := len(h.app.timedCopies().Log()); n != timedCopiesKept {
+			t.Fatalf("%d copies to begin with", n)
+		}
+		h.note(0, 0, 4, "quarter")
+		now = now.Add(48 * time.Hour)
+		if kept, err := h.app.keepTimedCopy(now); !kept || err != nil {
+			t.Fatalf("no copy was kept: %v", err)
+		}
+		log := h.app.timedCopies().Log()
+		if len(log) != timedCopiesKept {
+			t.Errorf("one more copy made %d of them", len(log))
+		}
+		// The oldest went, and the newest is this one.
+		if !log[0].When.Equal(now.Truncate(time.Second)) {
+			t.Errorf("the newest copy is dated %v", log[0].When)
+		}
+		if oldest := log[len(log)-1].When; !oldest.After(time.Now().Add(-time.Hour)) || oldest.Before(time.Now().Add(30*time.Second)) {
+			t.Errorf("the oldest copy kept is dated %v", oldest)
+		}
+	})
+}
+
+func TestTwoMovementsOfAFileDoNotShareTheirCopies(t *testing.T) {
+	withSettings(t, func() {
+		h := newHarness(t)
+		h.app.local = true
+		h.app.filename = filepath.Join(t.TempDir(), "Mass.gscore")
+		h.app.movementAt = 1
+		first := h.app.timedCopiesPath()
+		h.app.movementAt = 2
+		if second := h.app.timedCopiesPath(); first == "" || second == first {
+			t.Errorf("the two movements keep their copies in %q and %q", first, second)
+		}
+		// Nor a score on somebody else's machine, which keeps none.
+		h.app.local = false
+		if got := h.app.timedCopiesPath(); got != "" {
+			t.Errorf("a score served to somebody else keeps copies in %s", got)
 		}
 	})
 }

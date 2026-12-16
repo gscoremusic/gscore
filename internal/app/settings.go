@@ -94,11 +94,14 @@ type settings struct {
 	// whatever history the file had is not written again.
 	NoScoreHistory bool `json:"noScoreHistory,omitempty"`
 
-	// Autosave is how many minutes a changed score waits before it is
-	// saved to its file without being asked. Zero is never.
+	// Autosave is how many minutes a changed score waits before a copy of
+	// it is kept without being asked: on this machine, in gscore's own
+	// folder, and not in the score's file. See timedcopies.go.
 	//
-	// Only where the history is kept: saving over somebody's file behind
-	// their back is only safe when what was there can be had back.
+	// Zero is nobody having said, which is every half hour: see
+	// defaultAutosave. Never is therefore not zero but autosaveNever, so
+	// that a settings file from before the choice existed, and one in
+	// which it was never made, both get the default.
 	Autosave int `json:"autosave,omitempty"`
 
 	// Lang is the language the interface is shown in, as a two-letter code.
@@ -630,8 +633,12 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 			s.NoScoreHistory = v[0] == "0"
 		}
 		if v, ok := r.URL.Query()["autosave"]; ok && len(v) > 0 {
+			// Asked for as a number of minutes with 0 for never, and
+			// kept as Settings.Autosave says.
 			n, _ := strconv.Atoi(v[0])
-			s.Autosave = min(max(n, 0), 60)
+			if s.Autosave = min(n, 60); n <= 0 {
+				s.Autosave = autosaveNever
+			}
 		}
 		if v, ok := r.URL.Query()["trackBarlines"]; ok && len(v) > 0 {
 			s.LooseBarlines = v[0] == "0"
@@ -785,7 +792,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		"instrumentFonts":  loadSettings().InstrumentFonts,
 		"scorePDF":         SaveScorePDF(),
 		"scoreHistory":     SaveScoreHistory(),
-		"autosave":         loadSettings().Autosave,
+		"autosave":         autosaveChoice(loadSettings()),
 		"trackBarlines":    TrackBarlines(),
 		"entrySound":       EntrySound(),
 		"offerRecovery":    OfferRecovery(),
@@ -822,16 +829,30 @@ func SaveScorePDF() bool { return !loadSettings().NoScorePDF }
 // SaveScoreHistory says whether a .gscore file keeps its earlier versions.
 func SaveScoreHistory() bool { return !loadSettings().NoScoreHistory }
 
-// AutosaveMinutes is how long a changed score waits before it is saved
-// without being asked, and zero where it never is — which is also the
-// answer while no history is kept. See Settings.Autosave.
-func AutosaveMinutes() int {
-	s := loadSettings()
-	if s.NoScoreHistory {
+// defaultAutosave is how long a changed score waits before a copy of it is
+// kept without being asked, in minutes, until somebody says otherwise.
+// Long enough that the copies are few — two an hour — and short enough
+// that there is one from before whatever went wrong this afternoon.
+const defaultAutosave = 30
+
+// autosaveNever is Settings.Autosave where it has been turned off.
+const autosaveNever = -1
+
+// autosaveChoice is what is chosen, in minutes, with zero for never.
+func autosaveChoice(s settings) int {
+	switch {
+	case s.Autosave == 0:
+		return defaultAutosave
+	case s.Autosave < 0:
 		return 0
 	}
 	return s.Autosave
 }
+
+// AutosaveMinutes is how long a changed score waits before a copy of it is
+// kept without being asked, and zero where none ever is. See
+// Settings.Autosave.
+func AutosaveMinutes() int { return autosaveChoice(loadSettings()) }
 
 // TrackBarlines says whether notes that overflow a bar are moved into the
 // next one.
