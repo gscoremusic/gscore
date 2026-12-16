@@ -94,7 +94,7 @@ test("the settings choose what the reader runs on", () => {
 });
 
 test("the words are in French", () => {
-  for (const s of ["Import", "Pictures of pages…", "From the web…", "The order of the pages", "Reading scanned pages", "Run it on", "A command of my own"]) {
+  for (const s of ["Import", "Pictures of pages…", "From the web…", "The order of the pages", "Scanned pages", "Run it on", "A command of my own"]) {
     assert.ok(fr.includes(`"${s}":`), `${s} has no French`);
   }
 });

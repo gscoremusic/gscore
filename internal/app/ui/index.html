@@ -2631,97 +2631,192 @@
      is here is about the program rather than about any one piece. -->
 <dialog id="settings">
   <h2>Settings</h2>
+  <!-- One page for each part of the program, in the order a person meets
+       them: starting it, writing, hearing, looking. Everything gscore keeps
+       between sessions is here, including the ones also on a menu, and the
+       settings that are a dialog of their own are a button to that dialog
+       rather than a second copy of it. The drawings are filled in from
+       MENU_DRAWINGS, so a page looks like the menu entries it gathers. -->
+  <div class="settings-tabs setup-tabs" role="tablist">
+    <button type="button" role="tab" data-page="general" data-drawing="settings"><span>General</span></button>
+    <button type="button" role="tab" data-page="writing" data-drawing="draw-symbol"><span>Writing</span></button>
+    <button type="button" role="tab" data-page="playback" data-drawing="playback-sound"><span>Playback</span></button>
+    <button type="button" role="tab" data-page="appearance" data-drawing="review-colours"><span>Appearance</span></button>
+    <button type="button" role="tab" data-page="scanning" data-drawing="import-images"><span>Scanned pages</span></button>
+    <button type="button" role="tab" data-page="assistant" data-drawing="chat-prompt" data-needs-assistant hidden><span>Assistant</span></button>
+  </div>
   <form method="dialog">
-    <label class="setting" for="setting-lang"><span>Language</span></label>
-    <select id="setting-lang" class="setting-field"></select>
-    <p class="small">The language the menus and panels are written in.</p>
-    <hr>
-    <label class="setting"><input type="checkbox" id="setting-score-pdf">
-      <span>Carry a PDF inside saved <code>.gscore</code> files</span></label>
-    <p class="small">A <code>.gscore</code> is a container. With this on it holds a
-       PDF of the score as well as the music, so the same file renamed
-       <code>.pdf</code> opens in anything that reads one — and anybody you send it
-       to can read the score without gscore. With it off the file holds the music
-       alone, and saving is quicker on a long piece.</p>
-    <hr>
-    <label class="setting"><input type="checkbox" id="setting-entry-sound">
-      <span>Sound each note as it is written</span></label>
-    <p class="small">A note is played the moment it is typed or clicked in, so a
-       wrong one is heard where it is made rather than three bars later. It uses
-       the editor’s own voices and not the soundfont, so that it answers at once;
-       turn it off to write in silence.</p>
-    <hr>
-    <label class="setting"><input type="checkbox" id="setting-offer-recovery">
-      <span>Offer unsaved work back when gscore starts</span></label>
-    <p class="small">When gscore was stopped before a score was saved, it asks at
-       start-up whether to open it again. Turned off, it does not ask; the copies
-       are kept, and are offered again once this is turned back on.</p>
-    <hr>
-    <!-- How a file of several movements is opened. Only where there are
-         tabs to open them in: see chooseMovements. -->
-    <div id="setting-movements-row" data-needs-tabs hidden>
-      <label class="setting" for="setting-movements"><span>A file of several movements opens</span></label>
-      <select id="setting-movements" class="setting-field">
-        <option value="ask">Ask each time</option>
-        <option value="tabs">Each in a tab of its own</option>
-        <option value="together">One under another, in one tab</option>
-      </select>
-      <p class="small">A Dorico project of several flows, or a
-         <code>.gscore</code> saved with several movements in it. A book of
-         tunes is always one document.</p>
-      <hr>
-    </div>
-    <h3 class="small">Reading scanned pages</h3>
-    <p class="small">A photographed or scanned page — a PNG or a JPEG — is read
-       by homr, a separate program gscore runs for you. With uv installed it is
-       fetched the first time it is needed. Choose the graphics card when there
-       is an NVIDIA one, or give the command yourself.</p>
-    <div class="ai-grid">
-      <label for="setting-scan">Run it on</label>
-      <select id="setting-scan">
-        <option value="cpu">The processor</option>
-        <option value="cuda">An NVIDIA graphics card</option>
-        <option value="custom">A command of my own</option>
-      </select>
-      <label for="setting-scan-command" id="setting-scan-command-label">Command</label>
-      <input type="text" id="setting-scan-command" autocomplete="off" spellcheck="false"
-        placeholder="uvx --from 'homr[cpu]' homr">
-    </div>
-    <div class="small" id="setting-scan-status"></div>
-    <div id="setting-assistant" data-needs-assistant hidden>
-      <hr>
-      <h3 class="small">Assistant</h3>
-      <p class="small">The model that writes music when asked in the chat
-         prompt, and where it is. The key is kept in gscore’s own settings
-         on this machine and sent to nobody but the service.</p>
-      <div class="ai-grid">
-        <label for="setting-ai-provider">Service</label>
-        <select id="setting-ai-provider">
-          <option value="openai">OpenAI</option>
-          <option value="anthropic">Anthropic</option>
-          <option value="mistral">Mistral</option>
-          <option value="local">Local model</option>
-        </select>
-        <label for="setting-ai-url">Address</label>
-        <input type="url" id="setting-ai-url" autocomplete="off"
-          placeholder="http://localhost:11434/v1">
-        <label for="setting-ai-key">API key</label>
-        <input type="password" id="setting-ai-key" autocomplete="off">
-        <label for="setting-ai-pick">Model</label>
-        <div class="ai-row">
-          <select id="setting-ai-pick"></select>
-          <button type="button" id="setting-ai-list">List models</button>
+    <section class="settings-page" data-page="general" role="tabpanel">
+      <div class="settings-grid">
+        <label class="settings-head" for="setting-lang">Language</label>
+        <div>
+          <select id="setting-lang" class="setting-field"></select>
+          <p class="small">The language the menus and panels are written in.</p>
         </div>
-        <label for="setting-ai-model" class="small">or type one</label>
-        <input type="text" id="setting-ai-model" autocomplete="off"
-          placeholder="a model the list does not show">
-        <!-- How long a request is given before it is given up on: a whole
-             score rewritten for a band takes a big model minutes. -->
-        <label for="setting-ai-timeout">Wait up to (minutes)</label>
-        <input type="number" id="setting-ai-timeout" min="1" max="120" step="1" value="10">
+        <div class="settings-head">At start-up</div>
+        <div>
+          <label class="setting"><input type="checkbox" id="setting-offer-recovery">
+            <span>Offer unsaved work back when gscore starts</span></label>
+          <p class="small">When gscore was stopped before a score was saved, it asks at
+             start-up whether to open it again. Turned off, it does not ask; the copies
+             are kept, and are offered again once this is turned back on.</p>
+          <label class="setting"><input type="checkbox" id="setting-first-score">
+            <span>Show the guide to a first score</span></label>
+          <p class="small">The guide also stays on the Help menu as Write your first score.</p>
+        </div>
+        <div class="settings-head">Saving</div>
+        <div>
+          <label class="setting"><input type="checkbox" id="setting-score-pdf">
+            <span>Carry a PDF inside saved <code>.gscore</code> files</span></label>
+          <p class="small">A <code>.gscore</code> is a container. With this on it holds a
+             PDF of the score as well as the music, so the same file renamed
+             <code>.pdf</code> opens in anything that reads one — and anybody you send it
+             to can read the score without gscore. With it off the file holds the music
+             alone, and saving is quicker on a long piece.</p>
+        </div>
+        <!-- How a file of several movements is opened. Only where there are
+             tabs to open them in: see chooseMovements. -->
+        <div class="settings-head" data-needs-tabs hidden>Opening</div>
+        <div id="setting-movements-row" data-needs-tabs hidden>
+          <label class="setting" for="setting-movements"><span>A file of several movements opens</span></label>
+          <select id="setting-movements" class="setting-field">
+            <option value="ask">Ask each time</option>
+            <option value="tabs">Each in a tab of its own</option>
+            <option value="together">One under another, in one tab</option>
+          </select>
+          <p class="small">A Dorico project of several flows, or a
+             <code>.gscore</code> saved with several movements in it. A book of
+             tunes is always one document.</p>
+        </div>
       </div>
-      <div class="small" id="setting-ai-status"></div>
-    </div>
+    </section>
+
+    <section class="settings-page" data-page="writing" role="tabpanel">
+      <div class="settings-grid">
+        <div class="settings-head">Writing</div>
+        <div>
+          <label class="setting"><input type="checkbox" id="setting-entry-sound">
+            <span>Sound each note as it is written</span></label>
+          <p class="small">A note is played the moment it is typed or clicked in, so a
+             wrong one is heard where it is made rather than three bars later. It uses
+             the editor’s own voices and not the soundfont, so that it answers at once;
+             turn it off to write in silence.</p>
+          <label class="setting"><input type="checkbox" id="setting-track-barlines">
+            <span>Keep bars to the meter</span></label>
+          <p class="small">What will not fit in a bar moves into the next one. Turned
+             off, notes stay in the bar they are typed in, for copying out old music
+             whose bars do not add up.</p>
+        </div>
+        <div class="settings-head">Keys</div>
+        <div>
+          <button type="button" data-setting-action="shortcuts">Keyboard shortcuts</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-page" data-page="playback" role="tabpanel">
+      <div class="settings-grid">
+        <div class="settings-head" data-needs-instruments hidden>Sound</div>
+        <div data-needs-instruments hidden>
+          <button type="button" data-setting-action="playback-sound">Playback sound…</button>
+          <p class="small">The soundfont the score plays through.</p>
+        </div>
+        <div class="settings-head">Chord symbols</div>
+        <div>
+          <button type="button" data-setting-action="chord-sound">Chord symbols…</button>
+          <p class="small">Whether chord symbols are heard, and how.</p>
+        </div>
+        <div class="settings-head">Sound delay</div>
+        <div>
+          <button type="button" data-setting-action="sound-delay">Sound delay…</button>
+          <span class="small" id="setting-play-lag"></span>
+          <p class="small">How far behind the picture the sound comes out, for wireless
+             headphones and speakers whose delay the browser does not report.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-page" data-page="appearance" role="tabpanel">
+      <div class="settings-grid">
+        <label class="settings-head" for="setting-ui-scale">Interface size</label>
+        <div>
+          <select id="setting-ui-scale" class="setting-field"></select>
+          <p class="small">How big the menus, the palette and the panels are drawn. The
+             score has a zoom of its own.</p>
+        </div>
+        <div class="settings-head">Notes</div>
+        <div>
+          <button type="button" data-setting-action="note-colours">Note colours…</button>
+          <p class="small">A colour for each note name, for a reader still learning the
+             lines.</p>
+        </div>
+        <div class="settings-head">Review marks</div>
+        <div>
+          <label class="setting"><input type="checkbox" id="setting-review-marks">
+            <span>Show the marks</span></label>
+          <button type="button" data-setting-action="review-colours">Review colours…</button>
+          <p class="small">The tints behind bars marked good, to check or to fix. On the
+             screen only: nothing printed carries them.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-page" data-page="scanning" role="tabpanel">
+      <div class="settings-grid">
+        <label class="settings-head" for="setting-scan">Run it on</label>
+        <div>
+          <select id="setting-scan">
+            <option value="cpu">The processor</option>
+            <option value="cuda">An NVIDIA graphics card</option>
+            <option value="custom">A command of my own</option>
+          </select>
+          <p class="small">A photographed or scanned page — a PNG or a JPEG — is read
+             by homr, a separate program gscore runs for you. With uv installed it is
+             fetched the first time it is needed. Choose the graphics card when there
+             is an NVIDIA one, or give the command yourself.</p>
+        </div>
+        <label class="settings-head" for="setting-scan-command" id="setting-scan-command-label">Command</label>
+        <input type="text" id="setting-scan-command" autocomplete="off" spellcheck="false"
+          placeholder="uvx --from 'homr[cpu]' homr">
+        <div class="small" id="setting-scan-status"></div>
+      </div>
+    </section>
+
+    <section class="settings-page" data-page="assistant" role="tabpanel">
+      <div id="setting-assistant" data-needs-assistant hidden>
+        <p class="small">The model that writes music when asked in the chat
+           prompt, and where it is. The key is kept in gscore’s own settings
+           on this machine and sent to nobody but the service.</p>
+        <div class="ai-grid">
+          <label for="setting-ai-provider">Service</label>
+          <select id="setting-ai-provider">
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Anthropic</option>
+            <option value="mistral">Mistral</option>
+            <option value="local">Local model</option>
+          </select>
+          <label for="setting-ai-url">Address</label>
+          <input type="url" id="setting-ai-url" autocomplete="off"
+            placeholder="http://localhost:11434/v1">
+          <label for="setting-ai-key">API key</label>
+          <input type="password" id="setting-ai-key" autocomplete="off">
+          <label for="setting-ai-pick">Model</label>
+          <div class="ai-row">
+            <select id="setting-ai-pick"></select>
+            <button type="button" id="setting-ai-list">List models</button>
+          </div>
+          <label for="setting-ai-model" class="small">or type one</label>
+          <input type="text" id="setting-ai-model" autocomplete="off"
+            placeholder="a model the list does not show">
+          <!-- How long a request is given before it is given up on: a whole
+               score rewritten for a band takes a big model minutes. -->
+          <label for="setting-ai-timeout">Wait up to (minutes)</label>
+          <input type="number" id="setting-ai-timeout" min="1" max="120" step="1" value="10">
+        </div>
+        <div class="small" id="setting-ai-status"></div>
+      </div>
+    </section>
+
     <div class="ask-buttons">
       <button value="ok" type="submit" class="primary">Done</button>
     </div>

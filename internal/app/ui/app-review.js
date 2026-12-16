@@ -235,8 +235,75 @@ async function noteColoursDialog() {
   status("Ready");
 }
 
+// settingsPage is the page of the settings shown last, so that the window
+// opens where it was left: somebody changing two things on one page in an
+// afternoon should not have to find the page twice.
+let settingsPage = "general";
+
+// showSettingsPage turns to one page of the settings window.
+//
+// By a class and not the hidden attribute, because hidden is already what
+// says a part of the window does not apply here at all (no tabs to open
+// movements in, no assistant): one attribute for two meanings, and turning
+// to a page would bring back a part that should not be there.
+function showSettingsPage(name) {
+  const tabs = $$("#settings .settings-tabs [data-page]");
+  // A page whose tab is not offered here is no page to open on.
+  if (!tabs.some((b) => b.dataset.page === name && !b.hidden)) name = "general";
+  settingsPage = name;
+  for (const b of tabs) {
+    const on = b.dataset.page === name;
+    b.setAttribute("aria-selected", on ? "true" : "false");
+    b.tabIndex = on ? 0 : -1;
+  }
+  for (const p of $$("#settings .settings-page")) {
+    p.classList.toggle("shown", p.dataset.page === name);
+  }
+}
+
+// settingsTabs draws the tabs and makes them turn the pages, once.
+//
+// The drawings are the menu's own, from MENU_DRAWINGS, so a page looks like
+// the entries it gathers. The arrow keys move along the row, which is what a
+// row of tabs does everywhere else.
+function settingsTabs() {
+  const row = $("#settings .settings-tabs");
+  if (!row || row.dataset.ready) return;
+  row.dataset.ready = "1";
+  for (const b of row.querySelectorAll("[data-page]")) {
+    const body = MENU_DRAWINGS[b.dataset.drawing];
+    if (body) b.insertAdjacentHTML("afterbegin", menuDrawing(body));
+    b.addEventListener("click", () => showSettingsPage(b.dataset.page));
+  }
+  row.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    const shown = [...row.querySelectorAll("[data-page]")].filter((b) => !b.hidden);
+    const at = shown.findIndex((b) => b.dataset.page === settingsPage);
+    const next = shown[(at + (e.key === "ArrowRight" ? 1 : shown.length - 1)) % shown.length];
+    if (!next) return;
+    e.preventDefault();
+    showSettingsPage(next.dataset.page);
+    next.focus();
+  });
+  // The settings that are a dialog of their own are opened from here as
+  // they are from the menu: the same command, so there is one of each.
+  for (const b of $$("#settings [data-setting-action]")) {
+    b.addEventListener("click", async () => {
+      await action(b.dataset.settingAction);
+      showPlayLag();
+    });
+  }
+}
+
+// showPlayLag says what the sound delay is set to, beside its button.
+function showPlayLag() {
+  const out = $("#setting-play-lag");
+  if (out) out.textContent = `${state.playLag || 0} ms`;
+}
+
 async function settingsDialog() {
   const dlg = $("#settings");
+  settingsTabs();
   const pdf = $("#setting-score-pdf");
   const hear = $("#setting-entry-sound");
   const recover = $("#setting-offer-recovery");
@@ -247,6 +314,38 @@ async function settingsDialog() {
   pdf.checked = now.scorePDF !== false;
   if (hear) hear.checked = now.entrySound !== false;
   if (recover) recover.checked = now.offerRecovery !== false;
+
+  // The settings that are also on a menu take effect as they are changed,
+  // through the same calls the menu makes, so the menu's tick and the box
+  // here cannot disagree.
+  const guide = $("#setting-first-score");
+  if (guide) {
+    guide.checked = now.firstScore !== false;
+    guide.onchange = () => void firstScoreShowAtStart(guide.checked);
+  }
+  const meter = $("#setting-track-barlines");
+  if (meter) {
+    meter.checked = state.trackBarlines !== false;
+    meter.onchange = () => void setTrackBarlines(meter.checked);
+  }
+  const marks = $("#setting-review-marks");
+  if (marks) {
+    marks.checked = !!state.review.show;
+    marks.onchange = () => void showReviews(marks.checked);
+  }
+  const size = $("#setting-ui-scale");
+  if (size) {
+    size.innerHTML = "";
+    for (const v of UI_SCALES) {
+      const o = document.createElement("option");
+      o.value = String(v);
+      o.textContent = v === 1 ? t("Designed size") : Math.round(v * 100) + "%";
+      size.append(o);
+    }
+    size.value = String(UI_SCALES.find((v) => Math.abs(v - state.uiScale) < 1e-6) ?? 1);
+    size.onchange = () => void setUIScale(Number(size.value));
+  }
+  showPlayLag();
   // How a file of several movements is opened: asked, until it is said here
   // or in the question itself.
   const movements = $("#setting-movements");
@@ -288,6 +387,7 @@ async function settingsDialog() {
     langBox.value = languageChoice();
   }
 
+  showSettingsPage(settingsPage);
   await new Promise((resolve) => {
     const done = () => {
       dlg.removeEventListener("close", done);
