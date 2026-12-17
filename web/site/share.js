@@ -56,8 +56,13 @@
 
   // The formats a link may carry, by the one letter that names it in the
   // fragment and the extension gscore opens it as.
-  const KINDS = { a: "abc", m: "mxl", x: "musicxml", g: "gscore", s: "mscz" };
-  const LETTER = { abc: "a", mxl: "m", musicxml: "x", gscore: "g", mscz: "s" };
+  //
+  // l is gscore's own link: the score packed by the core, which also
+  // unpacks it (see internal/format/gscore/link.go). It comes as "ul",
+  // bytes to be passed on untouched, and is what File > Share as a link…
+  // writes. Only the editor reads it — the core is what knows how.
+  const KINDS = { a: "abc", m: "mxl", x: "musicxml", g: "gscore", s: "mscz", l: "gslink" };
+  const LETTER = { abc: "a", mxl: "m", musicxml: "x", gscore: "g", mscz: "s", gslink: "l" };
 
   /*
    * encode packs a score into the text that goes after the #.

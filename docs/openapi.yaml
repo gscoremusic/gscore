@@ -318,7 +318,7 @@ paths:
         - name: name
           in: query
           required: true
-          description: The filename, for its extension. `.abc`, `.gscore`, `.gmn` (GUIDO), `.mscz`, `.mscx`, `.musicxml`, `.xml`, `.mxl`, `.nwctxt`, `.nwc`, `.musx`, Guitar Pro as `.gp3`, `.gp4` or `.gp5`, Power Tab as `.ptb`, and ASCII tablature as `.tab`, `.btab` or `.txt`.
+          description: The filename, for its extension. `.abc`, `.gscore`, `.gmn` (GUIDO), `.mscz`, `.mscx`, `.musicxml`, `.xml`, `.mxl`, `.nwctxt`, `.nwc`, `.musx`, Guitar Pro as `.gp3`, `.gp4` or `.gp5`, Power Tab as `.ptb`, ASCII tablature as `.tab`, `.btab` or `.txt`, and `.gslink`, the packed score a shared link carries (see `/api/share`), which opens as the `.gscore` it was.
           schema: { type: string }
       requestBody:
         required: true
@@ -779,6 +779,36 @@ paths:
               schema: { type: string }
         "400": { $ref: "#/components/responses/Error" }
 
+  /api/share:
+    get:
+      tags: [export]
+      summary: The score as the text of a link
+      description: |
+        Every movement of the score, its instruments, transpositions, drum
+        keys and drawn symbols, packed into the text that goes after `#s=`
+        in an address of the web editor: `https://gscore.music/app/#s=…`.
+        Opening that address opens the score; nothing is uploaded, since the
+        part of an address after the `#` never reaches a server.
+
+        The packing is the score.json of a `.gscore`, written compact and
+        deflated against a fixed dictionary; the cover, fonts, comments and
+        view are left behind. `bytes` is the packed size before base64, for
+        the caller to judge whether the link is short enough for where it is
+        going: browsers open up to about a million characters, and some mail
+        and chat programs cut a link of more than a few thousand.
+      responses:
+        "200":
+          description: The link text.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  s: { type: string, description: "The value for `#s=`." }
+                  bytes: { type: integer }
+                  movements: { type: integer }
+        "409":
+          description: The score is locked with a password, and a link would carry it in the clear.
   /api/page:
     get:
       tags: [export]

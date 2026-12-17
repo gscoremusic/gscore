@@ -1608,6 +1608,9 @@ async function action(name) {
     case "save-page":
       await exportPage();
       break;
+    case "share-link":
+      await shareLink();
+      break;
     case "save-midi":
       await exportMIDI();
       break;

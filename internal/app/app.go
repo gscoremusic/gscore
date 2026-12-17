@@ -633,6 +633,7 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/textfonts", a.handleTextFonts)
 	mux.HandleFunc("/api/textfont", a.handleTextFont)
 	mux.HandleFunc("/api/page", a.handlePage)
+	mux.HandleFunc("/api/share", a.handleShare)
 	mux.HandleFunc("/api/midi", a.handleMIDI)
 	mux.HandleFunc("/api/convert", a.handleConvert)
 	mux.HandleFunc("/api/record", a.handleRecord)
@@ -1621,6 +1622,16 @@ func (a *App) handleOpen(w http.ResponseWriter, r *http.Request) {
 	}
 	password := passwordOf(r)
 	reader := pdfReaderParam(r)
+	// A score out of a link is a .gscore once it is unpacked, and is opened
+	// as one. See share.go.
+	fromLink := isLinkName(name)
+	if fromLink {
+		if body, err = unpackLink(body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		name = "shared.gscore"
+	}
 	// Slowly, because a picture of a page — a PNG, or a PDF that turns out
 	// to be a scan — is read by the page reader, which takes a minute a
 	// page. See slowreply.go.
@@ -1639,6 +1650,9 @@ func (a *App) handleOpen(w http.ResponseWriter, r *http.Request) {
 			scores, err = a.readScores(name, body, password)
 			if len(scores) == 0 {
 				return nil, err
+			}
+			if fromLink {
+				name = linkName(scores[0])
 			}
 		}
 		a.lock()

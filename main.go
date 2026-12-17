@@ -77,6 +77,7 @@ func main() {
 		out         = flag.String("o", "", "render to this file and exit; .pdf or .svg, by the extension")
 		convert     = flag.String("convert", "", "convert the input to this file and exit; the format follows the extension")
 		describe    = flag.Bool("describe", false, "print what the score contains and exit")
+		share       = flag.Bool("share", false, "print a link that opens the score in the web editor, with its instruments, and exit")
 		notation    = flag.Bool("notation", false,
 			"put a staff of pitches above every tab staff, joined to it")
 		port     = flag.Int("port", 0, "serve the editor on this port (0 picks a free one)")
@@ -155,7 +156,7 @@ func main() {
 	// A folder rather than a file, so before anything is loaded. Named
 	// on its own, a folder is looked through the same way: there is
 	// nothing else to do with one.
-	if !*gallery && flag.NArg() == 1 && *out == "" && *convert == "" && !*describe && len(addTags) == 0 {
+	if !*gallery && flag.NArg() == 1 && *out == "" && *convert == "" && !*describe && !*share && len(addTags) == 0 {
 		if info, err := os.Stat(flag.Arg(0)); err == nil && info.IsDir() {
 			*gallery = true
 		}
@@ -347,6 +348,11 @@ func main() {
 		fmt.Printf("wrote %s\n", *out)
 	case *describe:
 		describeScore(score)
+	case *share:
+		if err := printShareLink(scores, symbolsIn(path)); err != nil {
+			fmt.Fprintf(os.Stderr, "gscore: %v\n", err)
+			os.Exit(1)
+		}
 	default:
 		mode := app.Native
 		if *browser {
@@ -973,6 +979,32 @@ func shapeCount(lay *engrave.Layout) int {
 	}
 	return len(lay.Glyphs) + len(lay.Lines) + len(lay.Texts) +
 		len(lay.Curves) + len(lay.Circles) + len(lay.Quads)
+}
+
+// printShareLink prints the link File > Share as a link… would give: the web
+// editor's address with every movement of the score packed onto the end of
+// it. A score too big for an address is refused, saying by how much, rather
+// than printed as a link that the site would answer with an error.
+func printShareLink(scores []*model.Score, symbols *symbol.Registry) error {
+	if len(scores) == 0 {
+		return fmt.Errorf("-share needs a score")
+	}
+	packed, err := gscorefmt.WriteLink(scores, symbols)
+	if err != nil {
+		return err
+	}
+	link := gscorefmt.LinkBase + gscorefmt.LinkText(packed)
+	if len(link) > gscorefmt.LinkMaxURL {
+		return fmt.Errorf("too big to share as a link: %d characters, "+
+			"and a browser opens at most about %d", len(link), gscorefmt.LinkMaxURL)
+	}
+	// On stderr, so that the link alone is what a script gets.
+	if len(link) > gscorefmt.LinkLongURL {
+		fmt.Fprintf(os.Stderr, "gscore: a long link, %d characters: some mail "+
+			"and chat programs cut links that long\n", len(link))
+	}
+	fmt.Println(link)
+	return nil
 }
 
 func describeScore(s *model.Score) {

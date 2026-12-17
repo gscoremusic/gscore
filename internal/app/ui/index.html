@@ -103,6 +103,10 @@
           <button data-action="save-video" data-needs-instruments hidden><span>Video…</span></button>
         </div>
       </div>
+      <!-- The score as a link to the web editor. Whoever opens it has the
+           score, every staff on its own instrument; nothing is uploaded,
+           because the music is the link. See share.go. -->
+      <button data-action="share-link"><span>Share as a link…</span></button>
       <hr>
       <button data-action="print"><span>Print…</span><kbd>P</kbd></button>
       <hr>
@@ -1513,6 +1517,20 @@
     <div class="ask-buttons">
       <button value="ok" type="submit" class="primary" id="ask-ok">OK</button>
       <button value="cancel" type="submit" formnovalidate>Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- File > Share as a link. The link, ready to copy; or, for a score too
+     long to go in an address, why there is none. See shareLink. -->
+<dialog id="share">
+  <h2>Share as a link</h2>
+  <p class="small" id="share-note"></p>
+  <form method="dialog">
+    <input type="text" id="share-link" readonly spellcheck="false" autocomplete="off">
+    <div class="ask-buttons">
+      <button type="button" class="primary" id="share-copy">Copy the link</button>
+      <button value="cancel" type="submit" formnovalidate>Close</button>
     </div>
   </form>
 </dialog>

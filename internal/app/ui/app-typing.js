@@ -171,6 +171,10 @@ const MENU_DRAWINGS = {
   "save-svg": '<path d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/>' +
     '<path d="M13.5 3v5.5H19"/><path d="M8 17.5c1.6-5 6.4-5 8 0"/>' +
     '<circle cx="8" cy="17.5" r="1.3"/><circle cx="16" cy="17.5" r="1.3"/>',
+  /* A link: two rings of a chain, which is what every program draws for
+   * one and so what somebody looks for. */
+  "share-link": '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/>' +
+    '<path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
   "save-page": '<rect x="3" y="5" width="18" height="14" rx="2"/>' +
     '<path d="M3 9h18"/><circle cx="6.3" cy="7" r=".9"/><circle cx="9.1" cy="7" r=".9"/>',
   "save-musicxml": '<path d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/>' +

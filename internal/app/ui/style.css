@@ -1372,6 +1372,19 @@ body.player #canvas text.g[data-ref] { cursor: default; }
   outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
+#share { min-width: 360px; max-width: 520px; }
+#share h2 { margin: 0 0 6px; font-size: calc(15px * var(--ui-scale)); }
+#share-link {
+  width: 100%;
+  box-sizing: border-box;
+  font: calc(11px * var(--ui-scale)) ui-monospace, Menlo, monospace;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper);
+  color: #111;
+}
+#share-link[hidden], #share-copy[hidden] { display: none; }
 .ask-buttons {
   display: flex;
   justify-content: flex-end;

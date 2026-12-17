@@ -267,6 +267,29 @@ func collect(scores []*model.Score, symbols *symbol.Registry, names []string) ([
 		}
 	}
 
+	drawn, err := symbolEntries(symbols, names)
+	if err != nil {
+		return nil, err
+	}
+	return append(entries, drawn...), nil
+}
+
+// symbolEntries is the symbols part of a container: each drawing the names
+// ask for, then the index that says what they are. Nothing where there are
+// none. A shared link carries them the same way: see link.go.
+func symbolEntries(symbols *symbol.Registry, names []string) ([]entry, error) {
+	var entries []entry
+	put := func(name string, data []byte) error {
+		entries = append(entries, entry{name, data})
+		return nil
+	}
+	putJSON := func(name string, v any) error {
+		b, err := json.MarshalIndent(v, "", "  ")
+		if err != nil {
+			return err
+		}
+		return put(name, append(b, '\n'))
+	}
 	if symbols != nil && len(names) > 0 {
 		index := make([]symbolEntry, 0, len(names))
 		for _, name := range names {

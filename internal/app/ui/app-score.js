@@ -1435,6 +1435,102 @@ async function exportPage() {
   status("Exported a web page");
 }
 
+/*
+ * shareLink puts the score in a link to the web editor.
+ *
+ * The core packs it — every staff with its instrument, its transposition
+ * and its drums, the program's own format squeezed against a dictionary:
+ * see share.go — and this puts it on the end of the editor's address, as
+ * #s=. Whoever opens the address has the score; boot.js reads it out of
+ * the address and opens it. Nothing is uploaded anywhere: the part of an
+ * address after the # is never sent to the server.
+ *
+ * Which is also why a link can be long. The only limit is what a browser
+ * will open, and a score past it is said not to fit, rather than handed
+ * over as a link that fails in somebody else's browser where nobody can
+ * see why. A link that fits but is long is said to be long, because some
+ * mail and chat programs cut long addresses on the way.
+ */
+const SHARE_BASE = "https://gscore.music/app/";
+// Chrome opens two million characters, Firefox one. gscore -share holds a
+// link to the same numbers: LinkMaxURL and LinkLongURL in
+// internal/format/gscore/link.go.
+const SHARE_MAX_URL = 1000000;
+const SHARE_LONG_URL = 8000;
+
+async function shareLink() {
+  const dlg = $("#share");
+  const input = $("#share-link");
+  const copy = $("#share-copy");
+  const note = $("#share-note");
+  status("Packing the score into a link…");
+  const res = await fetch("/api/share");
+  if (!res.ok) {
+    status("Could not share: " + (await res.text()).trim());
+    return;
+  }
+  const d = await res.json();
+  const link = SHARE_BASE + "#s=" + d.s;
+  const fits = link.length <= SHARE_MAX_URL;
+  input.value = fits ? link : "";
+  input.hidden = !fits;
+  copy.hidden = !fits;
+  if (fits) {
+    note.textContent = "Whoever opens this link has the score in the web editor, " +
+      "every staff on its own instrument. Nothing is uploaded: the music is " +
+      `in the link itself (${link.length.toLocaleString()} characters).`;
+    if (link.length > SHARE_LONG_URL) {
+      note.textContent += " That is a long link: some mail and chat programs " +
+        "cut long links short. If it arrives broken, send the .gscore file instead.";
+    }
+  } else {
+    // How much too long, so that somebody can tell a score that nearly
+    // fits from one that never will.
+    note.textContent = "This score is too big to share as a link. Packed as " +
+      `small as it goes it is ${link.length.toLocaleString()} characters, and a ` +
+      `browser opens at most about ${SHARE_MAX_URL.toLocaleString()}. ` +
+      "Send the .gscore file instead (File > Save as…).";
+  }
+  copy.onclick = async () => {
+    if (await copyText(input)) {
+      status("The link is on the clipboard");
+      dlg.close("ok");
+    } else {
+      // Left selected, for a ⌘C that no script is allowed to press.
+      input.focus();
+      input.select();
+      status("Could not reach the clipboard: the link is selected, copy it from there");
+    }
+  };
+  if (!dlg.open) dlg.showModal();
+  if (fits) {
+    input.focus();
+    input.select();
+  }
+  status(fits ? "Ready" : "Too big to share as a link");
+}
+
+// copyText puts what an input holds on the clipboard, by whichever way this
+// browser or web view allows: the clipboard API where there is one, the old
+// copy command on a selection where there is not.
+async function copyText(input) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(input.value);
+      return true;
+    }
+  } catch (_) {
+    // Refused: a web view without permission. Try the old way.
+  }
+  try {
+    input.focus();
+    input.select();
+    return document.execCommand("copy");
+  } catch (_) {
+    return false;
+  }
+}
+
 // exportAs writes the score through one of the exporters the core
 // registers, by the extension that names it.
 //
