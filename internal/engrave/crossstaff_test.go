@@ -448,3 +448,88 @@ func TestACrossStaffBeamHangsBetweenTheStaves(t *testing.T) {
 		t.Errorf("the beam is at %.2f; the middle between the staves is %.2f", top, mid)
 	}
 }
+
+// The left hand's figure of the polyphony acid test: two notes on the bass
+// staff, two written up on the treble, under one beam.
+func climbingFigure() []model.Element {
+	var els []model.Element
+	for i, n := range []*model.Note{
+		eighth(model.StepC, 3), eighth(model.StepG, 3),
+		eighth(model.StepE, 4), eighth(model.StepG, 4),
+	} {
+		if i >= 2 {
+			n.Cross = model.OnStaffAbove
+		}
+		els = append(els, n)
+	}
+	return els
+}
+
+// beamEnds is the height of the first beam drawn at its left end and at
+// its right.
+func beamEnds(t *testing.T, lay *Layout) (left, right float64) {
+	t.Helper()
+	if len(lay.Quads) == 0 {
+		t.Fatal("no beam drawn")
+	}
+	q := lay.Quads[0]
+	if q.X[0] > q.X[1] {
+		return q.Y[1], q.Y[0]
+	}
+	return q.Y[0], q.Y[1]
+}
+
+// A figure crossing the staves does not push them apart. The beam and the
+// stems reaching it are in the gap because that is where they go, and
+// counted as reaching into it, they opened the gap until the two hands of
+// a piano stood fourteen spaces apart around one bar of eighths.
+func TestACrossingFigureLeavesTheStavesTheirGap(t *testing.T) {
+	lay := Engrave(pianoWith(
+		[]model.Element{&model.Rest{Dur: model.Duration{Num: 1, Den: 1}}},
+		climbingFigure()), DefaultOptions())
+	upper, lower := staffTopsOf(t, lay)
+	gap := lower - upper - staffHeight
+	if want := DefaultOptions().Spacings.StaffGap; gap > want+0.01 {
+		t.Errorf("the staves are %.2f spaces apart, want the plain gap of %.2f", gap, want)
+	}
+}
+
+// The beam of a figure climbing from one staff to the other climbs with
+// it, as any beam over a rising figure does.
+func TestACrossingBeamSlantsWithTheFigure(t *testing.T) {
+	lay := Engrave(pianoWith(
+		[]model.Element{&model.Rest{Dur: model.Duration{Num: 1, Den: 1}}},
+		climbingFigure()), DefaultOptions())
+	left, right := beamEnds(t, lay)
+	if right >= left-0.25 {
+		t.Errorf("the beam runs from %.2f to %.2f; a rising figure wants it rising", left, right)
+	}
+}
+
+// And lies level where a slant would run into the notes. The left hand
+// reaching up to an A under the treble staff and back to an E over its
+// own falls on the page from one to the other, and a beam falling with it
+// comes nearest both. The gap is opened for a level beam between them and
+// no more, so tilted, it would cut one of the two stems short.
+func TestACrossingBeamLiesLevelWhereASlantWouldCollide(t *testing.T) {
+	var els []model.Element
+	for _, n := range []struct {
+		step  model.Step
+		oct   int
+		cross model.CrossStaff
+	}{
+		{model.StepA, 3, model.OnStaffAbove}, // two ledger lines under the treble
+		{model.StepE, 4, model.OnOwnStaff},   // two ledger lines over the bass
+	} {
+		note := eighth(n.step, n.oct)
+		note.Cross = n.cross
+		els = append(els, note)
+	}
+	lay := Engrave(pianoWith(
+		[]model.Element{&model.Rest{Dur: model.Duration{Num: 1, Den: 1}}},
+		els), DefaultOptions())
+	left, right := beamEnds(t, lay)
+	if math.Abs(right-left) > 0.01 {
+		t.Errorf("the beam runs from %.2f to %.2f; with no room to slant it lies level", left, right)
+	}
+}

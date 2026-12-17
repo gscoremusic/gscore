@@ -1353,7 +1353,11 @@ func (e *engraver) onCrossStaff(p *placed, fn func()) {
 	}
 	was := e.y
 	e.y += p.crossDY
-	defer func() { e.y = was }()
+	from := e.marked()
+	defer func() {
+		e.y = was
+		e.noteCrossInk(from, p.cross)
+	}()
 	fn()
 }
 
@@ -3231,18 +3235,32 @@ func (e *engraver) drawBeamGroup(g []*placed) {
 	// wherever the beam is from the notehead — so the one direction that
 	// serves an ordinary group does not serve this one.
 	betweenY, crossed := e.crossBeamY(g)
+	if crossed {
+		// Stems and beams in the gap between the staves, which is where
+		// they are meant to be. See gapOutline.
+	}
+	// And where along it each stem meets it: slanted with the figure where
+	// nothing is in the way. See crossBeamLine.
+	var crossYs []float64
+	if crossed {
+		from := e.marked()
+		defer e.noteCrossInk(from, model.OnOwnStaff)
+		stack := e.beamTh() + float64(max(deepest-1, 0))*(e.beamTh()+e.beamGap())
+		e.noteCrossRoom(g, stack)
+		crossYs = e.crossBeamLine(g, betweenY, stack)
+	}
 
 	ends := make([]end, 0, len(g))
-	for _, p := range g {
+	for i, p := range g {
 		head := e.headW(p.value)
 		if crossed {
 			// Down from a note above the beam and up from one below it.
-			stemUp := e.y+p.crossDY+stepY(float64(p.lo)) > betweenY
+			stemUp := e.y+p.crossDY+stepY(float64(p.lo)) > crossYs[i]
 			sx := p.x + e.stemTh()/2
 			if stemUp {
 				sx = p.x + head - e.stemTh()/2
 			}
-			ends = append(ends, end{x: sx, y: betweenY, p: p})
+			ends = append(ends, end{x: sx, y: crossYs[i], p: p})
 			continue
 		}
 		sx := p.x + head - e.stemTh()/2
@@ -3271,7 +3289,10 @@ func (e *engraver) drawBeamGroup(g []*placed) {
 	// slope held back so that a wide leap does not tilt it absurdly.
 	x0, x1 := ends[0].x, ends[len(ends)-1].x
 	y0, y1 := ends[0].y, ends[len(ends)-1].y
-	if x1 != x0 {
+	// A crossed group's line is already set, slant and all: the caps here
+	// read steps, and steps on two staves under two clefs say nothing
+	// about how far apart the notes are drawn.
+	if x1 != x0 && !crossed {
 		maxSlope := 0.3
 		slope := (y1 - y0) / (x1 - x0)
 		if slope > maxSlope {
@@ -3299,7 +3320,7 @@ func (e *engraver) drawBeamGroup(g []*placed) {
 		// a figure is heading, and a figure that turns back on itself is
 		// heading nowhere: slanted from its first note to its last, the
 		// beam over C c C c climbs as though the figure did.
-		if !crossed && beamTurnsBack(g, up) {
+		if beamTurnsBack(g, up) {
 			y1 = y0
 		}
 	}
@@ -3379,7 +3400,7 @@ func (e *engraver) drawBeamGroup(g []*placed) {
 		// side of the beam the note is.
 		staffY := e.y + en.p.crossDY
 		base := staffY + stepY(float64(en.p.lo))
-		if (crossed && staffY+stepY(float64(en.p.lo)) < betweenY) || (!crossed && !up) {
+		if (crossed && staffY+stepY(float64(en.p.lo)) < beamY(en.x)) || (!crossed && !up) {
 			base = staffY + stepY(float64(en.p.hi))
 		}
 		e.lay.Lines = append(e.lay.Lines, Line{

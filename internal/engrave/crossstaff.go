@@ -12,6 +12,7 @@ package engrave
 
 import (
 	"math"
+	"sort"
 
 	"github.com/stricaud/gscore/internal/model"
 )
@@ -119,6 +120,15 @@ func (e *engraver) setCross(parts []*model.Part, pi, at int, dyAbove, dyBelow fl
 	}
 }
 
+// crossStemLeast is the shortest stem a group crossing the staves is
+// drawn with, from the nearest notehead on either side to the beam.
+//
+// Short of a stem's length from no notehead on either side, wherever the
+// middle falls: staves set close together would otherwise give the notes
+// stubs of stems, and a beam hugging the notes it joins reads as a line
+// ruled under them rather than as their beam.
+const crossStemLeast = 2.5
+
 // crossBeamY is where the beam of a group that crosses the staves goes.
 //
 // Between them, which is where a reader expects it and where there is room
@@ -130,6 +140,133 @@ func (e *engraver) setCross(parts []*model.Part, pi, at int, dyAbove, dyBelow fl
 // the upper staff and the top line of the lower — so the stems coming from
 // each side are about as long as each other.
 func (e *engraver) crossBeamY(g []*placed) (float64, bool) {
+	// From the staves' near lines, not from their tops. Measured from the
+	// upper staff's top line, the middle was two spaces up — the beam ran
+	// along under the treble staff and the left hand's notes written up
+	// there hung off it on stems a space long.
+	near, far, dir := e.crossHeads(g)
+	var y float64
+	switch dir {
+	case model.OnStaffBelow:
+		// This staff and the one under it: between this staff's bottom
+		// line and that staff's top line.
+		y = e.y + (e.staffH()+e.cross.dyBelow)/2
+	case model.OnStaffAbove:
+		// The staff above and this one: between that staff's bottom line
+		// and this one's top.
+		y = e.y + (e.cross.dyAbove+e.staffH())/2
+	default:
+		return 0, false
+	}
+	// A stem's length from the heads on each side: the ones written
+	// across, and the ones at home.
+	if !math.IsInf(near, -1) {
+		y = math.Max(y, near+crossStemLeast)
+	}
+	if !math.IsInf(far, 1) {
+		y = math.Min(y, far-crossStemLeast)
+	}
+	return y, true
+}
+
+// crossSpan is a stretch of a staff's drawing that belongs to the notes it
+// writes across: the heads drawn on a neighbour, which are that
+// neighbour's ink, or the stems and beam of a group joining the two, which
+// are neither staff's and stand in the gap because that is where they go.
+type crossSpan struct {
+	from, to mark
+	// onto is where the ink stands: the staff above or below for heads
+	// drawn there, OnOwnStaff for what is drawn in the gap.
+	onto model.CrossStaff
+}
+
+// noteCrossInk records what has been drawn since from as written across.
+func (e *engraver) noteCrossInk(from mark, onto model.CrossStaff) {
+	e.crossInk = append(e.crossInk, crossSpan{from: from, to: e.marked(), onto: onto})
+}
+
+// gapOutline is the staff's outline as the gap to its neighbours is
+// measured from: everything this staff drew except what it wrote across.
+//
+// The gap is set from what the last drawing reached into it, and a group
+// crossing between two staves reaches into it by definition. Measured
+// with it, the left hand's figure that climbs onto the treble staff had
+// the bass staff reaching up past the treble staff's top line, the gap
+// was opened by that much, and the stems, which run from each staff to a
+// beam halfway between, grew with it: the two hands of a piano came out
+// fourteen spaces apart around one bar of eighths. The heads still count,
+// on the staff they are drawn on — see the second result, which the
+// caller adds to that staff's outline once it has one.
+//
+// sky is returned as it is when nothing was written across.
+func (e *engraver) gapOutline(sky *skyline) (*skyline, []crossSpan) {
+	if len(e.crossInk) == 0 {
+		return sky, nil
+	}
+	// In drawing order, and with whatever was recorded inside a span
+	// already recorded left out: a group's beam drawn round a head drawn
+	// across would otherwise be walked twice.
+	spans := make([]crossSpan, 0, len(e.crossInk))
+	for _, sp := range e.crossInk {
+		for len(spans) > 0 && within(spans[len(spans)-1], sp) {
+			spans = spans[:len(spans)-1]
+		}
+		if len(spans) > 0 && within(sp, spans[len(spans)-1]) {
+			continue
+		}
+		spans = append(spans, sp)
+	}
+	sort.SliceStable(spans, func(i, j int) bool { return spans[i].from.before(spans[j].from) })
+
+	out := newSkyline(e.staffX0, e.staffX1, e.staffTop, e.staffH())
+	at := e.staffMark
+	var heads []crossSpan
+	for _, sp := range spans {
+		e.addRange(out, at, sp.from)
+		at = sp.to
+		if sp.onto != model.OnOwnStaff {
+			heads = append(heads, sp)
+		}
+	}
+	e.addRange(out, at, e.marked())
+	return out, heads
+}
+
+// within says whether span a lies inside span b.
+func within(a, b crossSpan) bool {
+	return !a.from.before(b.from) && !b.to.before(a.to)
+}
+
+// before orders two marks, which only ever grow together.
+func (m mark) before(o mark) bool {
+	if m.glyphs != o.glyphs {
+		return m.glyphs < o.glyphs
+	}
+	if m.lines != o.lines {
+		return m.lines < o.lines
+	}
+	if m.quads != o.quads {
+		return m.quads < o.quads
+	}
+	if m.curves != o.curves {
+		return m.curves < o.curves
+	}
+	return m.texts < o.texts
+}
+
+// crossHeads is the nearest notehead above the beam of a group crossing
+// the staves and the nearest below it, and which way the group crosses:
+// OnOwnStaff for a group that does not, and for one spread over three
+// staves, which is not a thing a pianist's hands can do and not a thing
+// this draws — its beam stays where it would have been. A side with no
+// heads on it is infinitely far away.
+//
+// Crossing up, the staff above is already drawn, and what it put under
+// itself is over the beam as surely as its notes are: words under the
+// right hand saying "l.h." at the very place the left hand's figure
+// climbs up to meet it had the beam drawn through them. The heads are
+// read as their centres and ink as its edge, half a head nearer.
+func (e *engraver) crossHeads(g []*placed) (near, far float64, dir model.CrossStaff) {
 	below, above := false, false
 	for _, p := range g {
 		switch p.cross {
@@ -139,50 +276,228 @@ func (e *engraver) crossBeamY(g []*placed) (float64, bool) {
 			above = true
 		}
 	}
-	// Short of a stem's length from no notehead on either side, wherever
-	// the middle falls: staves set close together would otherwise give
-	// the notes stubs of stems, and a beam hugging the notes it joins
-	// reads as a line ruled under them rather than as their beam.
-	const shortest = 2.5
-	// From the staves' near lines, not from their tops. Measured from the
-	// upper staff's top line, the middle was two spaces up — the beam ran
-	// along under the treble staff and the left hand's notes written up
-	// there hung off it on stems a space long.
-	clamp := func(y float64, crossDown bool) float64 {
-		// The heads on each side: the ones written across, and the ones at
-		// home, with the beam to stay a stem's length from both.
-		near, far := math.Inf(-1), math.Inf(1)
-		for _, p := range g {
-			top := e.y + p.crossDY + stepY(float64(p.hi))
-			bot := e.y + p.crossDY + stepY(float64(p.lo))
-			if (p.cross != model.OnOwnStaff) == crossDown {
-				near = math.Max(near, bot) // above the beam
-			} else {
-				far = math.Min(far, top) // below the beam
+	if below == above {
+		return 0, 0, model.OnOwnStaff
+	}
+	// Crossing up, the heads written across are the ones over the beam;
+	// crossing down, the ones at home are.
+	crossDown := above
+	dir = model.OnStaffBelow
+	if above {
+		dir = model.OnStaffAbove
+	}
+	near, far = math.Inf(-1), math.Inf(1)
+	x0, x1 := math.Inf(1), math.Inf(-1)
+	for _, p := range g {
+		if (p.cross != model.OnOwnStaff) == crossDown {
+			near = math.Max(near, e.y+p.crossDY+stepY(float64(p.lo)))
+		} else {
+			far = math.Min(far, e.y+p.crossDY+stepY(float64(p.hi)))
+		}
+		x0, x1 = math.Min(x0, p.x), math.Max(x1, p.x+e.headW(p.value))
+	}
+	if above && e.aboveSky != nil {
+		near = math.Max(near, e.aboveSky.reach(x0, x1, true)+0.5)
+	}
+	return near, far, dir
+}
+
+// noteCrossRoom records how much wider the gap a group crosses would have
+// to be for its beam to fit, the stems on both sides at least
+// crossStemLeast long. Negative where there is room to spare.
+//
+// The gap is measured without the group in it — see gapOutline — so this
+// is what says the group needs the gap at all. It is a difference and not
+// a height, which is what keeps it still from one drawing to the next:
+// the heads over the beam are all on the upper staff and the ones under
+// it on the lower, so the room between them grows with the gap one for
+// one, and a gap opened by the shortfall is a gap with no shortfall left.
+// Taken from the drawing rather than the count, because a chord that
+// takes its notes from both staves is something only the drawing has
+// worked out.
+func (e *engraver) noteCrossRoom(g []*placed, stack float64) {
+	near, far, dir := e.crossHeads(g)
+	if math.IsInf(near, -1) || math.IsInf(far, 1) {
+		return
+	}
+	short := 2*crossStemLeast + stack - (far - near)
+	switch dir {
+	case model.OnStaffBelow:
+		e.crossShortBelow = math.Max(e.crossShortBelow, short)
+	case model.OnStaffAbove:
+		e.crossShortAbove = math.Max(e.crossShortAbove, short)
+	}
+}
+
+// overCrossBeam says whether a note of a group crossing dir is one of the
+// notes over the beam, which take their stems down to it.
+func overCrossBeam(p *placed, dir model.CrossStaff) bool {
+	return (p.cross != model.OnOwnStaff) == (dir == model.OnStaffAbove)
+}
+
+// crossStemX is where the stem of a note in a group crossing dir stands:
+// on the left of a note over the beam, its stem going down, and on the
+// right of one under it.
+func (e *engraver) crossStemX(p *placed, dir model.CrossStaff) float64 {
+	if overCrossBeam(p, dir) {
+		return p.x + e.stemTh()/2
+	}
+	return p.x + e.headW(p.value) - e.stemTh()/2
+}
+
+// crossInkClear is how far a beam between the staves keeps from ink that
+// is not its own group's.
+const crossInkClear = 0.5
+
+// crossBeamLine is the beam of a group crossing the staves, as the height
+// it has at each stem: slanted the way the figure goes where it fits, and
+// level at flat where it does not.
+//
+// A level beam over a figure climbing from the bass staff to the treble
+// hides which way it goes, which is the one thing a beam shows. So it
+// slants as any beam does, by the table in beamSlantFor read off the
+// interval between its outer notes as they are drawn — steps on two
+// staves under two clefs are no measure of anything — and then slides up
+// or down until every stem is crossStemLeast long and the beam clears
+// what else is in the gap: the staff above, finished before this one, and
+// what this staff has drawn there itself. Where no height does all of
+// that, something is in the way of the slant, and the beam lies level
+// where it always did.
+func (e *engraver) crossBeamLine(g []*placed, flat, stack float64) []float64 {
+	level := func() []float64 {
+		ys := make([]float64, len(g))
+		for i := range ys {
+			ys[i] = flat
+		}
+		return ys
+	}
+	_, _, dir := e.crossHeads(g)
+	if dir == model.OnOwnStaff || len(g) < 2 {
+		return level()
+	}
+	// Each note's head nearest the beam, and its stem.
+	heads := make([]float64, len(g))
+	xs := make([]float64, len(g))
+	for i, p := range g {
+		at := p.hi
+		if overCrossBeam(p, dir) {
+			at = p.lo
+		}
+		heads[i] = e.y + p.crossDY + stepY(float64(at))
+		xs[i] = e.crossStemX(p, dir)
+	}
+	xa, xb := xs[0], xs[len(xs)-1]
+	if xb <= xa {
+		return level()
+	}
+	first, last := heads[0], heads[len(heads)-1]
+	// Level over a figure that goes nowhere: inner notes past both ends,
+	// on both sides, is a figure turning back on itself.
+	lo, hi := math.Min(first, last), math.Max(first, last)
+	over, under := false, false
+	for _, y := range heads[1 : len(heads)-1] {
+		over = over || y < lo
+		under = under || y > hi
+	}
+	if over && under {
+		return level()
+	}
+	var fall float64
+	switch steps := math.Round(2 * (hi - lo)); {
+	case steps == 0:
+		return level()
+	case steps == 1:
+		fall = 0.5
+	case steps == 2:
+		fall = 1
+	case steps <= 6:
+		fall = 1.5
+	default:
+		fall = 2
+	}
+	fall = math.Min(fall*e.opt.Spacings.BeamSlant, 0.3*(xb-xa))
+	if last < first {
+		fall = -fall
+	}
+	slope := fall / (xb - xa)
+	xm := (xa + xb) / 2
+	// The line is c + slope·(x − xm); each thing that must stay over the
+	// beam puts a floor under c, and each that must stay under it a
+	// ceiling.
+	floor, ceil := math.Inf(-1), math.Inf(1)
+	for i, p := range g {
+		off := slope * (xs[i] - xm)
+		if overCrossBeam(p, dir) {
+			floor = math.Max(floor, heads[i]+crossStemLeast-off)
+		} else {
+			ceil = math.Min(ceil, heads[i]-crossStemLeast-off)
+		}
+	}
+	// The ink in the gap, sample by sample along the beam.
+	var overInk, underInk *skyline // what lies over the beam, and under it
+	own := e.ownGapInk()
+	if dir == model.OnStaffAbove {
+		overInk, underInk = e.aboveSky, own
+	} else {
+		overInk, underInk = own, nil
+	}
+	half := e.stemTh()
+	for x := xa - half; x < xb+half; x += skylineStep {
+		off := slope * (x - xm)
+		if overInk != nil {
+			if y := overInk.reach(x, x+skylineStep, true); !math.IsInf(y, 0) {
+				floor = math.Max(floor, y+crossInkClear+stack-off)
 			}
 		}
-		if !math.IsInf(near, -1) {
-			y = math.Max(y, near+shortest)
+		if underInk != nil {
+			if y := underInk.reach(x, x+skylineStep, false); !math.IsInf(y, 0) {
+				ceil = math.Min(ceil, y-crossInkClear-stack-off)
+			}
 		}
-		if !math.IsInf(far, 1) {
-			y = math.Min(y, far-shortest)
+	}
+	// And between the staves, both ends of it. The staff above is in its
+	// outline when it has been drawn; the one below has not been, when
+	// the group crosses down to it, and this staff's own ink is only ink.
+	offA, offB := slope*(xa-xm), slope*(xb-xm)
+	gapBottom := e.y // crossing up: this staff's top line
+	if dir == model.OnStaffBelow {
+		floor = math.Max(floor, e.y+e.staffH()+crossInkClear+stack-math.Min(offA, offB))
+		gapBottom = e.y + e.cross.dyBelow
+	}
+	ceil = math.Min(ceil, gapBottom-crossInkClear-stack-math.Max(offA, offB))
+	if floor > ceil {
+		return level()
+	}
+	c := math.Min(math.Max(flat, floor), ceil)
+	ys := make([]float64, len(g))
+	for i := range g {
+		ys[i] = c + slope*(xs[i]-xm)
+	}
+	return ys
+}
+
+// ownGapInk is what this staff has drawn so far, less what it wrote
+// across: the outline a beam between the staves is kept clear of on its
+// own side. Kept and extended like staffOutline, for the same reason.
+func (e *engraver) ownGapInk() *skyline {
+	if e.ownInk == nil {
+		e.ownInk = newInkline(e.staffX0, e.staffX1)
+		e.ownInkAt, e.ownInkSpan = e.staffMark, 0
+	}
+	for ; e.ownInkSpan < len(e.crossInk); e.ownInkSpan++ {
+		sp := e.crossInk[e.ownInkSpan]
+		if sp.from.before(e.ownInkAt) {
+			// Inside or overlapping one already passed over.
+			if e.ownInkAt.before(sp.to) {
+				e.ownInkAt = sp.to
+			}
+			continue
 		}
-		return y
+		e.addRange(e.ownInk, e.ownInkAt, sp.from)
+		e.ownInkAt = sp.to
 	}
-	switch {
-	case below && !above:
-		// This staff and the one under it: between this staff's bottom
-		// line and that staff's top line.
-		return clamp(e.y+(e.staffH()+e.cross.dyBelow)/2, false), true
-	case above && !below:
-		// The staff above and this one: between that staff's bottom line
-		// and this one's top.
-		return clamp(e.y+(e.cross.dyAbove+e.staffH())/2, true), true
-	case above && below:
-		// Both at once is a figure spread over three staves, which is not
-		// a thing a pianist's hands can do and not a thing this draws.
-		// The beam stays where it would have been.
-		return 0, false
-	}
-	return 0, false
+	now := e.marked()
+	e.addRange(e.ownInk, e.ownInkAt, now)
+	e.ownInkAt = now
+	return e.ownInk
 }

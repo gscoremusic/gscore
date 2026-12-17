@@ -1550,6 +1550,23 @@ type engraver struct {
 	// Slurs crossing each other is ordinary in music of several voices;
 	// slurs queueing underneath each other is not.
 	staffMusic *skyline
+	// crossInk is what this staff drew for its notes written across to a
+	// neighbour, which the gap between the two is measured without. See
+	// gapOutline.
+	crossInk []crossSpan
+	// crossShortAbove and crossShortBelow are how far short of room for
+	// their beams the groups this staff writes across fell, towards each
+	// neighbour. See noteCrossRoom.
+	crossShortAbove, crossShortBelow float64
+	// aboveSky is the finished outline of the staff above the one being
+	// drawn, for the beams that climb up to it. See crossHeads.
+	aboveSky *skyline
+	// ownInk is this staff's ink without what it wrote across, so far,
+	// and ownInkAt and ownInkSpan how much of the drawing and of crossInk
+	// have gone into it. See ownGapInk.
+	ownInk     *skyline
+	ownInkAt   mark
+	ownInkSpan int
 	// slurCurve is which of lay.Curves are slurs, so they can be left out
 	// of that outline.
 	slurCurve map[int]bool
@@ -2241,6 +2258,19 @@ const staffClearance = 2.0
 // towards the staff it belongs to, and the stem of one below it points up,
 // so neither reaches further into the gap than the notehead does.
 func (e *engraver) staffReach(p *model.Part, start, end int) (above, below float64) {
+	return e.staffReachIn([]*model.Part{p}, 0, start, end)
+}
+
+// staffReachIn is staffReach for one staff of a system, with the notes
+// written across from one staff to the next counted where they are drawn.
+//
+// A note of the left hand's figure written up on the treble staff is a
+// note on the treble staff. Read against its own staff's clef it was an E
+// five spaces over the bass staff, and the gap was opened to make room for
+// ledger lines nothing draws. So a note leaves the reach of the staff it
+// belongs to when there is a staff for it to go to, and joins the reach of
+// that staff, read against that staff's clef.
+func (e *engraver) staffReachIn(parts []*model.Part, pi, start, end int) (above, below float64) {
 	const topLine = staffHeight * 2 // the top line, in staff steps
 	highest, lowest := topLine, 0
 	// Where a staff carries more than one line of music the stems are
@@ -2251,13 +2281,39 @@ func (e *engraver) staffReach(p *model.Part, start, end int) (above, below float
 	// until now and is not any more: a fugue's lower voice reached down to
 	// the staff beneath it with a stem nothing had made room for.
 	stemOut := 0.0
-	for mi := start; mi < end && mi < len(p.Measures); mi++ {
-		if len(p.Measures[mi].Voices) > 1 {
-			stemOut = stemLength
+	p := parts[pi]
+	// Where a note of staff from is drawn: on its own staff, on one of its
+	// neighbours, or — for a staff with nothing on that side — at home.
+	drawnOn := func(from int, el model.Element) int {
+		m := marksOfElement(el)
+		if m == nil {
+			return from
 		}
-		clef := e.clefAt(p, mi)
-		for _, v := range p.Measures[mi].Voices {
+		switch to := from; m.Cross {
+		case model.OnStaffAbove:
+			to--
+			if to >= 0 {
+				return to
+			}
+		case model.OnStaffBelow:
+			to++
+			if to < len(parts) {
+				return to
+			}
+		}
+		return from
+	}
+	// The notes of staff from that are drawn on this one, read against this
+	// one's clef.
+	walk := func(from, mi int, clef model.Clef) {
+		if from < 0 || from >= len(parts) || mi >= len(parts[from].Measures) {
+			return
+		}
+		for _, v := range parts[from].Measures[mi].Voices {
 			for _, el := range v.Elements {
+				if drawnOn(from, el) != pi {
+					continue
+				}
 				var steps []int
 				switch n := el.(type) {
 				case *model.Note:
@@ -2277,6 +2333,15 @@ func (e *engraver) staffReach(p *model.Part, start, end int) (above, below float
 				}
 			}
 		}
+	}
+	for mi := start; mi < end && mi < len(p.Measures); mi++ {
+		if len(p.Measures[mi].Voices) > 1 {
+			stemOut = stemLength
+		}
+		clef := e.clefAt(p, mi)
+		walk(pi-1, mi, clef)
+		walk(pi, mi, clef)
+		walk(pi+1, mi, clef)
 	}
 	return float64(highest-topLine)/2 + stemOut, float64(-lowest)/2 + stemOut
 }
@@ -4838,9 +4903,9 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 			// in between. The deepest note under the right hand is at bar
 			// 62 and the highest under the left at bar 83.
 			for mi := start; mi < end && mi < len(parts[i].Measures); mi++ {
-				_, below := e.staffReach(parts[i], mi, mi+1)
+				_, below := e.staffReachIn(parts, i, mi, mi+1)
 				below += marksBelow(parts[i], mi, mi+1)
-				above, _ := e.staffReach(parts[i+1], mi, mi+1)
+				above, _ := e.staffReachIn(parts, i+1, mi, mi+1)
 				if need := below + above + staffClearance; gap < need {
 					gap = need
 				}
@@ -4862,6 +4927,18 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 	// whatever the gaps around it are — which is what makes it worth
 	// measuring on one pass and using on the next.
 	outlines := make([]*skyline, 0, len(parts))
+	// The heads each staff drew on its neighbours, which go into the
+	// outline of the staff they stand on once every staff has one. See
+	// gapOutline.
+	type crossHead struct {
+		span crossSpan
+		on   int
+	}
+	var crossHeads []crossHead
+	skies := make([]*skyline, 0, len(parts))
+	// And how far each fell short of room for the beams it drew across.
+	shortAbove := make([]float64, 0, len(parts))
+	shortBelow := make([]float64, 0, len(parts))
 	bottoms := make([]float64, 0, len(parts))
 
 	// The lowest point anything in this system reached, filled in as each
@@ -4909,6 +4986,10 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 			down = partH(p) + gapAfter(pi)
 		}
 		e.setCross(parts, pi, start, up, down)
+		e.aboveSky = nil
+		if pi > 0 {
+			e.aboveSky = outlines[pi-1]
+		}
 
 		if pi == 0 {
 			// The top of the system, for the words that belong to all of
@@ -4935,6 +5016,9 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 		e.figStacks, e.figLines = nil, nil
 		// A new staff, so the outline kept for the last one is of no use.
 		e.staffSky, e.staffInk, e.staffMusic = nil, nil, nil
+		e.crossInk = e.crossInk[:0]
+		e.ownInk = nil
+		e.crossShortAbove, e.crossShortBelow = math.Inf(-1), math.Inf(-1)
 		staffTops = append(staffTops, e.y)
 		// Every clef stands at the same left edge, its key after it, and
 		// the meter against the right edge of the column the music starts
@@ -5116,7 +5200,18 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 			// still the top staff's.
 			e.systemTopReach = sky.reach(left, right, false)
 		}
-		outlines = append(outlines, sky)
+		gapSky, across := e.gapOutline(sky)
+		outlines = append(outlines, gapSky)
+		skies = append(skies, sky)
+		shortAbove = append(shortAbove, e.crossShortAbove)
+		shortBelow = append(shortBelow, e.crossShortBelow)
+		for _, sp := range across {
+			to := pi - 1
+			if sp.onto == model.OnStaffBelow {
+				to = pi + 1
+			}
+			crossHeads = append(crossHeads, crossHead{sp, to})
+		}
 		bottoms = append(bottoms, e.y+partH(p))
 
 		if pi < len(parts)-1 {
@@ -5133,9 +5228,30 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 		if e.lay.gaps == nil {
 			e.lay.gaps = map[int][]float64{}
 		}
+		own := make([]bool, len(outlines))
+		for i, o := range outlines {
+			own[i] = o != skies[i]
+		}
+		for _, h := range crossHeads {
+			if h.on >= 0 && h.on < len(outlines) {
+				if !own[h.on] {
+					// Where nothing was written across from it, a
+					// staff's outline is the one its marks were placed
+					// against, and that one is left as it was drawn.
+					outlines[h.on] = outlines[h.on].clone()
+					own[h.on] = true
+				}
+				e.addRange(outlines[h.on], h.span.from, h.span.to)
+			}
+		}
 		want := make([]float64, len(outlines)-1)
 		for i := range want {
 			want[i] = gapNeeded(outlines[i], outlines[i+1], bottoms[i], staffTops[i+1])
+			// And the beams between them, which the outlines leave out.
+			if short := math.Max(shortBelow[i], shortAbove[i+1]); !math.IsInf(short, -1) {
+				drawn := staffTops[i+1] - bottoms[i]
+				want[i] = math.Max(want[i], drawn+short)
+			}
 		}
 		e.lay.gaps[start] = want
 	}

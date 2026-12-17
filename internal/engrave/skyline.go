@@ -318,7 +318,16 @@ func (e *engraver) addSince(s *skyline, from mark) {
 // addSinceExcept is the same, leaving out the curves, texts and lines named
 // in the three skip sets.
 func (e *engraver) addSinceExcept(s *skyline, from mark, skip, skipText, skipLine map[int]bool) {
-	for i, g := range e.lay.Glyphs[from.glyphs:] {
+	e.addRangeExcept(s, from, e.marked(), skip, skipText, skipLine)
+}
+
+// addRange is addSince stopping at a second mark rather than at the end.
+func (e *engraver) addRange(s *skyline, from, to mark) {
+	e.addRangeExcept(s, from, to, nil, nil, nil)
+}
+
+func (e *engraver) addRangeExcept(s *skyline, from, to mark, skip, skipText, skipLine map[int]bool) {
+	for i, g := range e.lay.Glyphs[from.glyphs:to.glyphs] {
 		if skip != nil {
 			// The slurs' own outline: a mark past the end of a stem is
 			// not something a slur hung off that stem goes round. See
@@ -331,13 +340,13 @@ func (e *engraver) addSinceExcept(s *skyline, from mark, skip, skipText, skipLin
 		w := e.glyphWidth(g)
 		s.add(g.X, g.X+w, g.Y-up, g.Y+down)
 	}
-	for i, l := range e.lay.Lines[from.lines:] {
+	for i, l := range e.lay.Lines[from.lines:to.lines] {
 		if skipLine != nil && skipLine[from.lines+i] {
 			continue // the line holding a syllable on
 		}
 		s.add(l.X1, l.X2, math.Min(l.Y1, l.Y2), math.Max(l.Y1, l.Y2))
 	}
-	for _, q := range e.lay.Quads[from.quads:] {
+	for _, q := range e.lay.Quads[from.quads:to.quads] {
 		if len(q.X) == 0 {
 			continue
 		}
@@ -349,13 +358,13 @@ func (e *engraver) addSinceExcept(s *skyline, from mark, skip, skipText, skipLin
 		}
 		s.add(xa, xb, lo, hi)
 	}
-	for i, c := range e.lay.Curves[from.curves:] {
+	for i, c := range e.lay.Curves[from.curves:to.curves] {
 		if skip != nil && skip[from.curves+i] {
 			continue // a slur, which other slurs are not placed against
 		}
 		addCurve(s, c)
 	}
-	for i, t := range e.lay.Texts[from.texts:] {
+	for i, t := range e.lay.Texts[from.texts:to.texts] {
 		if skipText != nil && skipText[from.texts+i] {
 			continue // a syllable, or the hyphen between two
 		}
@@ -658,4 +667,12 @@ func (e *engraver) placeWaiting(sky *skyline) {
 		}
 		i = j
 	}
+}
+
+// clone is a copy of the outline that can be added to without touching it.
+func (s *skyline) clone() *skyline {
+	c := *s
+	c.up = append([]float64(nil), s.up...)
+	c.down = append([]float64(nil), s.down...)
+	return &c
 }
