@@ -500,8 +500,9 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 			// On the side its curves go: away from the stem, except on a
 			// staff two voices share, where each voice keeps to its own
 			// side — the upper voice's accent over it, not down among the
-			// lower voice's notes and through their stems.
-			e.drawArticulations(m, p.x+e.noteheadWidth(p.value)/2, p.lo, p.hi, !e.curveAbove(p), p.index)
+			// lower voice's notes and through their stems. Unless the
+			// other voice has nothing there: see articAbove.
+			e.drawArticulations(m, p.x+e.noteheadWidth(p.value)/2, p.lo, p.hi, !e.articAbove(p), p.index)
 			// A dynamic is said once, under the staff of notes: the tab
 			// drawn from the same music is the same line, not a second
 			// one to say it to.
@@ -1277,6 +1278,57 @@ func (e *engraver) curveAbove(p *placed) bool {
 		return e.stemUp(p)
 	}
 	return !e.stemUp(p)
+}
+
+// articAbove is the side a note's staccato, accent and the like go on: the
+// side curveAbove gives, except on a shared staff where nothing of any other
+// voice is written while the note sounds. There the note is a line of music
+// alone for that moment, and its marks go on the notehead side as they do on
+// a staff of one voice. The second voice of bar 19 of Beethoven's Ninth,
+// first violins, is one tied D that stops after the first beat; the three
+// staccato sixteenths after it had their dots put over the beam, on the
+// stem side, with an empty staff under them.
+func (e *engraver) articAbove(p *placed) bool {
+	if e.sharedStaff && e.soundsAlone(p) {
+		return !e.stemUp(p)
+	}
+	return e.curveAbove(p)
+}
+
+// soundsAlone says whether nothing printed in another voice of the bar is
+// written while p sounds: no note, no chord, no rest. A hidden element
+// holds a voice's time without putting anything on the page, so it does not
+// count.
+func (e *engraver) soundsAlone(p *placed) bool {
+	dur := func(q *placed) (model.Duration, bool) {
+		switch {
+		case q.note != nil:
+			return q.note.Dur, true
+		case q.chord != nil:
+			return q.chord.Dur, true
+		case q.rest != nil:
+			return q.rest.Dur, true
+		}
+		return model.Duration{}, false
+	}
+	d, ok := dur(p)
+	if !ok {
+		return false
+	}
+	end := p.start.Add(d)
+	for _, q := range e.barItems {
+		if q.voice == p.voice || q.hidden() {
+			continue
+		}
+		qd, ok := dur(q)
+		if !ok {
+			continue
+		}
+		if q.start.Cmp(end) < 0 && p.start.Cmp(q.start.Add(qd)) < 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // hidden says the element is kept off the printed page. See

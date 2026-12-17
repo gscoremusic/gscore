@@ -6,9 +6,9 @@ abc/boite-musique.abc 5f24b510d2989f43 514
 abc/decoration.abc cd9fc6969a58d91e 31
 abc/pitch.abc 330b7b364cc7a169 227
 abc/sunshine.abc caf5efda829588aa 134
-samples/altes-10e-solo.abc af50beef7acfe6f0 9793
+samples/altes-10e-solo.abc 94cd94477495d6ac 9793
 samples/boite-musique.abc 5f24b510d2989f43 514
-scores/Black-and-Tan-Fantasy.gscore 8723bfa51d5d8fdc 2412
+scores/Black-and-Tan-Fantasy.gscore 864ea31963c4e415 2412
 scores/Bumpty-Bump.gscore 8d3e8fbdc4758615 3015
 suite/01a-Pitches-Pitches.musicxml 38cd141791a104c6 546
 suite/01b-Pitches-Intervals.musicxml 1c902947050580f4 403
@@ -120,7 +120,7 @@ suite/41j-PartNameDisplay-Multiple-DisplayText-Children.musicxml a1fe7f6b712ac03
 suite/41k-PartName-Print.musicxml efa5203eb5040fc9 21
 suite/41l-GroupNameDisplay-Override.musicxml a0bc028ecc62a165 93
 suite/42a-MultiVoice-TwoVoicesOnStaff-Lyrics.musicxml ffcd98c6486aeac1 64
-suite/42b-MultiVoice-MidMeasureClefChange.musicxml d40c35bfb598ca31 107
+suite/42b-MultiVoice-MidMeasureClefChange.musicxml e14a568989d6847f 107
 suite/43a-PianoStaff.musicxml 217dad232f8d3262 23
 suite/43b-MultiStaff-DifferentKeys.musicxml b4fa372c1ad139bd 25
 suite/43c-MultiStaff-DifferentKeysAfterBackup.musicxml b4fa372c1ad139bd 25

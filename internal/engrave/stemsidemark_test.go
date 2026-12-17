@@ -108,3 +108,63 @@ func TestAnAccentStandsInsideTheSlur(t *testing.T) {
 	}
 	t.Fatal("no accent drawn")
 }
+
+// On a staff two voices share, a mark goes on its voice's own side, the
+// stem's, only while the other voice has something there. Where the other
+// voice has stopped, the note is alone and its mark goes on the notehead
+// side. Bar 19 of Beethoven's Ninth, first violins: the second voice is a D
+// held for the first beat, and the staccato sixteenths after it had their
+// dots over the beam with nothing under them.
+func TestAMarkGoesOnTheNoteheadSideWhereTheOtherVoiceHasStopped(t *testing.T) {
+	d := func(n, den int) model.Duration { return model.Duration{Num: n, Den: den} }
+	n := func(s model.Step, o int, den int, stacc bool) *model.Note {
+		x := &model.Note{Pitch: pitch(s, o), Dur: d(1, den)}
+		if stacc {
+			x.AddArticulation(model.Staccato)
+		}
+		return x
+	}
+	upper := []model.Element{
+		n(model.StepD, 4, 4, true), // with the other voice: on the stem side
+		n(model.StepF, 5, 16, true),
+		n(model.StepE, 5, 16, true),
+		n(model.StepD, 5, 16, true),
+		n(model.StepD, 5, 16, false),
+	}
+	lower := []model.Element{n(model.StepD, 4, 4, false)}
+	sc := &model.Score{
+		Tempo: model.Tempo{BPM: 60, Unit: d(1, 4)},
+		Parts: []*model.Part{{
+			Clef: model.Treble,
+			Time: model.TimeSignature{Beats: 2, BeatValue: 4},
+			Measures: []*model.Measure{{
+				Voices:       []*model.Voice{{Elements: upper}, {Elements: lower}},
+				RightBarline: model.BarFinal,
+			}},
+		}},
+	}
+	lay := Engrave(sc, DefaultOptions())
+	var marks []ArticulationPos
+	for _, a := range lay.Articulations {
+		if a.Mark == "staccato" {
+			marks = append(marks, a)
+		}
+	}
+	if len(marks) != 4 {
+		t.Fatalf("%d staccato dots, want 4", len(marks))
+	}
+	// In the order of the music: the held D first.
+	for i := 1; i < len(marks); i++ {
+		for j := i; j > 0 && marks[j].X < marks[j-1].X; j-- {
+			marks[j], marks[j-1] = marks[j-1], marks[j]
+		}
+	}
+	if !marks[0].Above {
+		t.Error("the dot on the D the other voice holds too went under it, into the other voice")
+	}
+	for i, m := range marks[1:] {
+		if m.Above {
+			t.Errorf("sixteenth %d, played alone, has its dot over the beam", i+1)
+		}
+	}
+}
