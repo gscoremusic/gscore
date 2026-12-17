@@ -281,6 +281,10 @@
            a note for as long as it lasts, which is why it is switched on
            deliberately and why Escape ends it. -->
       <button data-action="piano-mode"><span>Piano mode</span><kbd>⌘P</kbd><kbd id="piano-tick"></kbd></button>
+      <!-- a to g as the names of the notes, written at the cursor. N goes
+           in and out of it: N is not a note, so the key that starts it is
+           still there to stop it. -->
+      <button data-action="letter-mode"><span>Letter mode</span><kbd>N</kbd><kbd id="letter-tick"></kbd></button>
       <button data-action="type-music"><span>Type the music</span><kbd>⌘K</kbd><kbd id="type-tick"></kbd></button>
       <button data-action="console"><span>Script console…</span></button>
       <!-- A box beside the score for asking a language model for bars.
@@ -1128,6 +1132,10 @@
 
 <div id="statusbar">
   <span id="status">Ready</span>
+  <!-- Said for as long as letter mode lasts, not only when it starts: the
+       status line beside it is overwritten by the next thing that happens,
+       and a mode nobody can see is on is a keyboard that seems broken. -->
+  <span id="letter-badge" hidden title="a–g write notes · shift adds to the chord · r a rest · N or Escape to stop">Letter mode · a–g · N to stop</span>
   <span id="filename"></span>
   <span id="version"></span>
 </div>

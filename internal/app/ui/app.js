@@ -229,6 +229,9 @@ const state = {
   // the alphabet is one somebody wants to have switched on themselves, and
   // not to find already on in the morning. See setPiano.
   piano: false,
+  // Whether a to g write notes by name rather than being commands. Off and
+  // not remembered, for the same reason as the piano. See setLetters.
+  letters: false,
   // Whether a click sounds on every beat while the music plays. Off until
   // somebody asks for it: nobody presses Play expecting a metronome.
   // Remembered between sessions, like the mouse. See setMetronome.
@@ -1711,6 +1714,9 @@ async function action(name) {
       break;
     case "piano-mode":
       togglePiano();
+      break;
+    case "letter-mode":
+      toggleLetters();
       break;
     case "insert-note":
       await insertAtSelection(false);

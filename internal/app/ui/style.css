@@ -691,6 +691,15 @@ body.chat #main {
   color: var(--muted);
 }
 #filename { margin-left: auto; }
+/* Letter mode, said for as long as it is on. See setLetters. */
+#letter-badge {
+  background: var(--accent);
+  color: #fff;
+  border-radius: 3px;
+  padding: 1px 7px;
+  font-weight: 600;
+  white-space: nowrap;
+}
 
 /* ---- about ---- */
 
@@ -1900,7 +1909,8 @@ body.player.bare { grid-template-rows: 1fr; }
    only their key is on loan — so the hint is struck through rather than
    the entry being greyed out, which is what the shortcuts window already
    does for a key something else has taken. */
-body.piano-mode .menu-items button > kbd[data-lent] {
+body.piano-mode .menu-items button > kbd[data-lent],
+body.letter-mode .menu-items button > kbd[data-lent] {
   opacity: 0.45;
   text-decoration: line-through;
 }

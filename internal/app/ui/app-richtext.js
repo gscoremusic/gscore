@@ -1324,6 +1324,8 @@ function markViewTicks() {
   markMouseWrites();
   const pn = $("#piano-tick");
   if (pn) pn.textContent = state.piano ? "✓" : "";
+  const lt = $("#letter-tick");
+  if (lt) lt.textContent = state.letters ? "✓" : "";
 }
 
 // markMouseWrites makes the Insert menu's entry name the way it goes to:

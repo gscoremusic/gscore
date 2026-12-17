@@ -251,7 +251,10 @@ async function writePlayedNote(note, at, join) {
   const caret = midiIn.chord?.caret;
   const unmoved = !!caret && caret.part === sel.part &&
     caret.measure === sel.measure && caret.at === sel.at;
-  const together = !!midiIn.chord && unmoved &&
+  // A rest — note null, which only the letters send — is never part of a
+  // chord. See letterRest.
+  const rest = note === null;
+  const together = !rest && !!midiIn.chord && unmoved &&
     (join === undefined ? at - midiIn.chord.at < midiIn.window : join);
 
   if (together) {
@@ -275,9 +278,9 @@ async function writePlayedNote(note, at, join) {
 
   const p = new URLSearchParams({
     part: String(sel.part), measure: String(sel.measure),
-    at: String(sel.at), dur: state.tool.duration, kind: "note",
+    at: String(sel.at), dur: state.tool.duration, kind: rest ? "rest" : "note",
   });
-  playedParam(p, note);
+  if (!rest) playedParam(p, note);
   if (state.tool.dots > 0) p.set("dots", String(state.tool.dots));
   withVoice(p);
   const res = await fetch("/api/insert?" + p, { method: "POST" });
@@ -314,7 +317,8 @@ async function writePlayedNote(note, at, join) {
   // And where that left the caret, which is what the next key is measured
   // against. Read after carrying it on, so a full bar is accounted for.
   landed.caret = { part: sel.part, measure: sel.measure, at: sel.at };
-  midiIn.chord = landed;
+  // Nothing is added to a rest: the next key starts a note of its own.
+  midiIn.chord = rest ? null : landed;
   markSelection();
   scrollSelectionIntoView();
 }
@@ -1296,6 +1300,8 @@ function togglePiano() {
 // lent it, and the map along the bottom of the window.
 function setPiano(on) {
   state.piano = !!on && !state.readOnly;
+  // The two modes want the same letters, so only one is ever on.
+  if (state.piano && state.letters) setLetters(false);
   pianoIn.held.clear();
   document.body.classList.toggle("piano-mode", state.piano);
   const strip = $("#pianokeys");
@@ -1312,6 +1318,130 @@ function setPiano(on) {
     ? "Piano mode: the letters play. Hold one and press another for a chord, " +
       "[ and ] for an octave down or up, Escape to stop"
     : "Piano mode off \u2014 the letters are commands again");
+}
+
+/* ---------- letter mode ---------- */
+// The letters as note names: a to g write that note, at the cursor, in the
+// length the palette is holding. Asked for as "a mode where I can enter
+// notes using letters such as abcdefg which disables the keyboard shortcuts
+// on this while we type those notes, then quickly switch to the other
+// regular mode".
+//
+// Piano mode is a keyboard laid out under the hands; this is the other way
+// musicians name notes, by their letter, and the octave is left unsaid. It
+// is the nearest one to the cursor, which then moves to the note written,
+// so "c d e f g" climbs and "c b a" falls the way they are said \u2014 and
+// shift with the up and down arrows, an octave anywhere else, is the way to
+// a note further away. Shift with a letter adds the next note of that name
+// above to the note just written, which is how a chord is spelled out: from
+// the bottom up.
+//
+// While it is on every bare letter belongs to it. The ones that are not a
+// note name do nothing rather than what they do everywhere else, because
+// s, p and o save, print and open, and one of those typed among the notes
+// is not a command anybody meant. r is the rest. N, the key that started
+// it, stops it, and so does Escape: it is a mode to drop in and out of.
+// What is not a letter goes on as it was \u2014 the digits are the lengths, the
+// signs the accidentals, and shift with a letter that is not a note is
+// still a tie or a slur.
+
+// LETTER_NAMES is the scale, in the order the staff climbs it.
+const LETTER_NAMES = "cdefgab";
+
+// letterTarget is where a letter lands: from is the cursor's place as steps
+// up from middle C, and the answer is the note of that name nearest to it \u2014
+// at most three steps away either way, the fourth going up, so that "c f"
+// is a fourth up and not a fifth down. For a chord it is the next of that
+// name strictly above: a chord's notes are added from the bottom up.
+function letterTarget(letter, from, chord) {
+  const want = LETTER_NAMES.indexOf(letter);
+  const here = ((from % 7) + 7) % 7;
+  const up = (want - here + 7) % 7;
+  if (chord) return from + (up || 7);
+  return from + (up <= 3 ? up : up - 7);
+}
+
+// letterName names a place counted in steps from middle C, the way the
+// server is asked for it: "f4", a letter and an octave. The key signature
+// spells it, as it does a white key of the piano: f in G major is F sharp.
+function letterName(steps) {
+  return LETTER_NAMES[((steps % 7) + 7) % 7].toUpperCase() +
+    String(4 + Math.floor(steps / 7));
+}
+
+function toggleLetters() {
+  setLetters(!state.letters);
+}
+
+// setLetters switches the mode, and says so where it can be seen: a badge
+// in the status bar for as long as it lasts, the tick in the menu, and the
+// menus' keys struck through, as for the piano.
+function setLetters(on) {
+  state.letters = !!on && !state.readOnly;
+  if (state.letters && state.piano) setPiano(false);
+  document.body.classList.toggle("letter-mode", state.letters);
+  const badge = $("#letter-badge");
+  if (badge) badge.hidden = !state.letters;
+  markViewTicks();
+  status(state.letters
+    ? "Letter mode: a\u2013g write notes, shift adds one to the chord, r a rest, " +
+      "shift \u2191 \u2193 an octave \u2014 N or Escape to stop"
+    : "Letter mode off \u2014 the letters are commands again");
+}
+
+// letterNote writes the note a letter names, or adds it to the chord.
+function letterNote(letter, chord) {
+  const sel = state.selection;
+  if (!sel) {
+    status("Click where the music should go first");
+    return;
+  }
+  const bottom = clefBottom(sel.part);
+  const to = letterTarget(letter, bottom + (sel.step ?? 0), chord);
+  // The cursor goes with it, so the next letter is measured from here. Kept
+  // on the page as moveCursorPitch keeps it; the note itself is written
+  // where it was asked for.
+  sel.step = Math.max(-10, Math.min(18, to - bottom));
+  markSelection();
+  playedNote(letterName(to), chord);
+}
+
+// letterRest writes a rest, in its turn among the notes: through the same
+// queue, so a rest typed straight after a note does not land before it.
+function letterRest() {
+  if (!state.selection) {
+    status("Click where the music should go first");
+    return;
+  }
+  playedNote(null, false);
+}
+
+// lettersKey is what the mode does with a keystroke, and says whether it
+// took it.
+function lettersKey(e) {
+  if (e.altKey || e.ctrlKey || e.metaKey) return false;
+  const k = e.key;
+  if (k === "Escape" || (k === "n" && !e.shiftKey)) {
+    setLetters(false);
+    return true;
+  }
+  // By what the key prints, not where it is: a note's name is a letter,
+  // and on a French keyboard the a is where a Q is elsewhere. Caps Lock
+  // prints capitals with no shift held, so the shift is asked of the key.
+  if (/^[a-g]$/i.test(k)) {
+    // A key held down repeats, and a repeat is not a note somebody typed.
+    if (!e.repeat) letterNote(k.toLowerCase(), e.shiftKey);
+    return true;
+  }
+  if (k === "r" && !e.shiftKey) {
+    if (!e.repeat) letterRest();
+    return true;
+  }
+  if (!e.shiftKey && /^\p{L}$/u.test(k)) {
+    status("Letter mode: a\u2013g are notes \u2014 N or Escape for the other letters");
+    return true;
+  }
+  return false;
 }
 
 // pianoPress plays one key of the drawn keyboard, by whatever pressed it.

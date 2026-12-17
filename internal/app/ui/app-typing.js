@@ -341,6 +341,12 @@ const MENU_DRAWINGS = {
     '<rect x="15.4" y="5.5" width="2.7" height="7.5" fill="currentColor"/>' +
     '<rect x="10.65" y="5.5" width="2.7" height="7.5" fill="currentColor"/>',
 
+  /* The letters as note names: a key with an A on it, and a note. */
+  "letter-mode": '<rect x="2.5" y="5.5" width="12" height="13" rx="1.8"/>' +
+    '<path d="M5.6 15.5l2.9-7 2.9 7M6.7 13h3.6"/>' +
+    '<circle cx="18.2" cy="16.3" r="2" fill="currentColor"/>' +
+    '<path d="M20.5 16.1V6.5"/>',
+
   /* Typing music instead of clicking it, and the line you type into. */
   "type-music": '<rect x="2.5" y="12.5" width="19" height="8" rx="1.8"/>' +
     '<path d="M6 15.5h.01M9.5 15.5h.01M13 15.5h.01M16.5 15.5h.01M8 18.5h8"/>' +
@@ -1335,7 +1341,7 @@ const SCRIPT_GROUPS = new Set([
 // The few inside those groups that are still not a script's: the three
 // modes, which a script would leave switched on behind it, and the go-to-bar
 // window, which is at(bar) said with a dialog in the way.
-const SCRIPT_NOT = new Set(["mouse-writes", "type-music", "piano-mode",
+const SCRIPT_NOT = new Set(["mouse-writes", "type-music", "piano-mode", "letter-mode",
                             "jump", "jump-mod"]);
 
 // And the ones with no group, which are the commands that answer only to

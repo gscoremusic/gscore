@@ -461,6 +461,8 @@ const MESSAGES = {
   "Pick up bars…": "Sélectionner des mesures…",
   "Pick up the whole staff": "Sélectionner toute la portée",
   "Piano mode": "Mode piano",
+  "Letter mode": "Mode lettres",
+  "Write notes by their letters, a to g": "Écrire les notes par leur lettre, de a à g",
   "Play the notes in from the letter keys": "Jouer les notes avec les touches de lettres",
   "Hold one key and press another for a chord": "Maintenez une touche et appuyez sur une autre pour faire un accord",
   "an octave down or up": "une octave plus bas ou plus haut",

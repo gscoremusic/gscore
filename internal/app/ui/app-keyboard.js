@@ -1055,6 +1055,12 @@ const KEY_BINDINGS = [
   { id: "piano-mode", menu: "piano-mode", keys: "Mod+p", group: "Writing",
     label: "Play the notes in from the letter keys",
     run: () => togglePiano() },
+  // A bare letter, unlike the piano, because N is not a note's name: the
+  // mode takes a to g and leaves N to stop it again, so going in and out
+  // is the one key either way. See lettersKey.
+  { id: "letter-mode", menu: "letter-mode", keys: "n", group: "Writing",
+    label: "Write notes by their letters, a to g",
+    run: () => toggleLetters() },
   { id: "type-music", menu: "type-music", keys: "Mod+k", group: "Writing",
     label: "Type the music in, at the cursor",
     run: () => toggleTypeBar() },
@@ -2091,6 +2097,14 @@ function setupKeys() {
       return;
     }
 
+    // Letter mode: a to g are notes by name, for as long as it is on. After
+    // the drum and tab staves for the same reason as the piano below. What
+    // it does not take falls through to the bindings. See lettersKey.
+    if (state.letters && lettersKey(e)) {
+      e.preventDefault();
+      return;
+    }
+
     // Piano mode: the letters are a keyboard rather than commands, for as
     // long as it is switched on. Last of the three, so a drum staff's
     // letters and a tab staff's digits still win on their own staves —
@@ -2278,6 +2292,14 @@ function pitchAtCursor() {
   const n = ((idx % 7) + 7) % 7;
   const octave = 4 + Math.floor(idx / 7);
   return names[n] + octave;
+}
+
+// clefBottom is that same bottom line for a part, for letterNote. The table
+// is pitchAtCursor's and has to stay the same: the cursor names the note
+// the letters measure from.
+function clefBottom(part) {
+  const p = state.info?.parts?.[part];
+  return { treble: 2, bass: -10, alto: -4, tenor: -6 }[p?.clef] ?? 2;
 }
 
 // chordAtCursor stacks another notehead on the note just written.
