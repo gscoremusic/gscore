@@ -25,9 +25,16 @@ func graceScore(slashed bool) *model.Score {
 			Dur:   model.Duration{Num: 1, Den: 4},
 		}
 	}
+	// The grace notes are eighths, which is how a grace note is usually
+	// written: drawn by their value, a quarter would carry no flag or beam.
+	grace := func(step model.Step, oct int) *model.Note {
+		n := note(step, oct)
+		n.Dur = model.Duration{Num: 1, Den: 8}
+		return n
+	}
 	main := note(model.StepE, 4)
 	main.Grace = &model.GraceGroup{
-		Notes:   []*model.Note{note(model.StepG, 4), note(model.StepA, 4)},
+		Notes:   []*model.Note{grace(model.StepG, 4), grace(model.StepA, 4)},
 		Slashed: slashed,
 	}
 	v := &model.Voice{Elements: []model.Element{note(model.StepC, 4), main}}
@@ -419,5 +426,65 @@ func TestGraceGlyphsAreAskedForAtCueSize(t *testing.T) {
 	}
 	if n == 0 {
 		t.Fatal("nothing was drawn at cue size")
+	}
+}
+
+// graceBeams counts the beams drawn, and how many of them run the whole
+// width of the group rather than a stub at one end.
+func graceBeams(lay *Layout) (all, full int) {
+	widest := 0.0
+	for _, q := range lay.Quads {
+		widest = math.Max(widest, q.X[1]-q.X[0])
+	}
+	for _, q := range lay.Quads {
+		all++
+		if q.X[1]-q.X[0] > widest-0.01 {
+			full++
+		}
+	}
+	return all, full
+}
+
+// A group of grace sixteenths has two beams, as sixteenths always do. It
+// was drawn with one whatever its notes were written as, which is a run of
+// eighths.
+func TestGraceSixteenthsHaveTwoBeams(t *testing.T) {
+	s := graceScore(false)
+	for _, n := range notesOfScore(s)[1].Grace.Notes {
+		n.Dur = model.Duration{Num: 1, Den: 16}
+	}
+	lay := Engrave(s, DefaultOptions())
+	if all, full := graceBeams(lay); all != 2 || full != 2 {
+		t.Errorf("got %d beams, %d of them across the group; want two across it", all, full)
+	}
+}
+
+// And a group mixing the two carries its second beam only where the
+// sixteenth is, as a stub.
+func TestAGraceGroupOfMixedValuesStubsItsSecondBeam(t *testing.T) {
+	s := graceScore(false)
+	notesOfScore(s)[1].Grace.Notes[1].Dur = model.Duration{Num: 1, Den: 16}
+	lay := Engrave(s, DefaultOptions())
+	if all, full := graceBeams(lay); all != 2 || full != 1 {
+		t.Errorf("got %d beams, %d of them across the group; want one across it and a stub", all, full)
+	}
+}
+
+// A grace sixteenth on its own carries a sixteenth's flag.
+func TestALoneGraceSixteenthHasTwoFlags(t *testing.T) {
+	s := graceScore(false)
+	g := notesOfScore(s)[1].Grace
+	g.Notes = g.Notes[:1]
+	g.Notes[0].Dur = model.Duration{Num: 1, Den: 16}
+	lay := Engrave(s, DefaultOptions())
+	found := false
+	for _, gl := range lay.Glyphs {
+		if gl.Name == "flag8thUp" {
+			t.Error("a grace sixteenth was drawn with an eighth's flag")
+		}
+		found = found || gl.Name == "flag16thUp"
+	}
+	if !found {
+		t.Error("a grace sixteenth has no sixteenth's flag")
 	}
 }

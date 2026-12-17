@@ -85,7 +85,6 @@ func graceLayoutIn(f *smufl.Font, g *model.GraceGroup) gracePlacement {
 	if g == nil || len(g.Notes) == 0 {
 		return out
 	}
-	head := f.Advance("noteheadBlack") * graceScale
 	x := 0.0
 	for _, n := range g.Notes {
 		acc := -1.0
@@ -95,16 +94,18 @@ func graceLayoutIn(f *smufl.Font, g *model.GraceGroup) gracePlacement {
 		}
 		out.accs = append(out.accs, acc)
 		out.heads = append(out.heads, x)
-		x += head + graceGap
+		x += f.Advance(graceHead(graceValue(n)))*graceScale + graceGap
 	}
 	x -= graceGap
 
-	// A single grace note carries a flag, which hangs off the right of its
-	// stem and has to be inside the budget or it prints on the note the
-	// group belongs to. A group of two or more is beamed instead, and a beam
-	// stops at the last stem.
+	// A single grace note carries its flags, which hang off the right of
+	// its stem and have to be inside the budget or they print on the note
+	// the group belongs to. A group of two or more is beamed instead, and a
+	// beam stops at the last stem.
 	if len(g.Notes) == 1 {
-		x += f.Advance("flag8thUp") * graceScale
+		if fl := graceFlag(graceValue(g.Notes[0]).Flags()); fl != "" {
+			x += f.Advance(fl) * graceScale
+		}
 	}
 	out.width = x + graceToNote
 	return out
@@ -163,22 +164,15 @@ func (e *engraver) drawGrace(part *model.Part, p *placed, index int) {
 		el = p.chord
 	}
 	left := p.x - e.accidentalLead(e.clef, el) - lay.width
-
-	head := e.font.Advance("noteheadBlack") * graceScale
+	geo := e.graceGeometry(part, g, left, lay)
 	t := e.opt.Defaults.StemThickness * graceScale
 
-	// The heads first, and the stem positions they imply. The stem always
-	// points up, whatever the note beside it does: that is the convention,
-	// and it is why a grace note is recognisable at a glance without
-	// measuring its size against its neighbours.
-	xs := make([]float64, len(g.Notes))
-	ys := make([]float64, len(g.Notes))
+	// The heads first. The stems always point up, whatever the note beside
+	// them does: that is the convention, and it is why a grace note is
+	// recognisable at a glance without measuring its size against its
+	// neighbours.
 	for i, n := range g.Notes {
-		step := StaffStep(part.Clef, n.Pitch)
-		x := left + lay.heads[i]
-		y := e.y + stepY(float64(step))
-		xs[i], ys[i] = x+head-t/2, y
-
+		x, y := left+lay.heads[i], geo.ys[i]
 		if lay.accs[i] >= 0 {
 			a := smufl.AccidentalGlyph(n.Accidental)
 			e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
@@ -186,7 +180,7 @@ func (e *engraver) drawGrace(part *model.Part, p *placed, index int) {
 			})
 		}
 		e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
-			Name: "noteheadBlack", X: x, Y: y, Size: graceSize,
+			Name: geo.heads[i], X: x, Y: y, Size: graceSize,
 		})
 		// Where it landed, so that it can be clicked and the caret can step
 		// on to it. Recorded here because here is the only place that knows:
@@ -196,21 +190,33 @@ func (e *engraver) drawGrace(part *model.Part, p *placed, index int) {
 		e.lay.Graces = append(e.lay.Graces, GracePos{
 			Part: e.partIndex, Measure: e.barIndex,
 			Index: index, Ord: i, Ref: p.index,
-			X: x, Y: y, Width: head, Step: step,
+			X: x, Y: y, Width: geo.widths[i], Step: geo.steps[i],
 			Last: i == len(g.Notes)-1,
 		})
-		e.graceLedgerLines(x, head, step)
+		e.graceLedgerLines(x, geo.widths[i], geo.steps[i])
 	}
 
-	if len(g.Notes) == 1 {
-		top := ys[0] - graceStem
-		e.lay.Lines = append(e.lay.Lines,
-			Line{X1: xs[0], Y1: ys[0], X2: xs[0], Y2: top, Thickness: t})
-		e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
-			Name: "flag8thUp", X: xs[0], Y: top, Size: graceSize,
-		})
-		if g.Slashed {
-			e.graceSlash(xs[0], (ys[0]+top)/2, t)
+	// The stems, each to its beam or to its own length.
+	for i := range g.Notes {
+		if geo.stemmed[i] {
+			e.lay.Lines = append(e.lay.Lines, Line{
+				X1: geo.xs[i], Y1: geo.ys[i], X2: geo.xs[i], Y2: geo.tops[i], Thickness: t,
+			})
+		}
+	}
+
+	if !geo.beamed {
+		// One note on its own, or a group of notes too long to beam: each
+		// carries the flags of its value.
+		for i := range g.Notes {
+			if fl := graceFlag(geo.flags[i]); fl != "" && geo.stemmed[i] {
+				e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
+					Name: fl, X: geo.xs[i], Y: geo.tops[i], Size: graceSize,
+				})
+			}
+		}
+		if g.Slashed && geo.stemmed[0] {
+			e.graceSlash(geo.xs[0], (geo.ys[0]+geo.tops[0])/2, t)
 		}
 		return
 	}
@@ -219,28 +225,159 @@ func (e *engraver) drawGrace(part *model.Part, p *placed, index int) {
 	// hangs off the right of its stem far enough to print on the next small
 	// notehead — which is what a group of grace notes looked like. Beaming
 	// them is both what fixes that and what an engraver does.
-	y0, y1 := e.graceBeam(xs, ys)
-	beamAt := func(x float64) float64 {
-		if xs[len(xs)-1] == xs[0] {
-			return y0
-		}
-		f := (x - xs[0]) / (xs[len(xs)-1] - xs[0])
-		return y0 + (y1-y0)*f
-	}
-	for i := range xs {
-		e.lay.Lines = append(e.lay.Lines, Line{
-			X1: xs[i], Y1: ys[i], X2: xs[i], Y2: beamAt(xs[i]), Thickness: t,
-		})
-	}
+	//
+	// One beam for each flag the notes would carry, as on full-size notes:
+	// a run of sixteenths has two, and was drawn with one, which is a run
+	// of eighths. A level only some of the notes reach is drawn over the
+	// runs that do, with a stub, a notehead long and pointing back into the
+	// group, where a run is a single note. The beams stack down from the
+	// line towards the noteheads.
 	bt := e.opt.Defaults.BeamThickness * graceScale
-	e.beamQuad(xs[0]-t/2, y0, xs[len(xs)-1]+t/2, y1, bt, 1)
+	for level := 1; level <= geo.levels; level++ {
+		off := float64(level-1) * e.graceBeamStep()
+		for i := 0; i < len(g.Notes); {
+			if geo.flags[i] < level {
+				i++
+				continue
+			}
+			j := i
+			for j+1 < len(g.Notes) && geo.flags[j+1] >= level {
+				j++
+			}
+			bx0, bx1 := geo.xs[i]-t/2, geo.xs[j]+t/2
+			if i == j {
+				stub := geo.widths[i]
+				if i > 0 {
+					bx0 = bx1 - stub
+				} else {
+					bx1 = bx0 + stub
+				}
+			}
+			e.beamQuad(bx0, geo.beamAt(bx0)+off, bx1, geo.beamAt(bx1)+off, bt, 1)
+			i = j + 1
+		}
+	}
 
 	if g.Slashed {
 		// Through the beam, in front of the first stem, which is where the
 		// stroke goes on a beamed group: it says how the whole group is
 		// played, and saying it once is how it is written.
-		e.graceSlash(xs[0]-head*0.3, (y0+ys[0])/2, t)
+		e.graceSlash(geo.xs[0]-geo.widths[0]*0.3, (geo.y0+geo.ys[0])/2, t)
 	}
+}
+
+// graceValue is the value a grace note is written as. Its duration is how
+// long it is written, not how long it sounds — a grace note takes no time
+// out of the bar — so it reads straight off; one that spells no value is
+// drawn as the eighth a grace note usually is.
+func graceValue(n *model.Note) model.NoteValue {
+	if v, _, ok := n.Dur.Written(); ok {
+		return v
+	}
+	return model.Eighth
+}
+
+// graceHead is the notehead a grace note of a value is drawn with.
+func graceHead(v model.NoteValue) string {
+	switch {
+	case v <= model.DoubleWhole:
+		return "noteheadDoubleWhole"
+	case v == model.Whole:
+		return "noteheadWhole"
+	case v == model.Half:
+		return "noteheadHalf"
+	}
+	return "noteheadBlack"
+}
+
+// graceFlag is the flag a lone grace note with so many flags carries, or
+// nothing for one that carries none.
+func graceFlag(flags int) string {
+	switch {
+	case flags <= 0:
+		return ""
+	case flags == 1:
+		return "flag8thUp"
+	case flags == 2:
+		return "flag16thUp"
+	case flags == 3:
+		return "flag32ndUp"
+	case flags == 4:
+		return "flag64thUp"
+	}
+	return "flag128thUp"
+}
+
+// graceBeamStep is how far apart the beams of a grace group are stacked.
+func (e *engraver) graceBeamStep() float64 {
+	return (e.opt.Defaults.BeamThickness + e.opt.Defaults.BeamSpacing) * graceScale
+}
+
+// graceGeom is where the heads, stems and beam of a grace group go.
+//
+// Worked out in one place for drawGrace and for the slur that leaves one
+// of the notes, because the two have to agree: a curve that starts half a
+// space from the notehead it belongs to is worse than no curve.
+type graceGeom struct {
+	heads   []string
+	widths  []float64
+	steps   []int
+	flags   []int
+	stemmed []bool
+	// xs is where each stem stands and ys where its notehead sits; tops is
+	// where the stem ends, which for a note under the beam is the beam.
+	xs, ys, tops []float64
+	// beamed is whether the group is drawn under a beam, which runs from
+	// y0 over the first stem to y1 over the last, with levels beams in all.
+	beamed bool
+	y0, y1 float64
+	levels int
+}
+
+func (g *graceGeom) beamAt(x float64) float64 {
+	x0, x1 := g.xs[0], g.xs[len(g.xs)-1]
+	if x1 == x0 {
+		return g.y0
+	}
+	return g.y0 + (g.y1-g.y0)*(x-x0)/(x1-x0)
+}
+
+func (e *engraver) graceGeometry(part *model.Part, g *model.GraceGroup, left float64, lay gracePlacement) graceGeom {
+	t := e.opt.Defaults.StemThickness * graceScale
+	n := len(g.Notes)
+	geo := graceGeom{
+		heads: make([]string, n), widths: make([]float64, n), steps: make([]int, n),
+		flags: make([]int, n), stemmed: make([]bool, n),
+		xs: make([]float64, n), ys: make([]float64, n), tops: make([]float64, n),
+	}
+	for i, note := range g.Notes {
+		v := graceValue(note)
+		geo.heads[i] = graceHead(v)
+		geo.widths[i] = e.font.Advance(geo.heads[i]) * graceScale
+		geo.steps[i] = StaffStep(part.Clef, note.Pitch)
+		geo.flags[i] = v.Flags()
+		geo.stemmed[i] = v >= model.Half
+		geo.xs[i] = left + lay.heads[i] + geo.widths[i] - t/2
+		geo.ys[i] = e.y + stepY(float64(geo.steps[i]))
+		// A stem long enough for its flags: past two they crowd the
+		// notehead, as they do at full size.
+		geo.tops[i] = geo.ys[i] - graceStem - float64(max(geo.flags[i]-2, 0))*e.graceBeamStep()
+		if geo.flags[i] > geo.levels {
+			geo.levels = geo.flags[i]
+		}
+	}
+	// Beamed when there are two or more and something to beam.
+	if n < 2 || geo.levels == 0 {
+		return geo
+	}
+	geo.beamed = true
+	geo.y0, geo.y1 = e.graceBeam(geo.xs, geo.ys, geo.levels)
+	for i := range g.Notes {
+		if geo.flags[i] > 0 {
+			geo.tops[i] = geo.beamAt(geo.xs[i])
+		}
+	}
+	return geo
 }
 
 // graceBeam decides where the beam over a group runs.
@@ -248,7 +385,12 @@ func (e *engraver) drawGrace(part *model.Part, p *placed, index int) {
 // It follows the pitches, because a beam that ignores them reads as wrong,
 // but its slope is capped and it is lifted until the shortest stem under it
 // is still long enough to read as a stem.
-func (e *engraver) graceBeam(xs, ys []float64) (y0, y1 float64) {
+//
+// levels is how many beams the group carries. They stack from the line
+// towards the noteheads, so the shortest stem is measured to the last of
+// them.
+func (e *engraver) graceBeam(xs, ys []float64, levels int) (y0, y1 float64) {
+	least := graceStemMin + float64(max(levels-1, 0))*e.graceBeamStep()
 	// y grows downward, so the highest note has the smallest y.
 	span := xs[len(xs)-1] - xs[0]
 	y0, y1 = ys[0]-graceStem, ys[len(ys)-1]-graceStem
@@ -266,7 +408,7 @@ func (e *engraver) graceBeam(xs, ys []float64) (y0, y1 float64) {
 		if span > 0 {
 			at = y0 + (y1-y0)*(xs[i]-xs[0])/span
 		}
-		if short := graceStemMin - (ys[i] - at); short > lift {
+		if short := least - (ys[i] - at); short > lift {
 			lift = short
 		}
 	}
@@ -358,27 +500,7 @@ func (e *engraver) graceSlurAnchor(part *model.Part, p *placed) (x float64, step
 		el = p.chord
 	}
 	lay := e.graceLayout(m.Grace)
-	head := e.font.Advance("noteheadBlack") * graceScale
 	left := p.x - e.accidentalLead(e.clef, el) - lay.width
-
-	// The stems, as drawGrace lays them out: one note carries a flag on a
-	// stem of its own, and two or more are beamed and each stem runs to the
-	// beam over it.
-	t := e.opt.Defaults.StemThickness * graceScale
-	xs := make([]float64, len(m.Grace.Notes))
-	ys := make([]float64, len(m.Grace.Notes))
-	for k, n := range m.Grace.Notes {
-		xs[k] = left + lay.heads[k] + head - t/2
-		ys[k] = e.y + stepY(float64(StaffStep(part.Clef, n.Pitch)))
-	}
-	top := ys[i] - graceStem
-	if len(xs) > 1 {
-		y0, y1 := e.graceBeam(xs, ys)
-		top = y0
-		if xs[len(xs)-1] != xs[0] {
-			top = y0 + (y1-y0)*(xs[i]-xs[0])/(xs[len(xs)-1]-xs[0])
-		}
-	}
-	return left + lay.heads[i] + head/2,
-		StaffStep(part.Clef, m.Grace.Notes[i].Pitch), top, true
+	geo := e.graceGeometry(part, m.Grace, left, lay)
+	return left + lay.heads[i] + geo.widths[i]/2, geo.steps[i], geo.tops[i], true
 }

@@ -3359,8 +3359,13 @@ const slashGrace = (on) =>
 // be picked up now, which is what makes that an answer rather than an
 // excuse. Two or more are beamed by the engraver, so a group built one note
 // at a time comes out as a group.
+//
+// It is written at the length the pen is set to when that is a grace
+// note's — an eighth or shorter, beamed with as many beams as it has
+// flags — and as an eighth otherwise. See addGrace.
 async function addGraceNote() {
-  const d = await mark("grace", { add: "1" }, "Grace note added");
+  const d = await mark("grace", { add: "1", value: state.tool.duration || "" },
+                       "Grace note added");
   if (!d) return;
   // Picked up, so that the arrows move the note just written rather than
   // whatever was in hand before it.

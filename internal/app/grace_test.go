@@ -534,3 +534,42 @@ func TestSlurringAGraceNoteClosesAStraySlur(t *testing.T) {
 		t.Error("the stray slur is still not closed on the note the grace leans on")
 	}
 }
+
+// A grace note picked up takes the length asked for, and the note it
+// leans on keeps its own. It used to be the other way round: the grace
+// note was ignored and the note it leans on changed.
+func TestAGraceNoteTakesTheLengthAskedFor(t *testing.T) {
+	h := newHarness(t)
+	h.note(0, 0, 4, "quarter")
+	h.post("/api/grace?part=0&measure=0&at=1&add=1")
+	h.post("/api/duration?sel=0:0:0:0&value=sixteenth")
+
+	carrier := h.elements(0, 0)[0].(*model.Note)
+	if want := (model.Duration{Num: 1, Den: 4}); carrier.Dur != want {
+		t.Errorf("the note it leans on is now %v, want it left a quarter", carrier.Dur)
+	}
+	g := graceOf(carrier)
+	if want := (model.Duration{Num: 1, Den: 16}); g.Notes[0].Dur != want {
+		t.Errorf("the grace note is %v, want a sixteenth", g.Notes[0].Dur)
+	}
+}
+
+// A grace note added is written at the length the pen is set to where
+// that is a grace note's length, and as an eighth where it is longer.
+func TestAnAddedGraceNoteTakesThePensLength(t *testing.T) {
+	h := newHarness(t)
+	h.note(0, 0, 4, "half")
+	h.post("/api/grace?part=0&measure=0&at=1&add=1&value=sixteenth")
+	h.post("/api/grace?part=0&measure=0&at=1&add=1&value=quarter")
+	h.post("/api/grace?part=0&measure=0&at=1&add=1")
+
+	g := graceOf(h.elements(0, 0)[0])
+	if g == nil || len(g.Notes) != 3 {
+		t.Fatalf("the group is %v, want three notes", g)
+	}
+	for i, want := range []model.Duration{{Num: 1, Den: 16}, {Num: 1, Den: 8}, {Num: 1, Den: 8}} {
+		if g.Notes[i].Dur != want {
+			t.Errorf("grace note %d is %v, want %v", i, g.Notes[i].Dur, want)
+		}
+	}
+}

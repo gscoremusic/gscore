@@ -415,13 +415,19 @@ func (a *App) addGrace(q url.Values) (int, error) {
 	if mk.Grace == nil {
 		mk.Grace = &model.GraceGroup{Slashed: q.Get("slashed") != "0"}
 	}
-	// An eighth, which is how a grace note is written and what the readers
-	// bring in. Two or more of them are beamed by the engraver, so a group
-	// built one note at a time comes out as a group and not as a row of
-	// flagged notes.
-	mk.Grace.Notes = append(mk.Grace.Notes, &model.Note{
-		Pitch: pitch, Dur: model.Duration{Num: 1, Den: 8},
-	})
+	// The length the pen is set to, where that is a grace note's: an eighth
+	// or shorter, beamed by the engraver with as many beams as it has
+	// flags, so a group built one note at a time comes out as a group and
+	// not as a row of flagged notes. An eighth otherwise — which is how a
+	// grace note is usually written — because the pen is a quarter until
+	// somebody changes it, and a plain quarter is not what anybody adding
+	// an ornament expects to get. A longer one is a length picked up
+	// afterwards.
+	dur := model.Duration{Num: 1, Den: 8}
+	if d, ok := durationNames[q.Get("value")]; ok && d.Cmp(dur) <= 0 {
+		dur = d
+	}
+	mk.Grace.Notes = append(mk.Grace.Notes, &model.Note{Pitch: pitch, Dur: dur})
 	return len(mk.Grace.Notes) - 1, nil
 }
 

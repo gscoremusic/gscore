@@ -7936,7 +7936,20 @@ func (a *App) handleDuration(w http.ResponseWriter, r *http.Request) {
 	}
 	var groups []group
 	seen := map[[4]int]bool{}
+	// Grace notes picked up, whose length is what they are written as —
+	// and so how many beams they carry — and nothing else: they take no
+	// time out of the bar, so there is nothing to reflow. Picking up a
+	// grace note and asking for a sixteenth used to change the note it
+	// leans on instead.
+	graces := 0
 	for _, t := range targets {
+		if t.isGrace() {
+			if _, n, err := a.graceNoteAt(t); err == nil {
+				n.Dur = want
+				graces++
+			}
+			continue
+		}
 		_, m, err := a.locate(t.part, t.measure)
 		if err != nil {
 			continue // a stale selection is not worth failing over
@@ -8021,7 +8034,7 @@ func (a *App) handleDuration(w http.ResponseWriter, r *http.Request) {
 		}
 		touched[[2]int{g.part, g.measure}] = true
 	}
-	if len(done) == 0 {
+	if len(done) == 0 && graces == 0 {
 		http.Error(w, "nothing in the selection has a length to change",
 			http.StatusBadRequest)
 		return
@@ -8048,7 +8061,7 @@ func (a *App) handleDuration(w http.ResponseWriter, r *http.Request) {
 		now = append(now, fmt.Sprintf("%d:%d:%d", d.part, measure, after-1))
 	}
 	writeJSON(w, map[string]any{
-		"status": "ok", "changed": len(done), "now": now,
+		"status": "ok", "changed": len(done) + graces, "now": now,
 	})
 }
 
