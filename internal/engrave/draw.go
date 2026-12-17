@@ -3880,8 +3880,12 @@ func (e *engraver) drawDynamic(m *model.Marks, p *placed, measure int) {
 	// cannot be known yet, so the dynamic waits for the staff to finish.
 	x := p.x + e.noteheadWidth(p.value)/2 - w/2
 	// For a hairpin beginning or ending on this note. See dynamicAtHairpin.
+	// Measured by the ink rather than the advance: the italic letters lean
+	// out past their own origin, the tail of an f by more than half a space,
+	// and a hairpin stopped short of the origin ran into it.
+	ink0, ink1 := e.dynamicInk(pieces, x)
 	e.lastDynamic.p, e.lastDynamic.at = p, len(e.waiting)
-	e.lastDynamic.x0, e.lastDynamic.x1 = x, x+w
+	e.lastDynamic.x0, e.lastDynamic.x1 = ink0, ink1
 	e.wait(waitingMark{
 		x0: x, x1: x + w, height: 1.4, gap: 1.2, below: true, rank: rankDynamic,
 		draw: func(y float64) {
@@ -3910,6 +3914,25 @@ func (e *engraver) drawDynamic(m *model.Marks, p *placed, measure int) {
 			})
 		},
 	})
+}
+
+// dynamicInk is how far left and right the ink of a dynamic set from x
+// reaches. A glyph's box comes from the font's metadata and may start left
+// of its origin or end past its advance; a word or a space fills its width.
+func (e *engraver) dynamicInk(pieces []dynamicPiece, x float64) (x0, x1 float64) {
+	x0, x1 = x, x
+	at := x
+	for _, pc := range pieces {
+		l, r := at, at+pc.width
+		if pc.glyph != "" {
+			if b, ok := e.font.BBox(pc.glyph); ok {
+				l, r = at+b.Left, at+math.Max(b.Right, pc.width)
+			}
+		}
+		x0, x1 = math.Min(x0, l), math.Max(x1, r)
+		at += pc.width
+	}
+	return x0, x1
 }
 
 // dynamicTextSize is the size a word in a dynamic written by hand is set

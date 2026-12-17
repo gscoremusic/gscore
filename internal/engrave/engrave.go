@@ -5745,8 +5745,37 @@ func (e *engraver) dynamicsNeed(slots []slot, dyns []float64, i int) (need float
 	}
 	if opens && hairpinAt(slots[i+1], func(h *model.Hairpin) bool { return h.Stop }) {
 		need += hairpinRoom + 2*hairpinToDynamic - dynamicGap
+		// The hairpin is measured from the ink, which may reach past the
+		// advance: the tail of an f closing it hangs back under the wedge.
+		_, right := e.dynamicOverhang(slots[from])
+		left, _ := e.dynamicOverhang(slots[i+1])
+		need += right + left
 	}
 	return need, from, true
+}
+
+// dynamicOverhang is how far the ink of the dynamics in a column reaches
+// left of where they are set and right past their advance. See dynamicInk.
+func (e *engraver) dynamicOverhang(col slot) (left, right float64) {
+	for _, v := range col.elems {
+		mk := marksOfElement(v.el)
+		if mk == nil || mk.Dynamic == model.DynamicNone {
+			continue
+		}
+		var pieces []dynamicPiece
+		if mk.DynamicText != "" {
+			pieces = e.dynamicPieces(mk.DynamicText)
+		} else if name := smufl.DynamicGlyph(mk.Dynamic); name != "" {
+			pieces = []dynamicPiece{{glyph: name, width: e.font.Advance(name)}}
+		}
+		w := 0.0
+		for _, pc := range pieces {
+			w += pc.width
+		}
+		x0, x1 := e.dynamicInk(pieces, 0)
+		left, right = math.Max(left, -x0), math.Max(right, x1-w)
+	}
+	return left, right
 }
 
 // hairpinAt says whether anything in a column carries a hairpin that test

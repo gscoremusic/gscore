@@ -6,7 +6,7 @@ abc/boite-musique.abc 5f24b510d2989f43 514
 abc/decoration.abc cd9fc6969a58d91e 31
 abc/pitch.abc 330b7b364cc7a169 227
 abc/sunshine.abc caf5efda829588aa 134
-samples/altes-10e-solo.abc c1e2e750ec28085c 9793
+samples/altes-10e-solo.abc d94a007cee6a32cf 9793
 samples/boite-musique.abc 5f24b510d2989f43 514
 scores/Black-and-Tan-Fantasy.gscore 4730383f3c6dcf84 2412
 scores/Bumpty-Bump.gscore 8d3e8fbdc4758615 3015
@@ -83,7 +83,7 @@ suite/24h-GraceNote-Simultaneous.musicxml 1bd973869411d106 74
 suite/31a-Directions.musicxml 0a493f3c6ee360a9 341
 suite/31b-Directions-Order.musicxml 2228e720e63fef99 22
 suite/31c-MetronomeMarks.musicxml 35aae31b13ea74c2 51
-suite/31d-Directions-Compounds.musicxml 70ad56d0015093e3 107
+suite/31d-Directions-Compounds.musicxml f9b84c33d1251d64 107
 suite/31f-Direction-Multiline-Compounds.musicxml 96ffb0e4b391b469 15
 suite/32a-Notations.musicxml 40e0fdeeb10c6639 544
 suite/32b-Articulations-Texts.musicxml f7fb162ad546b3c5 21
