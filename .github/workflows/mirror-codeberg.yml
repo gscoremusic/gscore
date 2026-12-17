@@ -1,0 +1,30 @@
+
+name: Mirror to Codeberg
+
+on:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/30 * * * *"
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Mirror GitHub repository to Codeberg
+        env:
+          CODEBERG_USERNAME: ${{ secrets.CODEBERG_USERNAME }}
+          CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
+        run: |
+          git clone --mirror \
+            https://github.com/gscoremusic/gscore.git \
+            gscore.git
+
+          AUTH=$(printf '%s' \
+            "$CODEBERG_USERNAME:$CODEBERG_TOKEN" | base64 -w 0)
+
+          git -C gscore.git \
+            -c http.extraheader="Authorization: Basic $AUTH" \
+            push --mirror \
+            https://codeberg.org/gscoremusic/gscore.git
