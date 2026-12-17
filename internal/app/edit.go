@@ -8624,6 +8624,14 @@ type noteContents struct {
 	// note or a rest, such as a symbol standing in the voice, and a script
 	// counting along it would aim at the thing before the note it meant.
 	Place int `json:"place"`
+	// Staff and Bar say where it is, counted from 1 the way notes() and
+	// at() count, so that a note read from anywhere can be handed straight
+	// to pickUp(): pickUp(n) picks up that note and no other.
+	//
+	// The bar's place in the score, not its printed number, which a
+	// pickup or a numbering that starts again leaves somewhere else.
+	Staff int `json:"staff"`
+	Bar   int `json:"bar"`
 	// Where it falls in its bar and how long it sounds, as fractions
 	// of a whole note. A script asking "what is on beat three" should
 	// not have to add the lengths up itself.
@@ -8779,6 +8787,7 @@ func (a *App) handleContents(w http.ResponseWriter, r *http.Request) {
 					n := noteContents{
 						Length: lengthNumber(written), Dots: dotsOf(written),
 						Voice: vi + 1, Place: ei + 1,
+						Staff: pi + 1, Bar: mi + 1,
 						At: at.String(), Beats: d.String(),
 					}
 					at = at.Add(d)

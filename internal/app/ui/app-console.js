@@ -406,6 +406,49 @@ function consoleVerbs(out, said, read, question, given, drawings = []) {
           : Math.max(0, Math.min(3, Math.trunc(Number(voice)) - 1)),
       });
     },
+    // pickUp picks notes up, the way clicking one or dragging over a
+    // passage does: pickUp(n) for one, pickUp(list) for many, pickUp() to
+    // put them down.
+    // A note is one notes() or measure() gave back — it says its own staff,
+    // bar, place and voice.
+    //
+    // Because most of what the editor does is done to what is picked up.
+    // A script that could only stand the cursor after a note could mark
+    // that note, and nothing else: a slur, a hairpin, a transposition or a
+    // deletion is asked of a passage, and a script that has found the
+    // passage has to be able to hold it the way a hand would.
+    //
+    // What is picked up when the script ends stays picked up, so a script
+    // can also be the finding: pick up every G sharp and leave the rest to
+    // whoever ran it. The cursor goes after the first note picked up, in
+    // its line, as it does after a click.
+    //
+    // pickUp and not pick: pick is the name the samples and the console's
+    // own examples give the helper that chooses at random, and a script's
+    // words are names a script cannot declare again.
+    pickUp(what) {
+      spend();
+      const list = what === undefined || what === null ? [] : [].concat(what);
+      if (list.length > selectBudget) {
+        throw new Error(`that is ${list.length} notes; ${selectBudget} is ` +
+          "the most that can be picked up at once");
+      }
+      const notes = list.map((n) => {
+        const bar = Math.trunc(Number(n && n.bar));
+        const place = Math.trunc(Number(n && n.place));
+        if (!(bar >= 1) || !(place >= 1)) {
+          throw new Error("pickUp takes notes as notes() gives them back, " +
+            "each with its bar and its place");
+        }
+        const staff = n.staff === undefined ? 1 : Math.trunc(Number(n.staff));
+        const voice = n.voice === undefined ? 1 : Math.trunc(Number(n.voice));
+        return {
+          part: Math.max(0, staff - 1), measure: bar - 1, index: place - 1,
+          voice: Math.max(0, Math.min(3, voice - 1)),
+        };
+      });
+      out.push({ do: "pick", notes });
+    },
     // notes reads a bar: what is written there, as it stood when the
     // script began.
     //
@@ -593,9 +636,12 @@ async function runConsole(source) {
     // the drawing of its progress. The writing verbs stay synchronous and
     // queue, so there is no await to forget in a loop that writes.
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-    const run = new AsyncFunction(...Object.keys(verbs), "score", "Math", "JSON",
-      `"use strict";\n${source}\n`);
-    await run(...Object.values(verbs), look, Math, JSON);
+    // input is what the script was given to work from, which only the
+    // command line has a way to hand it (gscore -input); here it is null,
+    // so the same script can see it was given nothing and ask instead.
+    const run = new AsyncFunction(...Object.keys(verbs), "score", "input",
+      "Math", "JSON", `"use strict";\n${source}\n`);
+    await run(...Object.values(verbs), look, null, Math, JSON);
   } catch (e) {
     return { said, drawings, error: String(e && e.message ? e.message : e) };
   } finally {
@@ -704,8 +750,21 @@ function showScriptResult(what, lines, drawings, bad) {
   if (!dlg.open) dlg.show();
 }
 
+// Whether state.hits is still the score as it stands. A script's pickUp()
+// finds notes by where they are, so what the queue has written since the
+// last drawing has to be read before anything is picked up — and only then:
+// reading the whole layout again for every pick in a loop over a long score
+// is most of the time the script takes.
+let consoleHitsFresh = true;
+
 // doConsoleStep carries out one thing the script asked for.
 async function doConsoleStep(step) {
+  if (step.do !== "pick") consoleHitsFresh = false;
+  // Writing puts down what was picked up: the cursor walks on from it, and
+  // a run() after the new note means the new note.
+  if (["note", "rest", "step", "chord", "drum"].includes(step.do)) {
+    state.multi = [];
+  }
   switch (step.do) {
     case "line":
       // The typing language, so everything it can say the console can say
@@ -718,9 +777,16 @@ async function doConsoleStep(step) {
       if (!cmd) return "there is no command called " + step.name;
       const why = scriptRefusal(cmd);
       if (why) return why;
+      // Waited for, which is why the commands a script may run hand back
+      // their promise rather than void: a transposition still on its way
+      // to the server when the next step picks up the notes it moved picks
+      // up the notes where they were.
       await cmd.run();
+      consoleHitsFresh = false;
       return "";
     }
+    case "pick":
+      return pickForScript(step.notes);
     case "at": {
       const sel = state.selection || { part: 0, measure: 0, step: 4 };
       const part = step.staff === undefined ? sel.part : step.staff;
@@ -733,7 +799,17 @@ async function doConsoleStep(step) {
         at: step.place === undefined ? 0 : step.place,
         ref: null, replace: false,
       };
-      if (step.voice !== undefined) state.selection.voice = step.voice;
+      if (step.voice !== undefined) {
+        state.selection.voice = step.voice;
+        // And the pen, which is what a note is written with: the cursor
+        // alone in voice 2 put marks on voice 2's notes and wrote the next
+        // note in voice 1. The command line already wrote it in voice 2.
+        if (step.voice !== state.voice) setVoice(step.voice);
+      }
+      // The cursor has gone somewhere else, so what was picked up is put
+      // down, as a click elsewhere puts it down. Left picked up, the next
+      // run() would act on notes the script had walked away from.
+      state.multi = [];
       return "";
     }
     case "bar":
@@ -812,6 +888,54 @@ async function doConsoleStep(step) {
       return got.error || "";
     }
   }
+}
+
+// pickForScript picks up what a script's pickUp() named, as clicking or
+// dragging over it would: one note as a click picks it up, several as a
+// stretch. Nothing named puts everything down.
+async function pickForScript(notes) {
+  if (!notes.length) {
+    clearSelection();
+    return "";
+  }
+  if (!consoleHitsFresh) {
+    await loadHits();
+    consoleHitsFresh = true;
+  }
+  const found = [];
+  const seen = new Set();
+  for (const n of notes) {
+    const key = `${n.part}:${n.measure}:${n.voice}/${n.index}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const hit = state.hits.find((h) => h.part === n.part && h.measure === n.measure);
+    const el = hit && (hit.elements || []).find(
+      (e) => e.index === n.index && (e.voice || 0) === n.voice);
+    if (!el) {
+      return `there is nothing at place ${n.index + 1} of bar ${n.measure + 1} ` +
+        `on staff ${n.part + 1}` + (n.voice ? ` in voice ${n.voice + 1}` : "");
+    }
+    found.push({ hit, el });
+  }
+  if (found.length === 1) {
+    select(found[0].hit, found[0].el);
+    return "";
+  }
+  state.multi = found.map(({ hit, el }) => ({
+    part: hit.part, measure: hit.measure, index: el.index, voice: el.voice, ref: el.ref,
+  }));
+  state.multi = orderedSelection();
+  const first = state.multi[0];
+  const last = state.multi[state.multi.length - 1];
+  state.selection = {
+    part: first.part, measure: first.measure, at: first.index + 1,
+    voice: first.voice, step: 0, ref: first.ref,
+  };
+  state.anchor = { part: first.part, measure: first.measure, index: first.index };
+  state.focus = { part: last.part, measure: last.measure, index: last.index };
+  if ((first.voice || 0) !== state.voice) setVoice(first.voice || 0);
+  markSelection();
+  return "";
 }
 
 // drumKeyFor turns what a script called a drum into the key that sounds it.

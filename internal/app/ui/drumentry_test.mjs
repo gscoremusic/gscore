@@ -38,7 +38,7 @@ test("adding a notehead on a drum staff adds the lit pad's drum", () => {
 });
 
 test("+ and − change the drum on a drum staff, and the accidental elsewhere", () => {
-  assert.ok(src.includes("run: () => void (onDrumStaff() ? cycleDrum(1) : cycleAccidental(1)) },"));
-  assert.ok(src.includes("run: () => void (onDrumStaff() ? cycleDrum(-1) : cycleAccidental(-1)) },"));
+  assert.ok(src.includes("run: () => (onDrumStaff() ? cycleDrum(1) : cycleAccidental(1)) },"));
+  assert.ok(src.includes("run: () => (onDrumStaff() ? cycleDrum(-1) : cycleAccidental(-1)) },"));
   assert.ok(grab("cycleDrum").includes('mark("drumcycle"'));
 });

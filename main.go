@@ -119,6 +119,10 @@ func main() {
 		runScript = flag.String("run", "",
 			"run this script on the score before -convert, -o or -describe: "+
 				"gscore -run fix.js -convert OUT.gscore FILE.gscore")
+		scriptInput = flag.String("input", "",
+			"for -run: what the script is given to work from, as JSON, which "+
+				"it reads as input: a file (-input settings.json) or the JSON "+
+				"itself (-input '{\"key\": \"D\"}')")
 
 		addTags tagList
 		answers answerList
@@ -285,8 +289,13 @@ func main() {
 
 	// A script, run on the score before it goes anywhere, so that whatever
 	// -convert, -o or -describe does next is done to what the script left.
+	if *runScript == "" && (*scriptInput != "" || len(answers) > 0) {
+		fmt.Fprintln(os.Stderr, "gscore: -input and -answer are given to a script: "+
+			"add -run SCRIPT.js")
+		os.Exit(2)
+	}
 	if *runScript != "" {
-		if err := runOn(score, scores, path, *runScript, answers,
+		if err := runOn(score, scores, path, *runScript, answers, *scriptInput,
 			*convert != "" || *out != "" || *describe, *convert); err != nil {
 			fmt.Fprintf(os.Stderr, "gscore: %v\n", err)
 			os.Exit(1)
@@ -511,7 +520,7 @@ func isGscore(path string) bool {
 // written: half a script's work saved under a new name is a file that looks
 // finished and is not.
 func runOn(score *model.Score, scores []*model.Score, path, script string,
-	answers []string, going bool, convert string) error {
+	answers []string, input string, going bool, convert string) error {
 	if score == nil || path == "" {
 		return fmt.Errorf("-run needs a score to run on")
 	}
@@ -532,8 +541,20 @@ func runOn(score *model.Score, scores []*model.Score, path, script string,
 	if err != nil {
 		return err
 	}
+	// The JSON itself where it opens like JSON, and a file otherwise: a
+	// file name that does not exist is then said to be missing, rather
+	// than read as JSON and called malformed.
+	given := strings.TrimSpace(input)
+	if given != "" && !strings.HasPrefix(given, "{") && !strings.HasPrefix(given, "[") {
+		b, err := os.ReadFile(input)
+		if err != nil {
+			return fmt.Errorf("-input: %w", err)
+		}
+		given = string(b)
+	}
 	ap := app.New(score, path)
-	res, err := ap.RunScript(string(source), app.ScriptOptions{Answers: answers})
+	res, err := ap.RunScript(string(source),
+		app.ScriptOptions{Answers: answers, Input: given})
 	for _, q := range res.Asked {
 		fmt.Fprintf(os.Stderr, "gscore: asked: %s\n", q)
 	}
@@ -639,7 +660,8 @@ usage:
   gscore -run SCRIPT.js -convert OUT.gscore FILE.gscore
                          run a script on FILE and write the result to OUT,
                          leaving FILE as it was; -answer gives the answers to
-                         its questions, once for each, in order
+                         its questions, once for each, in order, and -input
+                         gives it JSON to work from (a file, or the JSON)
   gscore -raw score.json   open the bare score.json of a .gscore: an earlier
                            version to look at, checked out of the file with
                            git (git clone FILE.gscore), or printed out of it

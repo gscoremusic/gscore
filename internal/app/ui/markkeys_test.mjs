@@ -251,7 +251,7 @@ test("/ writes a rhythmic slash of the palette's length, as Space writes a note"
   assert.ok(b, "there is no binding called write-slash");
   assert.equal(b.keys, "/");
   assert.equal(b.group, "Writing");
-  assert.ok(src.includes("run: () => void insertAtSelection(false, false, true) }"));
+  assert.ok(src.includes("run: () => insertAtSelection(false, false, true) }"));
   assert.ok(src.includes('kind: rest ? "rest" : slash ? "slash" : "note"'));
   assert.ok(!all.some((x) => x.id !== "write-slash" && x.keys === "/"), "/ is bound twice");
 });

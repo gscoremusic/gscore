@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -61,6 +62,9 @@ type ScriptOptions struct {
 	// A question with none left is given the answer it offers itself: the
 	// text in the box, or the first of the choices.
 	Answers []string
+	// Input is what the script is given to work from, as JSON: the script
+	// reads it as input. Empty is no input, which the script reads as null.
+	Input string
 }
 
 // ScriptResult is what a script said and did.
@@ -87,6 +91,14 @@ type ScriptDrawing struct {
 // written, as it does in the editor until it is undone.
 func (a *App) RunScript(source string, opt ScriptOptions) (ScriptResult, error) {
 	var res ScriptResult
+	input := "null"
+	if strings.TrimSpace(opt.Input) != "" {
+		var v any
+		if err := json.Unmarshal([]byte(opt.Input), &v); err != nil {
+			return res, fmt.Errorf("the input is not JSON: %w", err)
+		}
+		input = opt.Input
+	}
 	bundle, err := scriptBundle()
 	if err != nil {
 		return res, err
@@ -116,7 +128,8 @@ func (a *App) RunScript(source string, opt ScriptOptions) (ScriptResult, error) 
 		return res, errors.New("the script words could not be loaded")
 	}
 	out, err := start(goja.Undefined(), vm.ToValue(source), vm.ToValue(read),
-		vm.ToValue(chords), vm.ToValue(r.question), vm.ToValue(r.measureCount()))
+		vm.ToValue(chords), vm.ToValue(r.question), vm.ToValue(r.measureCount()),
+		vm.ToValue(input))
 	if err != nil {
 		return res, err
 	}
@@ -185,22 +198,32 @@ func (a *App) Current() *model.Score {
 
 // scriptStep is one thing a script asked for, as consoleVerbs queued it.
 type scriptStep struct {
-	Do         string   `json:"do"`
-	Line       string   `json:"line"`
-	Name       string   `json:"name"`
-	Pitch      string   `json:"pitch"`
-	Pitches    []string `json:"pitches"`
-	Dur        string   `json:"dur"`
-	Interval   *int     `json:"interval"`
-	Bar        int      `json:"bar"`
-	Staff      *int     `json:"staff"`
-	Place      *int     `json:"place"`
-	Voice      *int     `json:"voice"`
-	Take       bool     `json:"take"`
-	Instrument string   `json:"instrument"`
-	Clef       string   `json:"clef"`
-	Which      string   `json:"which"`
-	Fifths     int      `json:"fifths"`
+	Do         string       `json:"do"`
+	Line       string       `json:"line"`
+	Name       string       `json:"name"`
+	Pitch      string       `json:"pitch"`
+	Pitches    []string     `json:"pitches"`
+	Dur        string       `json:"dur"`
+	Interval   *int         `json:"interval"`
+	Bar        int          `json:"bar"`
+	Staff      *int         `json:"staff"`
+	Place      *int         `json:"place"`
+	Voice      *int         `json:"voice"`
+	Take       bool         `json:"take"`
+	Instrument string       `json:"instrument"`
+	Clef       string       `json:"clef"`
+	Which      string       `json:"which"`
+	Fifths     int          `json:"fifths"`
+	Notes      []pickedNote `json:"notes"`
+}
+
+// pickedNote is one note a script picked up, counted from nought as the
+// page counts it.
+type pickedNote struct {
+	Part    int `json:"part"`
+	Measure int `json:"measure"`
+	Index   int `json:"index"`
+	Voice   int `json:"voice"`
 }
 
 // typedStep is one step of a typed line, as parseTyping read it.
@@ -233,6 +256,9 @@ type scriptRunner struct {
 	answers []string
 	res     *ScriptResult
 	cur     scriptCursor
+	// picked is what the script has picked up, in reading order: the
+	// page's state.multi, or its one clicked note.
+	picked []pickedNote
 	// tool is the length a note typed without one takes, as the palette's
 	// is in the editor.
 	tool  string
@@ -365,6 +391,14 @@ func selOf(part, measure, index, voice int) string {
 // do carries out one step, and says what went wrong if it could not.
 func (r *scriptRunner) do(s scriptStep) string {
 	switch s.Do {
+	case "note", "rest", "step", "chord", "drum", "at":
+		// Writing, or moving the cursor away, puts down what was picked up,
+		// as it does in the editor.
+		r.picked = nil
+	}
+	switch s.Do {
+	case "pick":
+		return r.pick(s.Notes)
 	case "line":
 		return r.typeLine(s.Line)
 	case "run":
@@ -563,6 +597,58 @@ func (r *scriptRunner) drumKey(which string) int {
 	return 0
 }
 
+// pick picks up the notes a script's pickUp() named, after finding each of
+// them in the score as it now stands.
+func (r *scriptRunner) pick(notes []pickedNote) string {
+	r.picked = nil
+	s := r.app.Current()
+	seen := map[pickedNote]bool{}
+	for _, n := range notes {
+		if seen[n] {
+			continue
+		}
+		seen[n] = true
+		ok := n.Part < len(s.Parts) && n.Measure < len(s.Parts[n.Part].Measures)
+		if ok {
+			m := s.Parts[n.Part].Measures[n.Measure]
+			ok = n.Voice < len(m.Voices) && n.Index < len(m.Voices[n.Voice].Elements)
+		}
+		if !ok {
+			why := fmt.Sprintf("there is nothing at place %d of bar %d on staff %d",
+				n.Index+1, n.Measure+1, n.Part+1)
+			if n.Voice > 0 {
+				why += fmt.Sprintf(" in voice %d", n.Voice+1)
+			}
+			return why
+		}
+		r.picked = append(r.picked, n)
+	}
+	sort.SliceStable(r.picked, func(i, j int) bool {
+		a, b := r.picked[i], r.picked[j]
+		if a.Part != b.Part {
+			return a.Part < b.Part
+		}
+		if a.Measure != b.Measure {
+			return a.Measure < b.Measure
+		}
+		return a.Index < b.Index
+	})
+	if len(r.picked) > 0 {
+		f := r.picked[0]
+		r.cur = scriptCursor{part: f.Part, measure: f.Measure, at: f.Index + 1, voice: f.Voice}
+	}
+	return ""
+}
+
+// pickedSel is what is picked up, in the server's selection grammar.
+func (r *scriptRunner) pickedSel() string {
+	names := make([]string, len(r.picked))
+	for i, n := range r.picked {
+		names[i] = selOf(n.Part, n.Measure, n.Index, n.Voice)
+	}
+	return strings.Join(names, ",")
+}
+
 // cliMarks are the commands that put a mark on the note before the cursor:
 // the endpoint and what it is told, as the page's mark() sends them.
 var cliMarks = map[string]struct {
@@ -577,7 +663,12 @@ var cliMarks = map[string]struct {
 	"tie":                 {"tie", url.Values{"tie": {"on"}}},
 	"stem-up":             {"stem", url.Values{"stem": {"up"}}},
 	"stem-down":           {"stem", url.Values{"stem": {"down"}}},
+	"hairpin-cresc":       {"hairpin", url.Values{"hairpin": {"crescendo"}}},
+	"hairpin-dim":         {"hairpin", url.Values{"hairpin": {"diminuendo"}}},
 }
+
+// cliSpans are the marks that cover a passage, and so need one picked up.
+var cliSpans = map[string]bool{"hairpin-cresc": true, "hairpin-dim": true}
 
 // cliLengths are the commands that choose the length a bare note takes.
 var cliLengths = map[string]string{
@@ -589,12 +680,20 @@ var cliLengths = map[string]string{
 // found for it.
 func (r *scriptRunner) runCommand(id string) string {
 	if m, ok := cliMarks[id]; ok {
-		if r.cur.at == 0 {
+		if cliSpans[id] && len(r.picked) < 2 {
+			return id + " covers a passage: pickUp() the notes it goes over first"
+		}
+		if r.cur.at == 0 && len(r.picked) == 0 {
 			return "there is no note before the cursor for " + id
 		}
 		q := r.where()
 		for k, v := range m.params {
 			q[k] = v
+		}
+		// What is picked up, when something is, as the page's mark()
+		// sends it: the mark goes on those notes and not on the cursor.
+		if len(r.picked) > 0 {
+			q.Set("sel", r.pickedSel())
 		}
 		_, why := r.post("/api/"+m.endpoint, q)
 		return why
@@ -604,6 +703,55 @@ func (r *scriptRunner) runCommand(id string) string {
 		return ""
 	}
 	switch id {
+	case "slur", "slur-semicolon":
+		if len(r.picked) < 2 {
+			return "a slur covers a passage: pickUp() the notes it goes over first"
+		}
+		q := r.where()
+		q.Set("slur", "on")
+		q.Set("sel", r.pickedSel())
+		_, why := r.post("/api/slur", q)
+		return why
+	case "beam":
+		// As the page's beamOrBreak: several picked up are beamed
+		// together, one is where a beam is broken.
+		if r.cur.at == 0 && len(r.picked) == 0 {
+			return "there is no note before the cursor for beam"
+		}
+		q := r.where()
+		q.Set("beam", "start")
+		if len(r.picked) > 1 {
+			q.Set("beam", "join")
+		}
+		if len(r.picked) > 0 {
+			q.Set("sel", r.pickedSel())
+		}
+		_, why := r.post("/api/beam", q)
+		return why
+	case "delete":
+		if len(r.picked) == 0 {
+			return "delete takes away what is picked up: pickUp() it first"
+		}
+		_, why := r.post("/api/deleteselection", url.Values{"sel": {r.pickedSel()}})
+		r.picked = nil
+		return why
+	case "transpose-up", "transpose-down":
+		// As the page's transposeBy: what is picked up, or with nothing
+		// picked up the whole piece, signature and all.
+		n := "1"
+		if id == "transpose-down" {
+			n = "-1"
+		}
+		q := url.Values{"semitones": {n}, "steps": {n}, "key": {"1"}}
+		if len(r.picked) > 0 {
+			q.Set("sel", r.pickedSel())
+			q.Set("key", "0")
+		}
+		_, why := r.post("/api/transpose", q)
+		return why
+	case "clear-selection":
+		r.picked = nil
+		return ""
 	case "add-measure":
 		_, why := r.post("/api/addmeasure", nil)
 		return why
@@ -622,8 +770,8 @@ func (r *scriptRunner) runCommand(id string) string {
 		_, why := r.typeOne(typedStep{Kind: "rest"})
 		return why
 	}
-	return id + " works on what is picked up in the editor, and a script run " +
-		"from the command line has nothing picked up; run it in the editor"
+	return id + " is done by the editor itself, and the command line does " +
+		"not have it; run the script in the editor"
 }
 
 // typeLine writes a line of the typing language, as the page's runTyping
@@ -822,7 +970,7 @@ var (
 		"typeLengths", "typeBudget", "typeMarks", "typeBars", "consoleBudget",
 		"KEY_BINDINGS", "WORD_COMMANDS", "SCRIPT_GROUPS", "SCRIPT_NOT",
 		"SCRIPT_ALSO", "latinPlain", "latinVowels", "latinMutes",
-		"latinAfterS", "letterSemis",
+		"latinAfterS", "letterSemis", "selectBudget",
 	}
 	scriptFuncs = []string{
 		"consoleVerbs", "commandNamed", "scriptMayRun", "scriptRefusal",
@@ -844,7 +992,7 @@ function scriptCommandID(name) {
   return why ? { ID: "", Error: why } : { ID: cmd.id, Error: "" };
 }
 
-function runScriptForCLI(source, read, chords, question, bars) {
+function runScriptForCLI(source, read, chords, question, bars, input) {
   var out = { queue: [], said: [], drawings: [], error: "", done: false };
   var verbs = consoleVerbs(out.queue, out.said, read || { staves: [] }, question,
                            { picked: null, chords: chords }, out.drawings);
@@ -854,14 +1002,14 @@ function runScriptForCLI(source, read, chords, question, bars) {
   var AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
   var run;
   try {
-    run = new AsyncFunction(...Object.keys(verbs), "score", "Math", "JSON",
+    run = new AsyncFunction(...Object.keys(verbs), "score", "input", "Math", "JSON",
                             '"use strict";\n' + source + "\n");
   } catch (e) {
     out.error = String(e && e.message ? e.message : e);
     out.done = true;
     return out;
   }
-  run(...Object.values(verbs), look, Math, JSON).then(
+  run(...Object.values(verbs), look, JSON.parse(input), Math, JSON).then(
     function () { out.done = true; },
     function (e) { out.error = String(e && e.message ? e.message : e); out.done = true; });
   return out;

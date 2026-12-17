@@ -1015,7 +1015,7 @@ const KEY_BINDINGS = [
   // Writing notes.
   { id: "write-note", keys: "Space", group: "Writing",
     label: "Write the note the palette is showing",
-    run: () => void insertAtSelection(false) },
+    run: () => insertAtSelection(false) },
   { id: "write-rest", keys: "Enter", group: "Writing",
     label: "Write a rest of the same length",
     // A chord symbol picked up by clicking it is what Enter is about:
@@ -1023,7 +1023,7 @@ const KEY_BINDINGS = [
     // status line says so when one is selected, and nothing else is: a
     // rest written under a symbol somebody has just pointed at is not what
     // the key was pressed for.
-    run: () => void (state.selection?.chordSymbol
+    run: () => (state.selection?.chordSymbol
       ? chordSymbolDialog()
       : state.selection?.textMark
         ? textDialog()
@@ -1036,10 +1036,10 @@ const KEY_BINDINGS = [
               : insertAtSelection(true)) },
   { id: "write-slash", keys: "/", group: "Writing",
     label: "Write a rhythmic slash of the same length",
-    run: () => void insertAtSelection(false, false, true) },
+    run: () => insertAtSelection(false, false, true) },
   { id: "chord-note", keys: "Mod+Space", group: "Writing",
     label: "Add another notehead to the note just written",
-    run: () => void chordAtCursor() },
+    run: () => chordAtCursor() },
   { id: "split-measure", menu: "split-measure", keys: "Tab", group: "Writing",
     label: "End the bar here", run: () => action("split-measure") },
   { id: "add-measure", menu: "add-measure", keys: "m", group: "Writing",
@@ -1079,15 +1079,15 @@ const KEY_BINDINGS = [
     label: "Thirty-second note", run: () => pickDuration("32nd", 0) },
   { id: "dot", keys: ".", group: "Note lengths",
     label: "Dot what is picked up — again for two dots, three, then none",
-    run: () => void dotSelection() },
+    run: () => dotSelection() },
 
   // Accidentals, on the keys that mean raise and lower everywhere else.
   { id: "sharpen", keys: "+", group: "Accidentals",
     label: "Sharpen — again for a double sharp, again for none",
-    run: () => void (onDrumStaff() ? cycleDrum(1) : cycleAccidental(1)) },
+    run: () => (onDrumStaff() ? cycleDrum(1) : cycleAccidental(1)) },
   { id: "flatten", keys: "-", group: "Accidentals",
     label: "Flatten — again for a double flat, again for none",
-    run: () => void (onDrumStaff() ? cycleDrum(-1) : cycleAccidental(-1)) },
+    run: () => (onDrumStaff() ? cycleDrum(-1) : cycleAccidental(-1)) },
   // The signs as they are written, which is what a hand reaches for: a
   // sharp is #, a flat is _ and a natural is =. They do what the palette's
   // buttons do — write the sign on what is picked up, or hold it for the
@@ -1193,31 +1193,31 @@ const KEY_BINDINGS = [
   // often as it is run: a row nobody can grep for is a row nobody can check.
   { id: "tuplet-1", keys: "Mod+1", group: "Tuplets",
     label: "No tuplet \u2014 the group back to one note",
-    run: () => void setTuplet(1) },
+    run: () => setTuplet(1) },
   { id: "tuplet-2", keys: "Mod+2", group: "Tuplets",
     label: "Duplet \u2014 on a selection, those notes become the group",
-    run: () => void setTuplet(2) },
+    run: () => setTuplet(2) },
   { id: "tuplet-3", keys: "Mod+3", group: "Tuplets",
     label: "Triplet \u2014 on a selection, those notes become the group",
-    run: () => void setTuplet(3) },
+    run: () => setTuplet(3) },
   { id: "tuplet-4", keys: "Mod+4", group: "Tuplets",
     label: "Quadruplet \u2014 on a selection, those notes become the group",
-    run: () => void setTuplet(4) },
+    run: () => setTuplet(4) },
   { id: "tuplet-5", keys: "Mod+5", group: "Tuplets",
     label: "Quintuplet \u2014 on a selection, those notes become the group",
-    run: () => void setTuplet(5) },
+    run: () => setTuplet(5) },
   { id: "tuplet-6", keys: "Mod+6", group: "Tuplets",
     label: "Sextuplet \u2014 on a selection, those notes become the group",
-    run: () => void setTuplet(6) },
+    run: () => setTuplet(6) },
   { id: "tuplet-7", keys: "Mod+7", group: "Tuplets",
     label: "Septuplet \u2014 on a selection, those notes become the group",
-    run: () => void setTuplet(7) },
+    run: () => setTuplet(7) },
   { id: "tuplet-8", keys: "Mod+8", group: "Tuplets",
     label: "Octuplet \u2014 on a selection, those notes become the group",
-    run: () => void setTuplet(8) },
+    run: () => setTuplet(8) },
   { id: "tuplet-9", keys: "Mod+9", group: "Tuplets",
     label: "Nonuplet \u2014 on a selection, those notes become the group",
-    run: () => void setTuplet(9) },
+    run: () => setTuplet(9) },
 
   // Moving about, and what is picked up.
   { id: "cursor-left", keys: "ArrowLeft", group: "Selecting and moving",
@@ -1271,10 +1271,10 @@ const KEY_BINDINGS = [
     } },
   { id: "chord-above", keys: "Mod+ArrowUp", group: "Writing",
     label: "Add a note above the chord picked up \u2014 then the arrows move it",
-    run: () => void growChord(1) },
+    run: () => growChord(1) },
   { id: "chord-below", keys: "Mod+ArrowDown", group: "Writing",
     label: "Add a note below the chord picked up \u2014 then the arrows move it",
-    run: () => void growChord(-1) },
+    run: () => growChord(-1) },
   { id: "nudge-up", keys: "Alt+ArrowUp", group: "Selecting and moving",
     label: "Move the note or rest up a step",
     run: () => { if (articulationPicked()) void moveArticulation(1); else void nudge(1); } },
@@ -1286,9 +1286,9 @@ const KEY_BINDINGS = [
   // land spelled the way the new key spells them — C to D flat going up,
   // and not to a C sharp the signature knows nothing about.
   { id: "shift-earlier", keys: "Mod+ArrowLeft", group: "Selecting and moving",
-    label: "Move the notes themselves earlier", run: () => void shiftPassage(-1) },
+    label: "Move the notes themselves earlier", run: () => shiftPassage(-1) },
   { id: "shift-later", keys: "Mod+ArrowRight", group: "Selecting and moving",
-    label: "Move the notes themselves later", run: () => void shiftPassage(1) },
+    label: "Move the notes themselves later", run: () => shiftPassage(1) },
   { id: "select-all", menu: "select-all", keys: "Mod+a", group: "Selecting and moving",
     label: "Pick up the whole staff", run: () => selectAll() },
   { id: "clear-selection", keys: "Escape", group: "Selecting and moving",

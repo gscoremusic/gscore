@@ -86,8 +86,8 @@ cannot open, save or print files, undo, play, or change the window.
 Two practical points follow from the way a script is run. It is the body of
 a function, so `return` stops it early — `if (!answer) return say("Nothing
 written.");` is a common line. And the script's words (`note`, `staff`,
-`bar`, `key` and the rest) are names already taken: `const staff = 2;` is an
-error. Call your variable something else.
+`bar`, `key` and the rest, and also `score` and `input`) are names already
+taken: `const staff = 2;` is an error. Call your variable something else.
 
 ## From A to Z: a scale exercise
 
@@ -460,22 +460,34 @@ rows.forEach(([name, n], i) => {
 draw(svg + "</svg>", total + " notes");
 ```
 
-### Find a pitch
+### Pick up a pitch
 
-Asks a question with a text answer, reads chords as well as single notes,
-and leaves the cursor on what it found. In what `notes()` gives back,
-`pitch` is a note's pitch, or the lowest note of a chord, and `chord` lists
-the other notes of the chord above it.
+Picks up every note of one pitch, the way clicking them one by one with
+<kbd>⌘</kbd> held would. When the script ends they are still picked up, so
+whatever you do next, such as an accidental, a colour or a delete, is done
+to all of them.
+
+`pickUp()` takes notes exactly as `notes()` gave them back: each note knows
+its own staff, bar, place and voice. A chord is read as well as a single
+note: `pitch` is a note's pitch, or the lowest note of a chord, and `chord`
+lists the other notes above it.
+
+The pitch can be given to the script instead of asked for: `input` is what
+the command line's `-input` hands it, and `null` in the editor. Checking it
+first is how one script serves both.
 
 ```js
-// @name  Find a pitch
-// @about lists every bar a note is played in, and puts the cursor on the first
+// @name  Pick up a pitch
+// @about picks up every note of one pitch, so the next command acts on all of them
 // @menu  Scripts
 
 // "F#" finds every F sharp, in any octave; "F#4" only the one above
-// middle C. Spelled as written: G flat is not F sharp.
-const asked = await ask("Which note? A name finds it in every octave; " +
-                        "with a number, only that one.", "F#");
+// middle C. Spelled as written: G flat is not F sharp. From the command
+// line the pitch can come in as -input '{"pitch": "F#"}'.
+const asked = input && input.pitch
+  ? input.pitch
+  : await ask("Which note? A name finds it in every octave; " +
+              "with a number, only that one.", "F#");
 if (!asked) return say("Nothing looked for.");
 const want = asked.trim().replace(/^([a-g])/, (c) => c.toUpperCase());
 if (!/^[A-G](#{1,2}|b{1,2})?\d?$/.test(want)) {
@@ -489,30 +501,64 @@ const found = [];
 for (const st of staves()) {
   for (let b = 1; b <= st.bars; b++) {
     for (const n of notes(b, st.number)) {
-      if (n.rest) continue;
       // pitch is the lowest note; a chord lists the others above it.
-      if ([n.pitch, ...(n.chord || [])].some(matches)) {
-        found.push({ staff: st, bar: b, number: measure(b, st.number).number, n });
-      }
+      if (!n.rest && [n.pitch, ...(n.chord || [])].some(matches)) found.push(n);
     }
   }
 }
 if (!found.length) return say("No " + want + " anywhere in the score.");
 
-// By staff, one line each, with the bars as a player would read them.
+pickUp(found);
+// By staff, with the bars as a player would read them.
 for (const st of staves()) {
-  // By number: staves() hands back new objects each time it is asked.
-  const here = [...new Set(found.filter((f) => f.staff.number === st.number).map((f) => f.number))];
-  if (here.length) say(st.name + ": bars " + here.join(", "));
+  const here = found.filter((n) => n.staff === st.number)
+    .map((n) => measure(n.bar, n.staff).number);
+  if (here.length) say(st.name + ": bars " + [...new Set(here)].join(", "));
 }
-say(found.length + " in all. The cursor is on the first.");
-const first = found[0];
-at(first.bar, first.staff.number, first.n.place, first.n.voice || 1);
+say(found.length + " picked up.");
 ```
 
 `measure(b, staff).number` is the bar number printed on the page, which
-can differ from `b`, the bar's position: a pickup bar or a score that
+can differ from `n.bar`, the bar's position: a pickup bar or a score that
 restarts its numbering makes them part company.
+
+### Staccato on the short notes
+
+Picks up notes and runs a command on them. One `run()` does all the notes
+that are picked up, the way one key press does in the editor. `pickUp()`
+with nothing puts them down at the end, so the script leaves no selection
+behind.
+
+```js
+// @name  Staccato on the short notes
+// @about a staccato on every note of an eighth or shorter
+// @menu  Scripts
+
+// What counts as short can be given from the command line:
+// -input '{"longest": 16}' marks sixteenths and shorter only.
+const longest = (input && input.longest) || 8;
+
+let marked = 0;
+for (const st of staves()) {
+  const short = [];
+  for (let b = 1; b <= st.bars; b++) {
+    for (const n of notes(b, st.number)) {
+      if (n.rest || n.length < longest) continue;
+      if ((n.articulations || []).includes("staccato")) continue;
+      // A note tied on sounds longer than it is written.
+      if (n.tieStart) continue;
+      short.push(n);
+    }
+  }
+  if (!short.length) continue;
+  // One staff at a time: picked up together, they take one command.
+  pickUp(short);
+  run("artic-staccato");
+  marked += short.length;
+}
+pickUp();
+say(marked ? `${marked} notes marked staccato.` : "No short notes without one.");
+```
 
 ### The ones Gscore comes with
 
@@ -558,16 +604,33 @@ Some things are different without a window:
 
 - Nothing is picked up, so `selection()` is `null` and the cursor starts at
   bar 1 of staff 1. A script that works "on what is picked up, or on
-  everything" works on everything.
+  everything" works on everything. A script can still pick notes up itself
+  with `pickUp()`.
 - `draw()` pictures are not shown; the command line says how many there
   were.
-- `run()` can do what works on the note before the cursor: the
-  articulations, `tie`, `stem-up` and `stem-down`, the `dur-…` lengths,
-  `add-measure`, `cursor-left` and `cursor-right`, `write-note` and
-  `write-rest`. A command that needs something picked up, such as
-  `select-all` or `transpose-up`, stops the script with a message saying so.
+- `run()` can do these, on what is picked up or, with nothing picked up,
+  on the note before the cursor: the articulations, `tie`, `slur`,
+  `beam`, `stem-up` and `stem-down`, `hairpin-cresc` and `hairpin-dim`,
+  `delete`, and `transpose-up` and `transpose-down` (the whole piece when
+  nothing is picked up, as in the editor). Also the `dur-…` lengths,
+  `add-measure`, `clear-selection`, `cursor-left` and `cursor-right`,
+  `write-note` and `write-rest`. Any other command stops the script with
+  a message saying to run it in the editor.
 - `write()` takes the typing language as it does in the editor, apart from a
   line of ABC.
+
+A script can be given data to work from with `-input`, as JSON: a file, or
+the JSON itself. The script reads it as `input`:
+
+```text
+gscore -run short-staccato.js -input '{"longest": 16}' -convert out.gscore in.gscore
+gscore -run pick-a-pitch.js -input settings.json -describe in.gscore
+```
+
+`input` is whatever the JSON is: an object, a list, a number. Without
+`-input`, and always in the editor, it is `null`, so a script that wants to
+run both ways checks for it and asks otherwise:
+`const key = input ? input.key : await ask("Which key?", "D");`.
 
 If the script stops with an error, no file is written. `-run` refuses to
 write over the file it read: give the result another name.
@@ -589,6 +652,7 @@ write over the file it read: give the result another name.
 | `dynamic(name)` | a dynamic on the note before the cursor: `dynamic("mf")`; `dynamic("none")` takes it off |
 | `drum(which, len)` | on a drum staff, by name: `drum("snare drum", 8)` |
 | `write(line)` | a line of the typing language: `write("4.c 8d | 2e")`. Dotted notes, ties, slurs, barlines — anything the other words do not cover. <span class="menu-path">Help → How to type music</span> is the full list |
+| `pickUp(notes)` | pick up notes, as clicking or dragging over them does: one note or a list of them, as `notes()` gives them back. `pickUp()` puts everything down. The cursor goes after the first. What is picked up when the script ends stays picked up |
 | `run(name)` | one of the editor's commands, by the name the keyboard shortcuts window gives it: `run("tie")`, `run("artic-staccato")`. The start of a name is enough when only one command has it |
 
 Pitches are a letter, then any accidentals — `#`, `##`, `b`, `bb`, or `n`
@@ -604,6 +668,7 @@ Without `n`, a note follows the key signature.
 | `staves()` | each staff: `number`, `name`, `instrument`, `clef`, `key`, `time`, `transpose` (semitones from written to sounding), `bars` |
 | `selection()` | where the cursor is and what is picked up: `staff`, `bar`, `at` (how many notes are before the cursor), `count` (how many are picked up), and `from` and `to` (`staff`, `bar`, `index`) when there is a stretch. `null` when there is no cursor |
 | `score` | `score.bars`, `score.staves`, and `score.staffNames` |
+| `input` | what the command line's `-input` gave the script, read from JSON; `null` when there is none, and in the editor |
 | `transpose(pitch, steps)` | a pitch moved by steps of the scale: `transpose("c4", 4)` is `"g4"` |
 | `chordNotes(symbol, octave)` | the notes of a chord symbol, ready for `chord()`: `chordNotes("Am7")` is `["an4", "cn5", "en5", "gn5"]` |
 | `latinSyllables(word)` | a Latin word divided as it is sung: `["al", "le", "lu", "ia"]` |
@@ -620,7 +685,8 @@ Each note or rest from `notes()` has:
 | `length`, `dots` | 4 for a quarter note, and how many dots |
 | `at` | where in the bar it starts, as a fraction of a whole note: `"0/1"`, `"1/4"`, `"3/8"` |
 | `beats` | how long it lasts, the same way |
-| `voice`, `place` | its voice (1 to 4), and its place in that voice from 1. `at(bar, staff, place, voice)` stands just after it |
+| `staff`, `bar` | where it is, counted from 1 like `notes(bar, staff)`; `bar` is the bar's position, not its printed number |
+| `voice`, `place` | its voice (1 to 4), and its place in that voice from 1. `at(bar, staff, place, voice)` stands just after it, and `pickUp(n)` picks it up |
 | `accidental` | the sign printed, if any |
 | `articulations` | `["staccato", "accent"]` and so on |
 | `dynamic`, `dynamicText` | the dynamic, and what it says if that is more |
@@ -650,8 +716,21 @@ the modes (write with the mouse, piano mode, the typing bar) and not the
 go-to-bar window: `at()` does that.
 
 Most commands act on what is picked up, or on the note before the cursor
-when nothing is. A script cannot pick notes up itself; it moves the cursor
-with `at()` and works one note at a time.
+when nothing is. So the usual pattern is to read, choose the notes, pick
+them up and run the command once:
+
+```text
+pickUp(notes(4).filter((n) => !n.rest));
+run("slur");
+```
+
+Moving the cursor with `at()`, or writing a note, puts down what was picked
+up, the way a click elsewhere does.
+
+Notes are picked up by where they were when the script began, like
+everything else it reads. If the script has already written or deleted
+notes earlier in the same bar, a place counted before that can now point
+at a different note.
 
 ## When it goes wrong
 
@@ -664,4 +743,8 @@ with `at()` and works one note at a time.
 | *a script may write 4000 things* | a loop that does not end, or a very big job: split it in two |
 | *this script has been running too long* | the same, on the clock |
 | *there is no note for mf* | `dynamic()` before any note: write the note first, or `at()` to one |
+| *there is nothing at place 5 of bar 3 on staff 1* | `pickUp()` was given a note that is not there, often because the script deleted or wrote notes earlier in that bar |
+| *pickUp takes notes as notes() gives them back* | `pickUp()` was given something other than notes, or notes without `bar` and `place` |
+| *… covers a passage: pickUp() the notes it goes over first* | a slur or hairpin needs two notes or more picked up |
+| *… the command line does not have it* | a command the command line cannot run; run the script in the editor |
 | the mark lands on the wrong note in a bar of two voices | `at()` was given no voice; pass `n.voice` from `notes()` |

@@ -1292,9 +1292,9 @@ async function nextBarForTyping() {
 const WORD_COMMANDS = [
   { id: "transpose", label: "Transpose", run: () => action("transpose") },
   { id: "transpose-up", label: "Transpose up a semitone",
-    run: () => void transposeBy(1, 1) },
+    run: () => transposeBy(1, 1) },
   { id: "transpose-down", label: "Transpose down a semitone",
-    run: () => void transposeBy(-1, -1) },
+    run: () => transposeBy(-1, -1) },
   // The typing help offers "tempo" as its example of naming a command by
   // the start of it, and until this was here that example named nothing:
   // the speed is set from a dialog and the dialog had no command.

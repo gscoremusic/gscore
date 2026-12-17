@@ -62,6 +62,7 @@ function verbs(budget, read) {
     Date, Math, JSON, String, Number, Array,
     typeLengths: konst("typeLengths"),
     consoleBudget: budget ?? konst("consoleBudget"),
+    selectBudget: konst("selectBudget"),
   };
   const make = new Function(...Object.keys(scope),
     grab("consoleVerbs") + "\nreturn consoleVerbs;")(...Object.values(scope));
@@ -1882,4 +1883,33 @@ test("with bars picked up, the sample changes only those", async () => {
   const last = out[out.length - 1];
   assert.deepEqual([last.do, last.bar, last.place], ["at", 1, 0],
     "the cursor was left after the last mark rather than put back");
+});
+
+// pickUp() picks notes up by where notes() said they were, counted from one
+// as notes() counts them and handed on from nought as the page counts.
+test("pickUp names each note it was handed, and nothing puts them down", () => {
+  const { out, v } = verbs();
+  v.pickUp([{ staff: 2, bar: 3, place: 1, voice: 2 }, { bar: 4, place: 2 }]);
+  assert.deepEqual(out[0], {
+    do: "pick",
+    notes: [
+      { part: 1, measure: 2, index: 0, voice: 1 },
+      { part: 0, measure: 3, index: 1, voice: 0 },
+    ],
+  });
+  v.pickUp({ staff: 1, bar: 1, place: 3 });
+  assert.equal(out[1].notes.length, 1, "one note is not a list of one");
+  v.pickUp();
+  assert.deepEqual(out[2].notes, [], "pickUp() did not put everything down");
+  assert.throws(() => v.pickUp(3), /pickUp takes notes/);
+  assert.throws(() => v.pickUp({ bar: 1 }), /its place/);
+});
+
+// Moving the cursor or writing puts down what was picked up, as a click
+// elsewhere does: a run() after them means where the script now is.
+test("at and writing put down what a script picked up", () => {
+  const step = grab("doConsoleStep");
+  assert.match(step, /\["note", "rest", "step", "chord", "drum"\]\.includes\(step\.do\)\)\s*\{\s*state\.multi = \[\];/);
+  assert.match(step, /case "at":[\s\S]*?state\.multi = \[\];[\s\S]*?return "";/);
+  assert.match(step, /case "pick":\s*return pickForScript\(step\.notes\);/);
 });
