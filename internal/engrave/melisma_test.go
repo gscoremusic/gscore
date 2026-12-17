@@ -108,3 +108,76 @@ func TestAMelismaStopsAtARest(t *testing.T) {
 			"the end of the syllable", lines[0].X2, rest)
 	}
 }
+
+/*
+ * A melisma the file says the end of.
+ *
+ * Verse 3 of text-001: "た" held from E5, and an empty held mark on the D5
+ * after it, which is how MusicXML says the melisma ends there. The line ran
+ * on under the C5 and the whole note of the next bar, which have no word in
+ * that verse — they are not sung in it, and the mark said so.
+ */
+
+// markedEnd is four quarter notes: "ah" held from the first, the end of
+// the melisma marked on the second, and nothing for the last two. tied
+// ties the second note into the third.
+func markedEnd(tied bool) *model.Score {
+	s := model.NewScore()
+	var els []model.Element
+	for i := 0; i < 4; i++ {
+		els = append(els, &model.Note{
+			Pitch: PitchForStep(model.Treble, 4),
+			Dur:   model.Duration{Num: 1, Den: 4},
+		})
+	}
+	els[0].(*model.Note).Lyrics = []model.Lyric{{Text: "ah", Verse: 1, Extend: true}}
+	els[1].(*model.Note).Lyrics = []model.Lyric{{Verse: 1, Extend: true}}
+	if tied {
+		els[1].(*model.Note).TieStart = true
+		els[2].(*model.Note).TieStop = true
+	}
+	s.Parts[0].Measures[0].Voices[0].Elements = els
+	return s
+}
+
+func TestAMelismaEndsWhereTheFileSaysItDoes(t *testing.T) {
+	lay := Engrave(markedEnd(false), DefaultOptions())
+	lines, heads := extenders(lay), noteheadXs(lay)
+	if len(lines) != 1 || len(heads) != 4 {
+		t.Fatalf("%d lines and %d noteheads, want 1 and 4", len(lines), len(heads))
+	}
+	if x := lines[0].X2; x <= heads[1] || x >= heads[2] {
+		t.Errorf("the line ends at %.2f, want it past the second note at %.2f "+
+			"and short of the third at %.2f", x, heads[1], heads[2])
+	}
+}
+
+// Marked on a note tied onward, the end is the end of that sound.
+func TestAMelismaMarkedOnATiedNoteRunsThroughTheTie(t *testing.T) {
+	lay := Engrave(markedEnd(true), DefaultOptions())
+	lines, heads := extenders(lay), noteheadXs(lay)
+	if len(lines) != 1 || len(heads) != 4 {
+		t.Fatalf("%d lines and %d noteheads, want 1 and 4", len(lines), len(heads))
+	}
+	if x := lines[0].X2; x <= heads[2] || x >= heads[3] {
+		t.Errorf("the line ends at %.2f, want it past the tied note at %.2f "+
+			"and short of the last at %.2f", x, heads[2], heads[3])
+	}
+}
+
+// Words typed as "ah _ _" mark every note the syllable is held over, and
+// the line ends at the last mark, not the first.
+func TestAMelismaMarkedOnEveryNoteEndsAtTheLast(t *testing.T) {
+	s := markedEnd(false)
+	els := s.Parts[0].Measures[0].Voices[0].Elements
+	els[2].(*model.Note).Lyrics = []model.Lyric{{Verse: 1, Extend: true}}
+	lay := Engrave(s, DefaultOptions())
+	lines, heads := extenders(lay), noteheadXs(lay)
+	if len(lines) != 1 || len(heads) != 4 {
+		t.Fatalf("%d lines and %d noteheads, want 1 and 4", len(lines), len(heads))
+	}
+	if x := lines[0].X2; x <= heads[2] || x >= heads[3] {
+		t.Errorf("the line ends at %.2f, want it past the third note at %.2f "+
+			"and short of the last at %.2f", x, heads[2], heads[3])
+	}
+}

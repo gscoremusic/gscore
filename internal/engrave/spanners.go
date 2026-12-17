@@ -38,6 +38,13 @@ const (
 	// The air between two wedges that meet on one note, so that the page
 	// shows two markings rather than one bowtie.
 	hairpinMeetGap = 0.6
+	// hairpinToDynamic is the air between a hairpin and a dynamic it runs
+	// from or to.
+	hairpinToDynamic = 0.5
+	// hairpinLeast is the shortest a hairpin is cut back to for the
+	// dynamics at its ends. Shorter, it no longer reads as a wedge, and it
+	// is left running under them as it did.
+	hairpinLeast = 1.5
 
 	// octaveRise is how far above the top staff line an 8va line runs, and
 	// octaveFall how far below the bottom line an 8vb does. Both are now
@@ -179,6 +186,24 @@ func (e *engraver) spanAt(m *model.Marks, p *placed, measure int) {
 
 		if h.Stop && wasOpen {
 			open.hairpin.toRef = p.index
+			// Cut back from where it began and too short for it now: it
+			// begins where it did, under the dynamic, and that dynamic is
+			// placed on its own. Only on the system it began on — carried
+			// on to another, it starts at the margin and the dynamic has
+			// been placed already.
+			if hp := open.hairpin; hp.startDyn > 0 && hp.x == hp.trimmedAt &&
+				closeAt-hp.x < hairpinLeast && hp.startDyn-1 < len(e.waiting) {
+				hp.x = hp.trimmedFrom
+				e.waiting[hp.startDyn-1].join = 0
+				hp.startDyn = 0
+			}
+			// Short of the dynamic it runs to, and on its line.
+			if dx0, _, ok := e.dynamicAtHairpin(p, open.hairpin.row); ok {
+				if to := dx0 - hairpinToDynamic; to-open.hairpin.x >= hairpinLeast {
+					closeAt = math.Min(closeAt, to)
+					e.joinDynamic(open.hairpin.row)
+				}
+			}
 			e.drawHairpin(open.hairpin, closeAt, true)
 			// The note is what the next hairpin is measured against, not
 			// the point this one was pulled back to: they meet at the note
@@ -201,10 +226,21 @@ func (e *engraver) spanAt(m *model.Marks, p *placed, measure int) {
 			}, to, true)
 			ended(to, r)
 		case h.Start && open.hairpin == nil:
+			r := row()
+			// Past the dynamic it runs from, and on its line. Where it
+			// goes on to is not known yet, so how much is left of it is
+			// not either; the stop end gives way if the two would meet.
+			from, dyn := openAt, 0
+			if _, dx1, ok := e.dynamicAtHairpin(p, r); ok {
+				openAt = math.Max(openAt, dx1+hairpinToDynamic)
+				e.joinDynamic(r)
+				dyn = e.lastDynamic.at + 1
+			}
 			open.hairpin = &openSpan{
-				x: openAt, kind: h.Kind, row: row(),
+				x: openAt, kind: h.Kind, row: r,
 				ref: p.index, part: e.partIndex, measure: measure,
 				words: h.Words, dashes: h.Dashes,
+				trimmedFrom: from, trimmedAt: openAt, startDyn: dyn,
 			}
 		}
 	}
@@ -2043,4 +2079,27 @@ func (e *engraver) drawTrill(t *openSpan, to float64, complete bool) {
 			}
 		},
 	})
+}
+
+// dynamicAtHairpin is the dynamic written on the note a hairpin begins or
+// ends on, as the stretch of the line it takes, where there is one.
+//
+// A hairpin runs from one dynamic to another, and on the same line as
+// them: the p, the wedge opening out of it, the f it arrives at, read as
+// one marking. Drawn from note to note, the wedge ran under both letters,
+// and placed clear of them went in below — so the f it ended at was pushed
+// down past the wedge's mouth, on a line of its own under the rest.
+func (e *engraver) dynamicAtHairpin(p *placed, row int) (x0, x1 float64, ok bool) {
+	d := e.lastDynamic
+	if d.p != p || d.at >= len(e.waiting) {
+		return 0, 0, false
+	}
+	return d.x0, d.x1, true
+}
+
+// joinDynamic puts the dynamic the note just queued on a hairpin's line.
+func (e *engraver) joinDynamic(row int) {
+	if d := e.lastDynamic; d.p != nil && d.at < len(e.waiting) {
+		e.waiting[d.at].join = row
+	}
 }

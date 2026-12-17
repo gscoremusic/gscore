@@ -627,45 +627,41 @@ func (e *engraver) placeWaiting(sky *skyline) {
 		}
 		return marks[i].x0 < marks[j].x0
 	})
-	for i := 0; i < len(marks); {
-		// The run that belongs on one line with this one. Contiguous
-		// because the sort above is by rank and then by x, and a joined
-		// run is marks of one rank following one another across the page.
-		j := i + 1
-		if marks[i].join != 0 {
-			for j < len(marks) && marks[j].join == marks[i].join {
-				j++
-			}
+	done := make([]bool, len(marks))
+	for i := range marks {
+		if done[i] {
+			continue
 		}
-		if j == i+1 {
+		done[i] = true
+		if marks[i].join == 0 {
 			marks[i].draw(sky.place(marks[i].x0, marks[i].x1,
 				marks[i].height, marks[i].gap, marks[i].below))
-			i = j
 			continue
+		}
+		// Everything that belongs on one line with this one. Looked for
+		// through the rest of the list rather than only next to it: a
+		// hairpin and the dynamics at its two ends are one line, and a
+		// dynamic in another voice under the middle of the wedge comes
+		// between them in the order of x.
+		run := []waitingMark{marks[i]}
+		for k := i + 1; k < len(marks); k++ {
+			if !done[k] && marks[k].join == marks[i].join {
+				run = append(run, marks[k])
+				done[k] = true
+			}
 		}
 		// All of them against the whole run's reach, so the line is clear
 		// of everything under any of them, and all of them are on it.
-		x0, x1 := marks[i].x0, marks[i].x1
-		height, gap := marks[i].height, marks[i].gap
-		for _, m := range marks[i+1 : j] {
-			if m.x0 < x0 {
-				x0 = m.x0
-			}
-			if m.x1 > x1 {
-				x1 = m.x1
-			}
-			if m.height > height {
-				height = m.height
-			}
-			if m.gap > gap {
-				gap = m.gap
-			}
+		x0, x1 := run[0].x0, run[0].x1
+		height, gap := run[0].height, run[0].gap
+		for _, m := range run[1:] {
+			x0, x1 = math.Min(x0, m.x0), math.Max(x1, m.x1)
+			height, gap = math.Max(height, m.height), math.Max(gap, m.gap)
 		}
-		at := sky.place(x0, x1, height, gap, marks[i].below)
-		for _, m := range marks[i:j] {
+		at := sky.place(x0, x1, height, gap, run[0].below)
+		for _, m := range run {
 			m.draw(at)
 		}
-		i = j
 	}
 }
 

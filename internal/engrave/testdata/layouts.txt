@@ -2,14 +2,14 @@
 # drawing, and how many marks are on the page. Written by
 #     go test ./internal/engrave -run Golden -update
 # A diff here is a change in the engraver. Read it before committing.
-abc/boite-musique.abc 1e8262d01190a76b 514
-abc/decoration.abc 2bc9357cf222c472 31
+abc/boite-musique.abc 5f24b510d2989f43 514
+abc/decoration.abc cd9fc6969a58d91e 31
 abc/pitch.abc 330b7b364cc7a169 227
 abc/sunshine.abc caf5efda829588aa 134
-samples/altes-10e-solo.abc bb77e9b6aadea2e0 9793
-samples/boite-musique.abc 1e8262d01190a76b 514
-scores/Black-and-Tan-Fantasy.gscore 235669f05d81ce2f 2412
-scores/Bumpty-Bump.gscore 78e425ecc7e95bf7 3015
+samples/altes-10e-solo.abc c1e2e750ec28085c 9793
+samples/boite-musique.abc 5f24b510d2989f43 514
+scores/Black-and-Tan-Fantasy.gscore 4730383f3c6dcf84 2412
+scores/Bumpty-Bump.gscore 8d3e8fbdc4758615 3015
 suite/01a-Pitches-Pitches.musicxml 38cd141791a104c6 546
 suite/01b-Pitches-Intervals.musicxml 1c902947050580f4 403
 suite/01c-Pitches-NoVoiceElement.musicxml adce2ae3d0aa084d 12
@@ -56,7 +56,7 @@ suite/14a-StaffDetails-LineChanges.musicxml 2dd7dcfc8f88dec1 41
 suite/21a-Chord-Basic.musicxml 958ca3c3319e7e59 13
 suite/21b-Chords-TwoNotes.musicxml 74b7f1c6a63e03dd 55
 suite/21c-Chords-ThreeNotesDuration.musicxml be7781c7404540ed 42
-suite/21d-Chords-SchubertStabatMater.musicxml 6fa8881e9b23d5b3 34
+suite/21d-Chords-SchubertStabatMater.musicxml 8b69683a7bf1e03c 34
 suite/21e-Chords-PickupMeasures.musicxml e30b75c301d19ba6 19
 suite/21f-Chord-ElementInBetween.musicxml 3e713e1d818fadff 17
 suite/21g-Chords-Tremolos.musicxml bd361c2468eff2b2 53
@@ -70,7 +70,7 @@ suite/23a-Tuplets.musicxml a132d24cc80f2605 116
 suite/23b-Tuplets-Styles.musicxml 0fbf5561a80ddc2e 204
 suite/23c-Tuplet-Display-NonStandard.musicxml e638ee3f9f0ae787 130
 suite/23d-Tuplets-Nested.musicxml 7e5322b8399ba610 98
-suite/23e-Tuplets-Tremolo.musicxml 5f32194ce2f828c5 88
+suite/23e-Tuplets-Tremolo.musicxml 38be61037e66e854 88
 suite/23f-Tuplets-DurationButNoBracket.musicxml 68399cb7c1b71dba 75
 suite/24a-GraceNotes.musicxml 88ccfa22190dd15d 81
 suite/24b-ChordAsGraceNote.musicxml 17915fe270abe47c 41
@@ -80,14 +80,14 @@ suite/24e-GraceNote-StaffChange.musicxml b99a9aa7928cfa60 36
 suite/24f-GraceNote-Slur.musicxml 50440245467cdebd 17
 suite/24g-GraceNote-Dynamics.musicxml daabf5fc0dae7461 24
 suite/24h-GraceNote-Simultaneous.musicxml 1bd973869411d106 74
-suite/31a-Directions.musicxml 1dd6b21dfd8bf1e0 341
+suite/31a-Directions.musicxml 0a493f3c6ee360a9 341
 suite/31b-Directions-Order.musicxml 2228e720e63fef99 22
 suite/31c-MetronomeMarks.musicxml 35aae31b13ea74c2 51
-suite/31d-Directions-Compounds.musicxml cd879605b2146d1c 107
+suite/31d-Directions-Compounds.musicxml 70ad56d0015093e3 107
 suite/31f-Direction-Multiline-Compounds.musicxml 96ffb0e4b391b469 15
-suite/32a-Notations.musicxml 485c5510604586ef 544
+suite/32a-Notations.musicxml 40e0fdeeb10c6639 544
 suite/32b-Articulations-Texts.musicxml f7fb162ad546b3c5 21
-suite/32c-MultipleNotationChildren.musicxml 534d0a385fa0eba2 21
+suite/32c-MultipleNotationChildren.musicxml 00b348139fa813d3 21
 suite/32d-Arpeggio.musicxml a63610ddf33a7272 88
 suite/32e-Arpeggios-Cross.musicxml 2ac125909d98b388 102
 suite/32e-Fermatas.musicxml 1b7d5282cb73a36b 36
@@ -103,8 +103,8 @@ suite/33i-Ties-NotEnded.musicxml 0ceea4669d4c4908 25
 suite/33j-Beams-Tremolos.musicxml 046c14d4a3124984 67
 suite/33k-Tie-Types.musicxml dd95c9882548e542 61
 suite/34a-Print-Object-Spanners.musicxml 3eef83fc23e10953 162
-suite/34b-Colors.musicxml a9487133ee0e6c51 290
-suite/34c-Font-Size.musicxml 1bc43745c03431db 169
+suite/34b-Colors.musicxml e7baa8ad9533c442 290
+suite/34c-Font-Size.musicxml 087a4b9a8a497589 169
 suite/34d-Note-Attributes.musicxml 31796380115337c4 89
 suite/41a-MultiParts-Partorder.musicxml 39d92bd06da252a6 57
 suite/41b-MultiParts-MoreThan10.musicxml f36616c2a564abda 200
@@ -119,8 +119,8 @@ suite/41i-PartNameDisplay-Override.musicxml 6108c8d4d5fdf06c 41
 suite/41j-PartNameDisplay-Multiple-DisplayText-Children.musicxml a1fe7f6b712ac03b 11
 suite/41k-PartName-Print.musicxml efa5203eb5040fc9 21
 suite/41l-GroupNameDisplay-Override.musicxml a0bc028ecc62a165 93
-suite/42a-MultiVoice-TwoVoicesOnStaff-Lyrics.musicxml e8da8e82a4301805 64
-suite/42b-MultiVoice-MidMeasureClefChange.musicxml 33df45a78785e3c3 107
+suite/42a-MultiVoice-TwoVoicesOnStaff-Lyrics.musicxml ffcd98c6486aeac1 64
+suite/42b-MultiVoice-MidMeasureClefChange.musicxml d40c35bfb598ca31 107
 suite/43a-PianoStaff.musicxml 217dad232f8d3262 23
 suite/43b-MultiStaff-DifferentKeys.musicxml b4fa372c1ad139bd 25
 suite/43c-MultiStaff-DifferentKeysAfterBackup.musicxml b4fa372c1ad139bd 25
@@ -163,7 +163,7 @@ suite/51d-EmptyTitle.musicxml cfd13b499bef3417 11
 suite/52a-PageLayout.musicxml a9fb4e31307d2267 30
 suite/52b-Breaks.musicxml 1f223849706b2e77 20
 suite/61a-Lyrics.musicxml 6820fe2b9f398bd2 43
-suite/61b-MultipleLyrics.musicxml bd72414208479309 55
+suite/61b-MultipleLyrics.musicxml 4b882cce4b240048 55
 suite/61c-Lyrics-Pianostaff.musicxml 8d40a3deaf5eea3c 52
 suite/61d-Lyrics-Melisma.musicxml d12e39ce65becd30 37
 suite/61e-Lyrics-Chords.musicxml 1fa6dbadc5bd6174 26

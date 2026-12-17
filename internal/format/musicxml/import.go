@@ -2803,6 +2803,12 @@ func convertLyric(l lyricElem) (model.Lyric, bool) {
 	if strings.TrimSpace(text) == "" && l.Extend == nil {
 		return model.Lyric{}, false
 	}
+	// The line going on under a note with no word: a note with no word
+	// is sung on the syllable running anyway. Kept, it read as the mark
+	// that ends the line, which is the one written type="stop".
+	if strings.TrimSpace(text) == "" && strings.TrimSpace(l.Extend.Type) == "continue" {
+		return model.Lyric{}, false
+	}
 	out := model.Lyric{Text: text, Verse: 1, Extend: l.Extend != nil}
 	// Numbered by the file where there is more than one line of words.
 	// The attribute is text, because a file may name a line rather than

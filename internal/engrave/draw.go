@@ -3879,6 +3879,9 @@ func (e *engraver) drawDynamic(m *model.Marks, p *placed, measure int) {
 	// stems that point down, the ledger lines, the words. Where that is
 	// cannot be known yet, so the dynamic waits for the staff to finish.
 	x := p.x + e.noteheadWidth(p.value)/2 - w/2
+	// For a hairpin beginning or ending on this note. See dynamicAtHairpin.
+	e.lastDynamic.p, e.lastDynamic.at = p, len(e.waiting)
+	e.lastDynamic.x0, e.lastDynamic.x1 = x, x+w
 	e.wait(waitingMark{
 		x0: x, x1: x + w, height: 1.4, gap: 1.2, below: true, rank: rankDynamic,
 		draw: func(y float64) {
@@ -4396,7 +4399,7 @@ func (e *engraver) extendAt(part *model.Part, m *model.Marks, p *placed, measure
 		ex := open.extends[verse]
 		if ex.holding && m.TieStop {
 			ex.holding = m.TieStart
-			ex.melisma = e.melismaGoesOn(part, measure, p, verse)
+			ex.melisma = !ex.ended && e.melismaGoesOn(part, measure, p, verse)
 			ex.limit = right
 			// And the line follows the sound into whatever voice it is
 			// written in now, so that what ends it is the next thing in
@@ -4414,7 +4417,7 @@ func (e *engraver) extendAt(part *model.Part, m *model.Marks, p *placed, measure
 		// A note with nothing of its own to sing is sung on the syllable
 		// still running: the line goes on under it, to the end of its
 		// sound.
-		if (p.note != nil || p.chord != nil) && !sings(m, verse) {
+		if (p.note != nil || p.chord != nil) && !sings(m, verse) && !ex.ended {
 			ex.holding = m.TieStart
 			ex.melisma = e.melismaGoesOn(part, measure, p, verse)
 			ex.limit = right
@@ -4437,8 +4440,27 @@ func (e *engraver) extendAt(part *model.Part, m *model.Marks, p *placed, measure
 		}
 		// A held mark with no word under it is how some files say where
 		// a melisma ends: it is the running line's own last note, not the
-		// start of another line.
-		if _, running := open.extends[verse]; running && ly.Text == "" {
+		// start of another line. The line ends with this note's sound —
+		// the notes after it with no word of their own are not sung on
+		// the syllable, the file said so. Left running, the line under
+		// "た" ran on past the note marked as its end, under the rest of
+		// the bar and the whole note after it.
+		//
+		// Unless the next sound is marked held as well: words typed as
+		// "a _ _ b" put a mark on every note the syllable is held over,
+		// and the line ends at the last of them.
+		if ex, running := open.extends[verse]; running && ly.Text == "" {
+			if e.heldOnNext(part, measure, p, verse) {
+				continue
+			}
+			if m.TieStart {
+				ex.ended, ex.melisma = true, false
+				continue
+			}
+			// Short of what follows by the air a rest or the next word
+			// would have left it.
+			e.drawExtender(ex, ex.limit-extendAir)
+			delete(open.extends, verse)
 			continue
 		}
 		y := e.lyricY(verse) + extendDrop
@@ -4491,6 +4513,42 @@ func (e *engraver) melismaGoesOn(part *model.Part, measure int, p *placed, verse
 				case *model.Rest:
 					return false
 				}
+			}
+		}
+		at = 0
+	}
+	return false
+}
+
+// heldOnNext says whether the next sound in an element's voice, past the
+// notes tied back into this one, carries a held mark with no word: the
+// syllable running now is still being sung on it.
+func (e *engraver) heldOnNext(part *model.Part, measure int, p *placed, verse int) bool {
+	at := p.order + 1
+	for mi := measure; mi < len(part.Measures); mi++ {
+		m := part.Measures[mi]
+		if p.voice < len(m.Voices) {
+			for _, el := range m.Voices[p.voice].Elements[min(at, len(m.Voices[p.voice].Elements)):] {
+				var marks *model.Marks
+				switch el := el.(type) {
+				case *model.Note:
+					marks = &el.Marks
+				case *model.Chord:
+					marks = &el.Marks
+				case *model.Rest:
+					return false
+				default:
+					continue
+				}
+				if marks.TieStop {
+					continue
+				}
+				for _, ly := range marks.Lyrics {
+					if max(ly.Verse, 1) == verse && ly.Text == "" && ly.Extend {
+						return true
+					}
+				}
+				return false
 			}
 		}
 		at = 0
@@ -4668,6 +4726,12 @@ func (e *engraver) drawArticulations(m *model.Marks, x float64, lo, hi int, stem
 	// the beam above it, where it reads as part of neither.
 	otherY = e.clearOfStems(x, otherY, e.y+stepY(float64(hi)), e.y+stepY(float64(lo)), !above)
 
+	// Where the notehead's side starts, to tell whether anything has been
+	// put there yet.
+	yStart := y
+	// How far out the marks on the notehead's side reach so far, the next
+	// one going past it; nothing until there is one.
+	reached, hasReached := 0.0, false
 	emit := func(a model.Articulation, name string, over bool) {
 		if name == "" {
 			return
@@ -4676,8 +4740,49 @@ func (e *engraver) drawArticulations(m *model.Marks, x float64, lo, hi int, stem
 		// renderer resolves it from the symbol registry.
 		origin, _, _ := e.centred(name, x)
 		at := y
+		box, hasBox := e.font.BBox(name)
 		if over != above {
 			at = otherY
+		} else if !nearHead(a) && hasBox {
+			// Outside the staff, by the mark's own edge: half a space past
+			// the staff's outer line or past the notehead, whichever is
+			// further out, and past what is already on that side. Placed
+			// by its baseline, from a fixed distance meant for the middle
+			// of a mark, a marcato stood a space and a half over the staff
+			// and an accent the same: the glyphs stand on their baselines,
+			// away from the note.
+			at = e.outsideMarkY(x, noteY, above, box, reached, hasReached,
+				e.y+stepY(float64(hi)), e.y+stepY(float64(lo)))
+			y = at
+		} else if nearHead(a) && y == yStart {
+			// The first mark on the notehead's side, and one that sits
+			// close to it: see nearMarkY. What goes after it stacks out
+			// from it, and anything that belongs outside the staff still
+			// goes outside it.
+			at = e.nearMarkY(x, noteY, above, e.y+stepY(float64(hi)), e.y+stepY(float64(lo)))
+			if above {
+				y = math.Min(y, at)
+			} else {
+				y = math.Max(y, at)
+			}
+			// Centred in that space. The glyph is drawn from its
+			// baseline, and a staccato dot over the note stands above
+			// its baseline: placed by it, the dot sat a quarter of a
+			// space high, on the line over the space it was put in.
+			// The font's own box, which says where in it the mark is:
+			// the outline's rule for these is a flat reach either way.
+			if hasBox {
+				at += (box.Top + box.Bottom) / 2
+			}
+		}
+		if over == above && hasBox {
+			// The outer edge of this one, for the next to clear.
+			if above {
+				reached = at - box.Top
+			} else {
+				reached = at - box.Bottom
+			}
+			hasReached = true
 		}
 		// An accent stands over a slur, not under it, and so does any
 		// mark past the end of a stem.
@@ -4727,7 +4832,18 @@ func (e *engraver) drawArticulations(m *model.Marks, x float64, lo, hi int, stem
 	// Where the two sides' stacks begin, to tell afterwards whether
 	// anything was put over the note before the strokes.
 	yFrom, otherFrom := y, otherY
-	for ai, a := range m.Articulations {
+	// The ones that sit close to the notehead first, wherever they are in
+	// the list, so that they are the ones nearest it.
+	order := make([]int, 0, len(m.Articulations))
+	for pass := 0; pass < 2; pass++ {
+		for ai, a := range m.Articulations {
+			if nearHead(a) == (pass == 0) {
+				order = append(order, ai)
+			}
+		}
+	}
+	for _, ai := range order {
+		a := m.Articulations[ai]
 		if a.Ornament() {
 			e.ornament(a, x)
 			continue
@@ -4838,10 +4954,87 @@ const symbolRise = 2.0
 
 // clearOfNoteheads moves a mark out past any notehead already drawn at this
 // point of this staff, in whichever direction it is travelling.
+// markPad is the air between a mark outside the staff and the staff, the
+// notehead or the mark inside it.
+const markPad = 0.5
+
+// outsideMarkY is where a mark that stands outside the staff goes on the
+// notehead's side, given the font's box for it: its near edge half a space
+// past the staff and past the notehead, and past reached, the outer edge of
+// the marks already on that side where there are any. Then clear of another
+// voice's noteheads and of the stem, as the marks always were.
+func (e *engraver) outsideMarkY(x, headY float64, above bool, box smufl.Box, reached float64, hasReached bool, headTop, headBot float64) float64 {
+	var at float64
+	if above {
+		edge := math.Min(e.y-markPad, headY-0.5-markPad)
+		if hasReached {
+			edge = math.Min(edge, reached-markPad*0.6)
+		}
+		// The glyph's bottom is box.Bottom above its baseline.
+		at = edge + box.Bottom
+		at = e.clearOfNoteheadsBy(x, at, true, 0.5+markPad-box.Bottom)
+	} else {
+		edge := math.Max(e.y+e.staffH()+markPad, headY+0.5+markPad)
+		if hasReached {
+			edge = math.Max(edge, reached+markPad*0.6)
+		}
+		at = edge + box.Top
+		at = e.clearOfNoteheadsBy(x, at, false, 0.5+markPad+box.Top)
+	}
+	return e.clearOfStems(x, at, headTop, headBot, above)
+}
+
+// nearHead says whether a mark sits close to the notehead: the staccato
+// dot and the tenuto, which are small enough to go in the nearest space,
+// inside the staff where that is. The rest — the accent, the marcato, the
+// wedge — stand outside it.
+func nearHead(a model.Articulation) bool {
+	return a == model.Staccato || a == model.Tenuto
+}
+
+// nearMarkY is where a staccato or a tenuto goes on the notehead's side of
+// a note whose outermost head on that side is at headY: in the nearest
+// space, a space from the head, or a space and a half where that lands on
+// a staff line. They were put outside the staff with the accents, a dot
+// three and a half spaces from the note it belongs to.
+//
+// Still clear of another voice's heads, at a space rather than the larger
+// air the outside marks keep, and of this note's own stem where it has
+// been asked to go on that side.
+func (e *engraver) nearMarkY(x, headY float64, above bool, headTop, headBot float64) float64 {
+	dir := 1.0
+	if above {
+		dir = -1
+	}
+	y := e.offLines(headY+dir, dir)
+	y = e.clearOfNoteheadsBy(x, y, above, 1)
+	y = e.clearOfStems(x, y, headTop, headBot, above)
+	return e.offLines(y, dir)
+}
+
+// offLines moves a mark inside the staff off a line and into the space
+// beyond it, dir being the way out: up for -1, down for 1. Outside the
+// staff there are no lines to miss.
+func (e *engraver) offLines(y, dir float64) float64 {
+	const near = 0.25
+	if y < e.y-near || y > e.y+e.staffH()+near {
+		return y
+	}
+	if off := y - e.y; math.Abs(off-math.Round(off)) < near {
+		return e.y + math.Round(off) + dir*0.5
+	}
+	return y
+}
+
 func (e *engraver) clearOfNoteheads(x, y float64, above bool) float64 {
+	return e.clearOfNoteheadsBy(x, y, above, 1.3)
+}
+
+// clearOfNoteheadsBy is clearOfNoteheads leaving air between the
+// noteheads and the mark.
+func (e *engraver) clearOfNoteheadsBy(x, y float64, above bool, air float64) float64 {
 	const (
 		reach = 1.1 // how near along the bar counts as "under this mark"
-		air   = 1.3 // what to leave between the notehead and the mark
 	)
 	top, bot := e.y-8, e.y+e.staffH()+8
 	// From where this staff began, not from the start of the drawing.

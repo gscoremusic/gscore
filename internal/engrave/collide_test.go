@@ -69,16 +69,27 @@ func TestMarksClearOfNoteheads(t *testing.T) {
 // Rests and articulations. Both are placed against a note rather than drawn
 // at a fixed height, and both got it wrong in the same way — by measuring
 // from the wrong edge of a chord.
+//
+// A rest is taken as reaching most of a space either way from where it is
+// drawn. An articulation is measured by its own box, from the font: a
+// staccato dot sits a space from its notehead and is a third of a space
+// across, and a box the size of a rest's around the point it is drawn
+// from — which for the dot is its baseline, under it — had every dot in
+// the staff overlapping the note it belongs to.
 func overlaps(lay *engrave.Layout) int {
-	type box struct{ x0, x1, y float64 }
+	type box struct{ x0, x1, top, bot float64 }
 	var heads, marks []box
 	for _, g := range lay.Glyphs {
-		b := box{g.X, g.X + smufl.Advance(g.Name), g.Y}
+		b := box{g.X, g.X + smufl.Advance(g.Name), g.Y - 0.9, g.Y + 0.9}
 		switch {
 		case strings.HasPrefix(g.Name, "notehead"):
-			heads = append(heads, b)
-		case strings.HasPrefix(g.Name, "rest"),
-			strings.HasPrefix(g.Name, "artic"):
+			heads = append(heads, box{b.x0, b.x1, g.Y - 0.5, g.Y + 0.5})
+		case strings.HasPrefix(g.Name, "rest"):
+			marks = append(marks, b)
+		case strings.HasPrefix(g.Name, "artic"):
+			if bb, ok := smufl.Default().BBox(g.Name); ok {
+				b.top, b.bot = g.Y-bb.Top, g.Y-bb.Bottom
+			}
 			marks = append(marks, b)
 		}
 	}
@@ -88,7 +99,7 @@ func overlaps(lay *engrave.Layout) int {
 			// A hair of overlap is the two just touching, which the eye
 			// does not read as a collision.
 			if h.x0 < r.x1-0.05 && r.x0 < h.x1-0.05 &&
-				h.y > r.y-0.9 && h.y < r.y+0.9 {
+				h.top < r.bot-0.05 && r.top < h.bot-0.05 {
 				n++
 				break
 			}

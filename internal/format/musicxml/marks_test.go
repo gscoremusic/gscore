@@ -170,7 +170,12 @@ var theFeatures = []feature{{
 	},
 }, {
 	name: "lyrics",
-	want: rx(`<lyric[ >]`),
+	// A lyric that is only the line going on under a wordless note says
+	// nothing the note does not: such a note is sung on the syllable
+	// running anyway, so it is not counted.
+	want: func(b []byte) int {
+		return rx(`<lyric[ >]`)(b) - rx(`<lyric[^>]*>\s*<extend[^>]*type="continue"[^>]*/>\s*</lyric>`)(b)
+	},
 	got: func(s *model.Score) int {
 		n := 0
 		for _, mk := range marksIn(s) {

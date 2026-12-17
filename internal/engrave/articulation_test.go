@@ -15,6 +15,12 @@ import (
 // inside the staff needs its mark pushed out past the lines, while a note
 // outside them needs it pushed further out still. Satisfying only the staff
 // dragged the marks of high and low notes back onto the noteheads.
+//
+// Except for the marks that sit close: a staccato dot goes in the nearest
+// space, inside the staff where that is, a space from a notehead in a
+// space and a space and a half from one on a line. Put outside the staff
+// with the marcato, the dot over a B on the middle line was three and a
+// half spaces from it.
 func TestArticulationClearsNoteAndStaff(t *testing.T) {
 	// Steps from well below the staff to well above it. The bottom line is
 	// 0 and the top is 8, so these run from four spaces under to four over.
@@ -36,40 +42,46 @@ func TestArticulationClearsNoteAndStaff(t *testing.T) {
 
 		staffTop := lay.Hits[0].StaffTop
 		noteY := 0.0
-		var marks []Glyph
-		for _, g := range lay.Glyphs {
+		var marcato, staccato *Glyph
+		for i, g := range lay.Glyphs {
 			switch g.Name {
 			case "noteheadBlack":
 				noteY = g.Y
-			case "articMarcatoAbove", "articMarcatoBelow",
-				"articStaccatoAbove", "articStaccatoBelow":
-				marks = append(marks, g)
+			case "articMarcatoAbove", "articMarcatoBelow":
+				marcato = &lay.Glyphs[i]
+			case "articStaccatoAbove", "articStaccatoBelow":
+				staccato = &lay.Glyphs[i]
 			}
 		}
-		if len(marks) != 2 {
-			t.Fatalf("step %d: got %d articulations, want 2", step, len(marks))
-		}
-
-		for _, g := range marks {
-			above := g.Y < noteY
-			// Clear of the notehead by at least a space.
-			if gap := noteY - g.Y; above && gap < 1 {
-				t.Errorf("step %d: a mark above sits %.2f from the notehead", step, gap)
-			}
-			if gap := g.Y - noteY; !above && gap < 1 {
-				t.Errorf("step %d: a mark below sits %.2f from the notehead", step, gap)
-			}
-			// And outside the staff, never on the lines between them.
-			inStaff := g.Y > staffTop-0.01 && g.Y < staffTop+staffHeight+0.01
-			if inStaff {
-				t.Errorf("step %d: a mark at y=%.2f is inside the staff (%.2f..%.2f)",
-					step, g.Y, staffTop, staffTop+staffHeight)
-			}
+		if marcato == nil || staccato == nil {
+			t.Fatalf("step %d: the marcato and the staccato were not both drawn", step)
 		}
 
-		// The two marks must not sit on each other either.
-		if d := marks[0].Y - marks[1].Y; d < 1 && d > -1 {
-			t.Errorf("step %d: two articulations %.2f apart", step, d)
+		// The marcato clear of the notehead by at least a space, and
+		// outside the staff, never on the lines between them.
+		if gap := math.Abs(noteY - marcato.Y); gap < 1 {
+			t.Errorf("step %d: the marcato sits %.2f from the notehead", step, gap)
+		}
+		if marcato.Y > staffTop-0.01 && marcato.Y < staffTop+staffHeight+0.01 {
+			t.Errorf("step %d: the marcato at y=%.2f is inside the staff (%.2f..%.2f)",
+				step, marcato.Y, staffTop, staffTop+staffHeight)
+		}
+
+		// The dot, by its middle: a space or a space and a half from the
+		// notehead, and in a space where it is inside the staff.
+		bb, _ := smufl.Default().BBox(staccato.Name)
+		dot := staccato.Y - (bb.Top+bb.Bottom)/2
+		if gap := math.Abs(dot - noteY); gap < 0.99 || gap > 1.51 {
+			t.Errorf("step %d: the staccato is %.2f from the notehead, want 1 to 1.5", step, gap)
+		}
+		if off := dot - staffTop; off > -0.01 && off < staffHeight+0.01 {
+			if frac := off - math.Floor(off); math.Abs(frac-0.5) > 0.01 {
+				t.Errorf("step %d: the staccato inside the staff is not in a space (%.2f below the top line)", step, off)
+			}
+		}
+		// Nearer the note than the marcato, which stacks out past it.
+		if math.Abs(dot-noteY) >= math.Abs(marcato.Y-noteY) {
+			t.Errorf("step %d: the staccato is no nearer the note than the marcato", step)
 		}
 	}
 }

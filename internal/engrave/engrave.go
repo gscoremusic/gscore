@@ -1394,6 +1394,13 @@ type engraver struct {
 	// hairpinRows hands out the lines hairpins are drawn on, so that two
 	// that meet share one and two that do not are placed apart.
 	hairpinRows int
+	// lastDynamic is the dynamic the note being drawn has just queued, for
+	// a hairpin beginning or ending on the same note. See dynamicAtHairpin.
+	lastDynamic struct {
+		p      *placed
+		at     int // its index in waiting
+		x0, x1 float64
+	}
 	// articMeasure is the bar whose marks are being drawn, so that an
 	// articulation can say where it belongs.
 	articMeasure int
@@ -1723,6 +1730,14 @@ type openSpan struct {
 	// row is the line this hairpin shares with whatever it meets, where it
 	// meets anything. Zero is a hairpin standing on its own.
 	row int
+	// trimmedFrom is where a hairpin cut back to clear the dynamic it
+	// begins on would have begun, trimmedAt where it begins instead — so
+	// that one carried on to another system, which begins at the margin,
+	// can be told apart — and startDyn that dynamic's place in the
+	// waiting marks plus one, nothing where it was not cut back: undone if
+	// what is left of it is too short. See dynamicAtHairpin.
+	trimmedFrom, trimmedAt float64
+	startDyn               int
 	// words is a hairpin written as "cresc." or "dim." and a broken line,
 	// and carried says this piece of it continues from an earlier system,
 	// where the word was already written: the line goes on alone.
@@ -1816,6 +1831,10 @@ type openSpan struct {
 	// last column it occupies. The line never runs past it — a syllable is
 	// held for as long as it is sung and not until the next one begins.
 	limit float64
+	// ended says the file marked where the melisma ends, on a note still
+	// tied onward: the line follows that sound to its end and no further,
+	// whatever is sung after it.
+	ended bool
 }
 
 // slot is one element's horizontal allocation within a measure.
@@ -3930,6 +3949,11 @@ func (e *engraver) measureBox(p *model.Part, m *model.Measure, index int) measur
 	for i := range box.slots {
 		words[i] = lyricRoom(box.slots[i])
 	}
+	// And the dynamics, which are centred under their notes the same way.
+	dyns := make([]float64, len(box.slots))
+	for i := range box.slots {
+		dyns[i] = e.dynamicRoom(box.slots[i])
+	}
 	// And the chord symbols, measured here and spaced after the columns are,
 	// because what a symbol needs depends on where the next symbol falls.
 	names := make([]float64, len(box.slots))
@@ -4013,6 +4037,21 @@ func (e *engraver) measureBox(p *model.Part, m *model.Measure, index int) measur
 			need := (words[i]+next)/2 + gap
 			col.width = math.Max(col.width, need)
 			least = math.Max(least, need)
+		}
+		// Two dynamics in one bar need room for both, and for the hairpin
+		// running from one to the other where there is one. Spaced by the
+		// notes alone, an fp on one beat and a pp two beats on left the
+		// diminuendo between them a wedge a space and a half long, which
+		// is an accent, not a diminuendo. The shortfall is taken here, in
+		// the column before the second.
+		if need, from, ok := e.dynamicsNeed(box.slots, dyns, i); ok {
+			have, haveLeast := 0.0, 0.0
+			for c := from; c < i; c++ {
+				have += box.slots[c].width + box.slots[c+1].lead
+				haveLeast += box.slots[c].least + box.slots[c+1].lead
+			}
+			col.width = math.Max(col.width, need-have)
+			least = math.Max(least, need-haveLeast)
 		}
 		// What the accidentals need, less what the gap before them already
 		// holds. See slot.tuck: an accidental is read as part of its note,
@@ -5651,6 +5690,74 @@ func (e *engraver) repeatDots(x float64) {
 			Name: "augmentationDot", X: x, Y: e.y + stepY(step),
 		})
 	}
+}
+
+// dynamicRoom is how wide the widest dynamic written in a column is.
+func (e *engraver) dynamicRoom(col slot) float64 {
+	out := 0.0
+	for _, v := range col.elems {
+		mk := marksOfElement(v.el)
+		if mk == nil || mk.Dynamic == model.DynamicNone {
+			continue
+		}
+		w := 0.0
+		if mk.DynamicText != "" {
+			for _, pc := range e.dynamicPieces(mk.DynamicText) {
+				w += pc.width
+			}
+		} else if name := smufl.DynamicGlyph(mk.Dynamic); name != "" {
+			w = e.font.Advance(name)
+		}
+		out = math.Max(out, w)
+	}
+	return out
+}
+
+// dynamicGap is the least air between two dynamics on one line, and
+// hairpinRoom the least length a hairpin between two of them is given.
+const (
+	dynamicGap  = 0.6
+	hairpinRoom = 4
+)
+
+// dynamicsNeed is how far apart the noteheads of column i+1 and of the
+// last column before it with a dynamic have to be, when column i+1 has a
+// dynamic too, and which column that earlier one is.
+func (e *engraver) dynamicsNeed(slots []slot, dyns []float64, i int) (need float64, from int, ok bool) {
+	if i+1 >= len(slots) || dyns[i+1] == 0 {
+		return 0, 0, false
+	}
+	from = -1
+	for c := i; c >= 0; c-- {
+		if dyns[c] > 0 {
+			from = c
+			break
+		}
+	}
+	if from < 0 {
+		return 0, 0, false
+	}
+	need = dyns[from]/2 + dyns[i+1]/2 + dynamicGap
+	// A hairpin opening between the two and closing on the second.
+	opens := false
+	for c := from; c <= i; c++ {
+		opens = opens || hairpinAt(slots[c], func(h *model.Hairpin) bool { return h.Start })
+	}
+	if opens && hairpinAt(slots[i+1], func(h *model.Hairpin) bool { return h.Stop }) {
+		need += hairpinRoom + 2*hairpinToDynamic - dynamicGap
+	}
+	return need, from, true
+}
+
+// hairpinAt says whether anything in a column carries a hairpin that test
+// holds for.
+func hairpinAt(col slot, test func(*model.Hairpin) bool) bool {
+	for _, v := range col.elems {
+		if mk := marksOfElement(v.el); mk != nil && mk.Hairpin != nil && test(mk.Hairpin) {
+			return true
+		}
+	}
+	return false
 }
 
 // lyricRoom is how wide the words under one column are.
