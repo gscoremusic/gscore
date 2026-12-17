@@ -1,0 +1,45 @@
+# The short-link service for shared scores: see worker.js for what it does
+# and why it exists. Deployed to Cloudflare Workers, on the free plan.
+#
+# Once, from this folder:
+#
+#   npx wrangler login
+#   npx wrangler kv namespace create LINKS
+#       → prints an id: put it in kv_namespaces below
+#   npx wrangler deploy
+#       → prints the address it is served at,
+#         https://gscore-links.<the account's subdomain>.workers.dev
+#         Put that address in LinkShortener, in
+#         internal/format/gscore/link.go, and push: the editor uses the
+#         service from then on.
+#
+# Both are done: the namespace below is the live one, and the service is at
+# https://gscore-links.sebastien-tricaud.workers.dev. A new workers.dev
+# subdomain takes a few minutes to get its certificate after the first
+# deploy, and answers nothing over HTTPS until it has.
+#
+# After a change to worker.js, `npx wrangler deploy` again.
+#
+# What the free plan allows, a day: 100,000 links opened, 1,000 new links
+# made, 1 GB kept. Past a limit nothing is charged; the service says no
+# until the next day, and the editor falls back to the long link.
+
+name = "gscore-links"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "LINKS"
+id = "1cf165d1875340edaef3814e6fcc2893"
+
+# At most ten new links a minute from one address. A person sharing scores
+# makes one at a time; anything faster is something filling the store.
+# Remove this block if wrangler does not know it: worker.js runs without
+# it, unlimited.
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60

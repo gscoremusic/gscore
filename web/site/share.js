@@ -131,10 +131,23 @@
     return { kind, bytes };
   }
 
-  // fromLocation is the score in the address bar, if there is one.
+  // fromLocation is the score in the address bar, if there is one: the
+  // score itself after #s=, or after #k= the id of one kept by the short
+  // link service (web/shortener), fetched from there and then read the same
+  // way. The service's address is the core's to say: gscoreShortener.
   async function fromLocation() {
-    const m = /[#&]s=([A-Za-z0-9\-_]+)/.exec(root.location.hash || "");
-    return m ? decode(m[1]) : null;
+    const hash = root.location.hash || "";
+    const m = /[#&]s=([A-Za-z0-9\-_]+)/.exec(hash);
+    if (m) return decode(m[1]);
+    const k = /[#&]k=([0-9A-Za-z]{10})\b/.exec(hash);
+    if (!k || !root.gscoreShortener) return null;
+    const res = await root.fetch(root.gscoreShortener.replace(/\/+$/, "") + "/" + k[1]);
+    if (!res.ok) {
+      throw new Error(res.status === 404
+        ? "this short link does not lead to a score any more"
+        : "the short link service did not answer (" + res.status + ")");
+    }
+    return decode((await res.text()).trim());
   }
 
   root.gscoreShare = { encode, decode, fromLocation };

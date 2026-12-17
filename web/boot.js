@@ -103,8 +103,16 @@
     let score;
     try {
       score = await window.gscoreShare.fromLocation();
-    } catch (_) {
-      return; // a fragment that is not a score, which is most of them
+    } catch (err) {
+      // A short link that leads nowhere — the service down, the score
+      // gone — is said, since somebody clicked it expecting music and
+      // would otherwise get an empty page and no reason. Any other
+      // fragment that is not a score is most of them, and is nobody's
+      // business.
+      if (/[#&]k=/.test(location.hash)) {
+        window.alert("Could not open the shared score: " + err.message);
+      }
+      return;
     }
     if (!score) return;
     try {

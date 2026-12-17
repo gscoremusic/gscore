@@ -1384,7 +1384,11 @@ body.player #canvas text.g[data-ref] { cursor: default; }
   background: var(--paper);
   color: #111;
 }
-#share-link[hidden], #share-copy[hidden] { display: none; }
+#share-link[hidden], #share-copy[hidden],
+#share-long[hidden], #share-short[hidden] { display: none; }
+/* The other link is an alternative, not the next step: it sits at the
+   left, away from Copy and Close. */
+#share-long, #share-short { margin-right: auto; order: 0; }
 .ask-buttons {
   display: flex;
   justify-content: flex-end;

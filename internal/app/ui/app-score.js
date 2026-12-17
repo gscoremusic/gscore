@@ -1440,29 +1440,31 @@ async function exportPage() {
  *
  * The core packs it — every staff with its instrument, its transposition
  * and its drums, the program's own format squeezed against a dictionary:
- * see share.go — and this puts it on the end of the editor's address, as
- * #s=. Whoever opens the address has the score; boot.js reads it out of
- * the address and opens it. Nothing is uploaded anywhere: the part of an
- * address after the # is never sent to the server.
+ * see share.go. Then there are two links to be had, and the short one is
+ * offered first:
  *
- * Which is also why a link can be long. The only limit is what a browser
- * will open, and a score past it is said not to fit, rather than handed
- * over as a link that fails in somebody else's browser where nobody can
- * see why. A link that fits but is long is said to be long, because some
- * mail and chat programs cut long addresses on the way.
+ *   short   gscore.music/app/#k=Xa83kdQ2pL. The packed score is kept by the
+ *           link service (web/shortener) under its own hash, and the page
+ *           fetches it from there. What anybody can paste into a message.
+ *   full    gscore.music/app/#s=<the whole score>. Nothing is kept
+ *           anywhere: the part of an address after the # never even reaches
+ *           a server. As long as the music is long, which for a symphony is
+ *           half a million characters; a browser opens about a million.
+ *
+ * The full link is one button away, for whoever would rather the score were
+ * not kept by anybody. And where the short one cannot be had — no service
+ * configured, the network down, the day's links used up — the full one is
+ * what is offered, with the reason.
  */
-const SHARE_BASE = "https://gscore.music/app/";
-// Chrome opens two million characters, Firefox one. gscore -share holds a
-// link to the same numbers: LinkMaxURL and LinkLongURL in
-// internal/format/gscore/link.go.
-const SHARE_MAX_URL = 1000000;
-const SHARE_LONG_URL = 8000;
+const SHORTEN_TIMEOUT_MS = 10000;
 
 async function shareLink() {
   const dlg = $("#share");
   const input = $("#share-link");
   const copy = $("#share-copy");
   const note = $("#share-note");
+  const toLong = $("#share-long");
+  const toShort = $("#share-short");
   status("Packing the score into a link…");
   const res = await fetch("/api/share");
   if (!res.ok) {
@@ -1470,27 +1472,33 @@ async function shareLink() {
     return;
   }
   const d = await res.json();
-  const link = SHARE_BASE + "#s=" + d.s;
-  const fits = link.length <= SHARE_MAX_URL;
-  input.value = fits ? link : "";
-  input.hidden = !fits;
-  copy.hidden = !fits;
-  if (fits) {
-    note.textContent = "Whoever opens this link has the score in the web editor, " +
-      "every staff on its own instrument. Nothing is uploaded: the music is " +
-      `in the link itself (${link.length.toLocaleString()} characters).`;
-    if (link.length > SHARE_LONG_URL) {
-      note.textContent += " That is a long link: some mail and chat programs " +
-        "cut long links short. If it arrives broken, send the .gscore file instead.";
+
+  let short = null, shortError = "";
+  if (d.shortener) {
+    status("Making a short link…");
+    try {
+      short = d.short + (await shorten(d.shortener, d.s));
+    } catch (err) {
+      shortError = err.message || String(err);
     }
-  } else {
-    // How much too long, so that somebody can tell a score that nearly
-    // fits from one that never will.
-    note.textContent = "This score is too big to share as a link. Packed as " +
-      `small as it goes it is ${link.length.toLocaleString()} characters, and a ` +
-      `browser opens at most about ${SHARE_MAX_URL.toLocaleString()}. ` +
-      "Send the .gscore file instead (File > Save as…).";
   }
+
+  const show = (want) => {
+    const v = shareView(d, short, shortError, want);
+    input.value = v.link;
+    input.hidden = !v.link;
+    copy.hidden = !v.link;
+    toLong.hidden = !v.canLong;
+    toShort.hidden = !v.canShort;
+    note.textContent = v.note;
+    if (v.link && dlg.open) {
+      input.focus();
+      input.select();
+    }
+    status(v.link ? "Ready" : "Too big to share as a link");
+  };
+  toLong.onclick = () => show("long");
+  toShort.onclick = () => show("short");
   copy.onclick = async () => {
     if (await copyText(input)) {
       status("The link is on the clipboard");
@@ -1503,11 +1511,72 @@ async function shareLink() {
     }
   };
   if (!dlg.open) dlg.showModal();
-  if (fits) {
-    input.focus();
-    input.select();
+  show("short");
+}
+
+// shorten asks the link service to keep a packed score and answers the id
+// it is kept under. It throws, with something a person can read, where it
+// cannot: the caller falls back to the full link.
+async function shorten(service, packed) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), SHORTEN_TIMEOUT_MS);
+  try {
+    let res;
+    try {
+      res = await fetch(service.replace(/\/+$/, "") + "/", {
+        method: "POST",
+        body: packed,
+        headers: { "Content-Type": "text/plain" },
+        signal: ctl.signal,
+      });
+    } catch (_) {
+      throw new Error("the link service could not be reached");
+    }
+    if (!res.ok) throw new Error((await res.text()).trim() || "the link service said no");
+    const { k } = await res.json();
+    if (!/^[0-9A-Za-z]{10}$/.test(k || "")) throw new Error("the link service answered nonsense");
+    return k;
+  } finally {
+    clearTimeout(timer);
   }
-  status(fits ? "Ready" : "Too big to share as a link");
+}
+
+// shareView is what the Share dialog shows: which link, what is said about
+// it, and which way there is to switch. want is "short" or "long"; d is what
+// /api/share answered; short is the short link, or null with shortError
+// saying why there is none.
+function shareView(d, short, shortError, want) {
+  const long = d.long + d.s;
+  const longFits = long.length <= d.max;
+  const n = (x) => x.toLocaleString("en-US");
+  const instruments = "Whoever opens this link has the score in the web editor, " +
+    "every staff on its own instrument.";
+  if (short && (want === "short" || !longFits)) {
+    return {
+      link: short, canLong: longFits, canShort: false,
+      note: instruments + " The score is kept by gscore's link service, which is " +
+        "what lets the link be short." +
+        (longFits ? " The full link carries the whole score in itself instead, " +
+          `and nothing is kept anywhere (${n(long.length)} characters).` : ""),
+    };
+  }
+  if (longFits) {
+    let note = instruments + " Nothing is kept anywhere: the music is in the " +
+      `link itself (${n(long.length)} characters).`;
+    if (long.length > d.longish) {
+      note += " That is a long link: some mail and chat programs cut long links " +
+        "short. If it arrives broken, send the .gscore file instead.";
+    }
+    if (!short && shortError) note += ` (No short link: ${shortError}.)`;
+    return { link: long, canLong: false, canShort: !!short, note };
+  }
+  return {
+    link: "", canLong: false, canShort: false,
+    note: "This score is too big to share as a link. Packed as small as it goes " +
+      `it is ${n(long.length)} characters, and a browser opens at most about ` +
+      `${n(d.max)}` + (shortError ? `; and no short link could be made: ${shortError}. ` : ". ") +
+      "Send the .gscore file instead (File > Save as…).",
+  };
 }
 
 // copyText puts what an input holds on the clipboard, by whichever way this

@@ -37,17 +37,20 @@ surprisingly rare.
 **Export** writes PDF, SVG, a self-contained web page, MIDI, MusicXML
 (compressed or not), ABC, LilyPond, GUIDO, and audio as FLAC.
 
-**Share as a link…** puts the whole score in a link to the web editor,
-`https://gscore.music/app/#s=…`. Whoever clicks it has the score open in their
-browser, every staff on its own instrument: the transposing parts still
-transposed, the drums still drums. Nothing is uploaded, because the music
-is in the link itself, packed as small as it goes, and the part of an address
-after the `#` never reaches a server. A song or a solo is a link of a few
-hundred to a few thousand characters. A long score makes a long link, and the
-dialog says when it is long enough that a mail or chat program might cut it
-short; past about a million characters, more than a browser will open, the
-score is too big and is sent as a `.gscore` instead. From the command line,
-`gscore -share FILE` prints the same link.
+**Share as a link…** gives a short link to the web editor,
+`https://gscore.music/app/#k=Xa83kdQ2pL`. Whoever clicks it has the score open
+in their browser, every staff on its own instrument: the transposing parts
+still transposed, the drums still drums. No account, at either end.
+
+The score behind a short link is kept by gscore's link service. If you would
+rather it were kept by nobody, **Full link instead** puts the whole score in
+the link itself, `https://gscore.music/app/#s=…`, packed as small as it goes;
+the part of an address after the `#` never even reaches a server. A song or a
+solo is a full link of a few hundred to a few thousand characters. A long
+score makes a long one, and the dialog says when it is long enough that a mail
+or chat program might cut it short; past about a million characters, more than
+a browser will open, there is only the short link. From the command line,
+`gscore -share FILE` prints the full link.
 
 Also here:
 

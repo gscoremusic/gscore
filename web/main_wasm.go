@@ -30,6 +30,7 @@ import (
 	"syscall/js"
 
 	"github.com/stricaud/gscore/internal/app"
+	gscorefmt "github.com/stricaud/gscore/internal/format/gscore"
 	"github.com/stricaud/gscore/internal/model"
 	"github.com/stricaud/gscore/internal/version"
 
@@ -72,6 +73,9 @@ func main() {
 		return serve(mux, args)
 	}))
 	js.Global().Set("gscoreVersion", js.ValueOf(version.Version))
+	// Where the score behind a short link is kept, for share.js to fetch
+	// it from. See web/shortener.
+	js.Global().Set("gscoreShortener", js.ValueOf(gscorefmt.LinkShortener))
 
 	// Tell the page the core is up, then stay alive: a Go program that
 	// returns from main takes its exported functions with it.

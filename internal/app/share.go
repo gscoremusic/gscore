@@ -68,6 +68,12 @@ func (a *App) handleShare(w http.ResponseWriter, r *http.Request) {
 		"s":         gscorefmt.LinkText(packed),
 		"bytes":     len(packed),
 		"movements": len(book),
+		// Where to ask for a short link, if anywhere. See web/shortener.
+		"shortener": gscorefmt.LinkShortener,
+		"short":     gscorefmt.ShortLinkBase,
+		"long":      gscorefmt.LinkBase,
+		"max":       gscorefmt.LinkMaxURL,
+		"longish":   gscorefmt.LinkLongURL,
 	})
 }
 

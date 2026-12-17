@@ -97,6 +97,18 @@ const LinkMaxURL = 1_000_000
 // a link, but the person sending it is told.
 const LinkLongURL = 8000
 
+// LinkShortener is the service that keeps the score behind a short link,
+// https://gscore.music/app/#k=<id>: see web/shortener, and wrangler.toml
+// there for how it is deployed. Empty, the editor offers the long link
+// alone.
+// The editor asks the core for it (/api/share), and so does the page that
+// opens a short link (gscoreShortener, set in web/main_wasm.go), so this is
+// the one place it is written.
+const LinkShortener = "https://gscore-links.sebastien-tricaud.workers.dev"
+
+// ShortLinkBase is what a short link is: the id goes on the end.
+const ShortLinkBase = "https://gscore.music/app/#k="
+
 // linkPrefix goes in front of the packed score in a link: "u" for bytes the
 // page passes on as they are, "l" for what they are. share.js reads the two
 // letters; the other formats a link can carry have letters of their own.

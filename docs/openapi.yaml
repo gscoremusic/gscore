@@ -807,6 +807,15 @@ paths:
                   s: { type: string, description: "The value for `#s=`." }
                   bytes: { type: integer }
                   movements: { type: integer }
+                  shortener:
+                    type: string
+                    description: |
+                      The short link service (web/shortener), or empty where
+                      there is none: POST it `s` and it answers `{"k": id}`.
+                  short: { type: string, description: "The short link, but for the id on the end." }
+                  long: { type: string, description: "The full link, but for `s` on the end." }
+                  max: { type: integer, description: "The longest full link a browser opens." }
+                  longish: { type: integer, description: "Past this a full link is warned about: mail and chat programs cut long links." }
         "409":
           description: The score is locked with a password, and a link would carry it in the clear.
   /api/page:
