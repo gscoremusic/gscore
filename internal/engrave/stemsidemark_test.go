@@ -62,11 +62,12 @@ func TestAMarkOnTheStemSideClearsTheBeam(t *testing.T) {
 	}
 }
 
-// A slur over notes with an accent on the first runs from the note, under
-// the accent, and the accent stands over it. Bar 26 of Black and Tan
-// Fantasy: the slur's end was pushed out over the accent and started up in
-// the air beside it.
-func TestAnAccentStandsOverTheSlur(t *testing.T) {
+// A slur over notes with an accent on the first goes round the accent, like
+// a staccato or a tenuto: the accent belongs to the note and sits between it
+// and the curve. And the slur starts just past it, not up in the air: bar
+// 26 of Black and Tan Fantasy once had its slur's end pushed far out over
+// the accent, and was then drawn with the accent outside instead.
+func TestAnAccentStandsInsideTheSlur(t *testing.T) {
 	d := func(n, den int) model.Duration { return model.Duration{Num: n, Den: den} }
 	n := func(s model.Step, o int) *model.Note {
 		return &model.Note{Pitch: pitch(s, o), Dur: d(1, 8)}
@@ -95,8 +96,13 @@ func TestAnAccentStandsOverTheSlur(t *testing.T) {
 		if !strings.HasPrefix(g.Name, "articAccent") {
 			continue
 		}
-		if _, down := glyphHeight(g); g.Y+down > slur.Y1 {
-			t.Errorf("accent reaches %.2f, under the slur's start at %.2f", g.Y+down, slur.Y1)
+		// Above the staff, so further out is a smaller y.
+		up, _ := glyphHeight(g)
+		if top := g.Y - up; top < slur.Y1 {
+			t.Errorf("accent reaches up to %.2f, past the slur's start at %.2f", top, slur.Y1)
+		} else if top-slur.Y1 > 1.5 {
+			t.Errorf("the slur starts at %.2f, %.2f spaces out from the accent's top at %.2f",
+				slur.Y1, top-slur.Y1, top)
 		}
 		return
 	}

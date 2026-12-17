@@ -4807,9 +4807,14 @@ func (e *engraver) drawArticulations(m *model.Marks, x float64, lo, hi int, stem
 			}
 			hasReached = true
 		}
-		// An accent stands over a slur, not under it, and so does any
-		// mark past the end of a stem.
-		if over != above || a == model.Accent {
+		// A mark past the end of a stem stands over a slur, which is hung
+		// off the stem. On the notehead side every mark goes inside, the
+		// accent with the staccato and the tenuto: it belongs to the note
+		// and the slur to the phrase, and the slur's end is moved out past
+		// it (see slurEndClear). An accent used to go outside as well,
+		// where it read as belonging to the slur's end rather than to the
+		// note under it.
+		if over != above {
 			if e.outsideSlur == nil {
 				e.outsideSlur = map[int]int{}
 			}
