@@ -388,3 +388,53 @@ func TestTwoVoicesTripletsTogetherKeepTheirOwnFigures(t *testing.T) {
 			"should be on each side", top, bottom, staffTop, staffBottom)
 	}
 }
+
+// The figure clears the stems as they are drawn, not as long as a stem would
+// be: a note on ledger lines has its stem carried on to the middle line.
+//
+// Bar 36 of Altès's tenth solo opens with a triplet of two high notes on the
+// flute, an F and an E flat over the staff, an eighth and then a quarter,
+// stemmed down and so not beamed. The 3 was put a stem's length under the
+// noteheads, which for those two is halfway down their stems: it came out
+// through the eighth's flag, with the bracket ruled across both stems.
+func TestTheFigureClearsTheStemsOfHighNotes(t *testing.T) {
+	score := model.NewScore()
+	v := score.Parts[0].Measures[0].Voices[0]
+	for i, n := range []*model.Note{
+		{Pitch: model.Pitch{Step: model.StepF, Octave: 6}, Dur: model.Duration{Num: 1, Den: 12}},
+		{Pitch: model.Pitch{Step: model.StepE, Octave: 6, Alter: -1}, Dur: model.Duration{Num: 1, Den: 6}},
+	} {
+		n.Marks.Tuplet = &model.Tuplet{Actual: 3, Normal: 2, Start: i == 0, Stop: i == 1}
+		v.Elements = append(v.Elements, n)
+	}
+
+	lay := Engrave(score, DefaultOptions())
+	nums := textsAt(lay, "3")
+	if len(nums) != 1 {
+		t.Fatalf("the figure was drawn %d times, want once", len(nums))
+	}
+	// The stems reach the middle line, so the bracket — on the middle of
+	// the figure — and the top of the figure are under it.
+	middle := lay.Systems[0].Staff + 2
+	if top := nums[0].Y - tupletNumberSize*0.7; top <= middle {
+		t.Errorf("the top of the figure is at %.2f, above the middle line at %.2f "+
+			"where the stems end", top, middle)
+	}
+	if len(lay.Tuplets) != 1 || !lay.Tuplets[0].Bracketed {
+		t.Fatalf("the group is not reported as bracketed: %+v", lay.Tuplets)
+	}
+	// The bracket's own lines, on the figure's middle: a staff line can be
+	// within a space of it and is not one of them.
+	ly, found := nums[0].Y-tupletNumberSize*0.35, 0
+	for _, l := range horizontals(lay) {
+		if math.Abs(l.Y1-ly) < 0.01 {
+			found++
+		}
+	}
+	if found < 2 {
+		t.Errorf("found %d bracket lines on the figure's middle, want two", found)
+	}
+	if ly <= middle {
+		t.Errorf("the bracket is ruled at %.2f, across the stems that end at %.2f", ly, middle)
+	}
+}

@@ -3406,11 +3406,16 @@ func (r *reader) glissando(n *model.Note) error {
 }
 
 func (r *reader) articulation(ch *chordData) error {
-	sub := ""
+	sub, dir := "", ""
 	err := r.children(func(c xml.StartElement) error {
-		if c.Name.Local == "subtype" {
+		switch c.Name.Local {
+		case "subtype":
 			s, err := r.text()
 			sub = s
+			return err
+		case "direction":
+			s, err := r.text()
+			dir = s
 			return err
 		}
 		return r.dec.Skip()
@@ -3418,7 +3423,7 @@ func (r *reader) articulation(ch *chordData) error {
 	if err != nil {
 		return err
 	}
-	place := placementOf(sub)
+	place := placementOf(dir)
 	if pair, ok := twoArticulations[sub]; ok {
 		addArticulation(&ch.marks, pair[0], place)
 		addArticulation(&ch.marks, pair[1], place)
@@ -3464,13 +3469,21 @@ func (r *reader) articulation(ch *chordData) error {
 //
 // MuseScore names them by their SMuFL glyph, which is what they are, so the
 // table is short and does not have to be guessed at.
-// placementOf is which side of the note a mark's name says it is on:
-// MuseScore 3 and 4 name them articStaccatoAbove and articStaccatoBelow.
-func placementOf(name string) model.Placement {
-	switch {
-	case strings.HasSuffix(name, "Above"):
+// placementOf is which side of the note a mark was put on by hand: its
+// <direction>, up or down, which MuseScore writes only when somebody chose.
+//
+// Not the Above or Below at the end of its name. MuseScore names a mark
+// by the glyph it last drew, articStaccatoAbove or articStaccatoBelow, and
+// turns it over whenever the stem does; the name is where its own layout
+// happened to put it when the file was saved. Read as a choice, it pinned
+// every staccato of an Altès solo — two hundred of them, all named Above —
+// over the staff, and a dot on a note stemmed up went over the beam
+// instead of under the head.
+func placementOf(direction string) model.Placement {
+	switch strings.TrimSpace(direction) {
+	case "up":
 		return model.PlacementAbove
-	case strings.HasSuffix(name, "Below"):
+	case "down":
 		return model.PlacementBelow
 	}
 	return model.PlacementAuto

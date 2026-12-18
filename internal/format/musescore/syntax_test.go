@@ -85,14 +85,32 @@ func TestAPortatoIsATenutoAndAStaccato(t *testing.T) {
 			t.Errorf("note %d carries %v, want a tenuto and a staccato", i, m.Articulations)
 		}
 	}
-	// The first says which side it is written on; the second leaves it
-	// to the engraver.
+	// Neither was put on a side by hand: the Below in the first one's name
+	// is only where MuseScore last drew it.
 	ms := marksOfBar(s, 0, 0)
-	if len(ms[0].ArticulationPlace) != 2 || ms[0].ArticulationPlace[1] != model.PlacementBelow {
-		t.Errorf("the mark named Below is placed %v", ms[0].ArticulationPlace)
+	for i, m := range ms {
+		if len(m.ArticulationPlace) != 0 {
+			t.Errorf("note %d was given a side: %v", i, m.ArticulationPlace)
+		}
 	}
-	if len(ms[1].ArticulationPlace) != 0 {
-		t.Errorf("an old-style mark was given a side: %v", ms[1].ArticulationPlace)
+}
+
+// A mark's name says where MuseScore last drew it, and MuseScore turns it
+// over with the stem; only a <direction> is somebody's choice. Two hundred
+// staccatos of an Altès solo, all named Above, were pinned over the staff
+// and drawn over the beam of every group stemmed up.
+func TestAMarkIsPlacedByItsDirectionNotItsName(t *testing.T) {
+	s := read(t, ms4(bar(
+		crotchet(`<Articulation><subtype>articStaccatoAbove</subtype></Articulation>`)+
+			crotchet(`<Articulation><subtype>articStaccatoAbove</subtype><direction>down</direction></Articulation>`)+
+			crotchet(`<Articulation><subtype>articAccentBelow</subtype><direction>up</direction></Articulation>`)+
+			crotchet(`<Articulation><subtype>articAccentBelow</subtype></Articulation>`))))
+	ms := marksOfBar(s, 0, 0)
+	want := []model.Placement{model.PlacementAuto, model.PlacementBelow, model.PlacementAbove, model.PlacementAuto}
+	for i, w := range want {
+		if got := ms[i].ArticulationPlacement(0); got != w {
+			t.Errorf("note %d is placed %v, want %v", i, got, w)
+		}
 	}
 }
 

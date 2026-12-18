@@ -6,7 +6,7 @@ abc/boite-musique.abc 5f24b510d2989f43 514
 abc/decoration.abc cd9fc6969a58d91e 31
 abc/pitch.abc 330b7b364cc7a169 227
 abc/sunshine.abc caf5efda829588aa 134
-samples/altes-10e-solo.abc 94cd94477495d6ac 9793
+samples/altes-10e-solo.abc d5b61b1d7e6a276e 9793
 samples/boite-musique.abc 5f24b510d2989f43 514
 scores/Black-and-Tan-Fantasy.gscore 864ea31963c4e415 2412
 scores/Bumpty-Bump.gscore 8d3e8fbdc4758615 3015
@@ -69,7 +69,7 @@ suite/22d-Parenthesized-Noteheads.musicxml e6015aed038bacfb 35
 suite/23a-Tuplets.musicxml a132d24cc80f2605 116
 suite/23b-Tuplets-Styles.musicxml 0fbf5561a80ddc2e 204
 suite/23c-Tuplet-Display-NonStandard.musicxml e638ee3f9f0ae787 130
-suite/23d-Tuplets-Nested.musicxml 7e5322b8399ba610 98
+suite/23d-Tuplets-Nested.musicxml 8495cece19839a57 98
 suite/23e-Tuplets-Tremolo.musicxml 38be61037e66e854 88
 suite/23f-Tuplets-DurationButNoBracket.musicxml 68399cb7c1b71dba 75
 suite/24a-GraceNotes.musicxml 88ccfa22190dd15d 81

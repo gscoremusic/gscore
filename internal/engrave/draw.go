@@ -1057,6 +1057,29 @@ func (e *engraver) drawTuplet(group []*placed, tp *model.Tuplet, beam map[*place
 		y = e.y + stepY(float64(lo)) + stemLength + 1.4
 	}
 
+	// Clear of the stems as they were drawn, which is not always a stem's
+	// length from the notehead: a note out on ledger lines has its stem
+	// carried on to the middle line of the staff (see stemEnd). Measured
+	// from the heads, the 3 over two high notes on the flute, an eighth
+	// and a quarter stemmed down from above the staff, came out halfway
+	// along their stems, through the eighth's flag, with the bracket
+	// drawn across both stems.
+	//
+	// Outwards only, and only the stems on the figure's side: a note
+	// stemmed the other way reaches away from it.
+	for _, q := range group {
+		if q.rest != nil || q.value <= model.Whole || e.stemUp(q) != up {
+			continue
+		}
+		tip := e.stemTip(q, up)
+		if up && tip-0.9 < y {
+			y = tip - 0.9
+		}
+		if !up && tip+1.4 > y {
+			y = tip + 1.4
+		}
+	}
+
 	x0 := first.x
 	x1 := last.x + e.noteheadWidth(last.value)
 	cx := (x0 + x1) / 2
