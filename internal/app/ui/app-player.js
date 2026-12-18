@@ -165,6 +165,13 @@ async function main() {
     state.mode = opt.mode;
   }
   if (opt.isPlayer) await applyPlayerMode(opt);
+  // The phone layout, on the web and before anything is drawn, so the
+  // first drawing is the width it will be. A player page has its own
+  // idea of what to hide. window.gscoreCoreReady is boot.js saying this is
+  // the web; body.wasm only arrives once the core has started.
+  else if (window.gscoreCoreReady) {
+    setPhoneLayout(phoneLayoutWanted(storedLayout(), window.matchMedia, window.screen), false);
+  }
   if (opt.zoom) setZoom(opt.zoom);
 
   // As a page, the core is WebAssembly and is still starting.
@@ -637,6 +644,10 @@ function wireQuickBar() {
   $("#quick-stop").addEventListener("click", () => stop());
   $("#quick-zoom-in").addEventListener("click", () => setZoom(state.zoom + 1));
   $("#quick-zoom-out").addEventListener("click", () => setZoom(state.zoom - 1));
+  // Phone layout on or off, and remembered either way: once somebody has
+  // said, the guess is not made again.
+  $("#quick-phone").addEventListener("click", () =>
+    setPhoneLayout(!document.body.classList.contains("phone"), true));
 
   // Play shows Pause while the music plays. The transport's button is what
   // playback marks, starting and stopping — and the music also stops by
@@ -653,4 +664,59 @@ function wireQuickBar() {
   new MutationObserver(showPlaying).observe($("#play-btn"),
     { attributes: true, attributeFilter: ["class"] });
   showPlaying();
+}
+
+/*
+ * The phone layout: the web editor on a phone.
+ *
+ * A phone is a third of a laptop's width, and at that width the editor is
+ * mostly not the score: the tools down the left take more than half of it
+ * and the menu bar runs off the right. On a phone the score is read and
+ * played far more than it is written, so the phone layout keeps the score,
+ * File and Play, and hides the rest — the other menus, the tools, the
+ * inspector. Hidden, not taken away: the keys still work, and the switch
+ * in the quick bar turns the desktop layout back on.
+ *
+ * It comes on by itself on a phone, and is otherwise off. Once somebody
+ * has used the switch, their choice is remembered and the guess is not
+ * made again.
+ */
+const LAYOUT_KEY = "gscore.layout";
+
+// storedLayout is the layout somebody chose, "phone" or "desktop", or ""
+// where nobody has.
+function storedLayout() {
+  try {
+    return localStorage.getItem(LAYOUT_KEY) || "";
+  } catch (_) {
+    return ""; // storage refused: a private window, say
+  }
+}
+
+// phoneLayoutWanted says whether to come up in the phone layout: what was
+// chosen, if anything was, and otherwise whether this looks like a phone —
+// a finger for a pointer and a screen under 600 points on its short side,
+// which is every phone and no tablet.
+function phoneLayoutWanted(stored, matchMedia, screen) {
+  if (stored === "phone") return true;
+  if (stored === "desktop") return false;
+  if (typeof matchMedia !== "function" || !screen) return false;
+  return matchMedia("(pointer: coarse)").matches &&
+    Math.min(screen.width, screen.height) < 600;
+}
+
+// setPhoneLayout turns the phone layout on or off, and with remember says it
+// was asked for rather than guessed.
+function setPhoneLayout(on, remember) {
+  document.body.classList.toggle("phone", on);
+  $("#quick-phone")?.setAttribute("aria-checked", on ? "true" : "false");
+  if (remember) {
+    try {
+      localStorage.setItem(LAYOUT_KEY, on ? "phone" : "desktop");
+    } catch (_) {
+      /* not remembered, which is all that goes wrong */
+    }
+    // The score has a different width now, and is set again to fit it.
+    void refreshScore();
+  }
 }

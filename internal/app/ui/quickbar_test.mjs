@@ -63,23 +63,29 @@ function page({ wasm }) {
     "#quick-stop": el("quick-stop", bar),
     "#quick-zoom-in": el("quick-zoom-in", bar),
     "#quick-zoom-out": el("quick-zoom-out", bar),
+    "#quick-phone": el("quick-phone", bar),
     "#play-btn": el("play-btn"),
   };
   const did = [];
+  const body = new Set(wasm ? ["wasm"] : []);
   const document = {
-    body: { classList: { contains: (c) => c === "wasm" && wasm } },
+    body: { classList: { contains: (c) => body.has(c) } },
     addEventListener: (type, fn) => { (docListeners[type] ||= []).push(fn); },
   };
   class MutationObserver { observe() {} }
   const state = { zoom: 15 };
   const wire = new Function(
     "$", "$$", "document", "MutationObserver", "state", "togglePlay", "stop",
-    "setZoom", "closeMenus", "t",
+    "setZoom", "closeMenus", "t", "setPhoneLayout",
     grab("wireQuickBar") + "\nreturn wireQuickBar;")(
     (s) => els[s], () => [], document, MutationObserver, state,
     async () => did.push("play"), () => did.push("stop"),
     (z) => { did.push("zoom " + z); state.zoom = z; }, () => did.push("close menus"),
-    (s) => s);
+    (s) => s,
+    (on, remember) => {
+      did.push(`phone ${on}${remember ? " remembered" : ""}`);
+      if (on) body.add("phone"); else body.delete("phone");
+    });
   wire();
   return { els, did, docClick: () => (docListeners.click || []).forEach((f) => f({})) };
 }
@@ -136,4 +142,46 @@ test("the bar starts closed, outside the menu bar that would clip it", () => {
   assert.ok(brand > bar && brand < quick, "the mark is not in the menu bar");
   assert.ok(quick < end, "the bar is not where it is expected");
   assert.match(src, /wireQuickBar\(\);/, "nothing wires the bar");
+});
+
+test("the layout switch turns the phone layout on and off, and is remembered", () => {
+  const { els, did } = page({ wasm: true });
+  els["#brand"].click();
+  els["#quick-phone"].click();
+  els["#quick-phone"].click();
+  assert.deepEqual(did.slice(1), ["phone true remembered", "phone false remembered"]);
+  assert.equal(els["#quick"].hidden, false, "the switch closed the bar");
+});
+
+const phoneLayoutWanted = new Function(
+  grab("phoneLayoutWanted") + "\nreturn phoneLayoutWanted;")();
+const media = (coarse) => (q) => ({ matches: q === "(pointer: coarse)" && coarse });
+
+test("a phone comes up in the phone layout, and nothing else does", () => {
+  const iPhone = { width: 390, height: 844 };
+  const pixel = { width: 412, height: 915 };
+  const iPad = { width: 820, height: 1180 };
+  const laptop = { width: 1440, height: 900 };
+  assert.equal(phoneLayoutWanted("", media(true), iPhone), true);
+  assert.equal(phoneLayoutWanted("", media(true), pixel), true);
+  assert.equal(phoneLayoutWanted("", media(true), { width: 844, height: 390 }), true,
+    "a phone turned on its side is still a phone");
+  assert.equal(phoneLayoutWanted("", media(true), iPad), false, "a tablet has room");
+  assert.equal(phoneLayoutWanted("", media(false), laptop), false);
+  assert.equal(phoneLayoutWanted("", media(false), { width: 390, height: 844 }), false,
+    "a narrow window on a computer is not a phone");
+});
+
+test("what somebody chose beats the guess", () => {
+  assert.equal(phoneLayoutWanted("desktop", media(true), { width: 390, height: 844 }), false);
+  assert.equal(phoneLayoutWanted("phone", media(false), { width: 1440, height: 900 }), true);
+});
+
+test("the phone layout keeps File and Play, and the score its width", () => {
+  const css = readFileSync(new URL("./style.css", import.meta.url), "utf8");
+  assert.match(css,
+    /body\.phone #menubar \.menu:not\(\[data-menu="file"\]\):not\(\[data-menu="play"\]\)/);
+  assert.match(css, /body\.phone #toolbox/);
+  assert.match(css, /body\.phone #main \{ grid-template-columns: 1fr; \}/);
+  assert.match(html, /id="quick-phone" role="switch"/);
 });

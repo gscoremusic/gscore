@@ -252,6 +252,7 @@ const MESSAGES = {
   "Share as a link…": "Partager par un lien…",
   "Share as a link": "Partager par un lien",
   "Copy the link": "Copier le lien",
+  "Phone layout": "Disposition téléphone",
   "Full link instead": "Plutôt le lien complet",
   "Short link instead": "Plutôt le lien court",
   "Fermata": "Point d’orgue",

@@ -253,6 +253,7 @@ button.brand[aria-expanded="true"] { background: var(--panel-dark); }
   box-shadow: 0 8px 24px rgba(0,0,0,.25);
 }
 #quick[hidden] { display: none; }
+#quick { flex-wrap: wrap; max-width: calc(100vw - 12px); box-sizing: border-box; }
 #quick button {
   /* Never under the 44 points a finger needs, whatever the interface
      size; 54 at the 1.5 the web comes up at. */
@@ -268,6 +269,49 @@ button.brand[aria-expanded="true"] { background: var(--panel-dark); }
   touch-action: manipulation;
 }
 #quick #quick-play { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* The layout switch: a row of its own under the four buttons, a pill that
+   slides across when it is on. */
+#quick #quick-phone {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  font-size: calc(13px * var(--ui-scale));
+  text-align: left;
+}
+.quick-switch {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--line);
+  transition: background .15s;
+}
+.quick-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: left .15s;
+}
+#quick-phone[aria-checked="true"] .quick-switch { background: var(--accent); }
+#quick-phone[aria-checked="true"] .quick-switch::after { left: 19px; }
+
+/* Phone layout, on the web: of the menus only File and Play, and nothing
+   either side of the score. What is hidden is still there — its keys
+   still work, and the switch in the quick bar brings it back. */
+body.phone #menubar .menu:not([data-menu="file"]):not([data-menu="play"]),
+body.phone #toolbox,
+body.phone #inspector,
+body.phone #chat { display: none; }
+body.phone #main { grid-template-columns: 1fr; }
 
 .menu { position: relative; display: flex; }
 
