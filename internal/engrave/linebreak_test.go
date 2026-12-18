@@ -13,6 +13,8 @@ package engrave
 import (
 	"math"
 	"testing"
+
+	"github.com/stricaud/gscore/internal/model"
 )
 
 // How many bars go on a line.
@@ -137,5 +139,77 @@ func TestMostBarsToALine(t *testing.T) {
 	e.opt.MaxBarsPerLine = 0
 	if got := e.breakAt(widths, floors, 0); got != 10 {
 		t.Errorf("with no limit the line took %d bars, want the ten that fit", got)
+	}
+}
+
+// A line break the bars before it cannot be pressed into.
+//
+// A break ends a line, and may put more bars on it than would go there by
+// themselves — as far as they can be pressed together. A file out of
+// MuseScore with a break every twenty or thirty bars had every bar up to
+// each one drawn as a single line, run off the edge of the paper.
+func TestALineBreakFarAwayIsALimitAndNotOneLine(t *testing.T) {
+	quarter := model.Duration{Num: 1, Den: 4}
+	s := scoreOf(t, model.TimeSignature{Beats: 4, BeatValue: 4})
+	p := s.Parts[0]
+	p.Measures = nil
+	for i := 0; i < 40; i++ {
+		m := &model.Measure{Voices: []*model.Voice{{}}, RightBarline: model.BarSingle}
+		for j := 0; j < 4; j++ {
+			m.Voices[0].Elements = append(m.Voices[0].Elements,
+				&model.Note{Pitch: pitch(model.StepB, 4), Dur: quarter})
+		}
+		p.Measures = append(p.Measures, m)
+	}
+	const at = 30
+	p.Measures[at].SystemBreak = true
+
+	opt := DefaultOptions()
+	opt.Mode = Paginated
+	lay := Engrave(s, opt)
+
+	if lay.Width > opt.LineWidth+2*opt.Spacings.Margin+1 {
+		t.Errorf("the layout is %.1f wide, past the %.1f line width: the %d bars "+
+			"before the break were set as one line", lay.Width, opt.LineWidth, at)
+	}
+	before := 0
+	for _, sys := range lay.Systems {
+		if sys.First < at && sys.Last >= at {
+			t.Errorf("a system runs from bar %d to %d, across the break before bar %d",
+				sys.First+1, sys.Last+1, at+1)
+		}
+		if sys.Last < at {
+			before++
+		}
+	}
+	if before < 2 {
+		t.Errorf("the %d bars before the break are on %d system(s)", at, before)
+	}
+}
+
+// The title is centred on the page, not on a bar too wide for it: a phone
+// is narrower than some bars, and the title of a score wrapped to one stood
+// over the right half of the screen with its arranger off the edge.
+func TestTheTitleIsCentredOnThePageNotOnABarPastIt(t *testing.T) {
+	s := scoreOf(t, model.TimeSignature{Beats: 4, BeatValue: 4})
+	s.Identity.Title = "A title"
+	m := s.Parts[0].Measures[0]
+	m.Voices[0].Elements = nil
+	for i := 0; i < 32; i++ {
+		m.Voices[0].Elements = append(m.Voices[0].Elements,
+			&model.Note{Pitch: pitch(model.StepB, 4), Dur: model.Duration{Num: 1, Den: 32}})
+	}
+	opt := DefaultOptions()
+	opt.Mode = Paginated
+	opt.LineWidth = 20
+	lay := Engrave(s, opt)
+	page := opt.LineWidth + 2*opt.Spacings.Margin
+	if lay.Width <= page {
+		t.Fatalf("the bar fits the line (%.1f in %.1f), so this tests nothing", lay.Width, page)
+	}
+	for _, tx := range lay.Texts {
+		if tx.S == "A title" && tx.X != page/2 {
+			t.Errorf("the title is centred at %.1f, not on the page's middle at %.1f", tx.X, page/2)
+		}
 	}
 }

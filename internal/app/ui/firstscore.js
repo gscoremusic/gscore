@@ -1236,6 +1236,9 @@ function firstScoreStart() {
 // on an empty score — begins.
 function firstScoreBoot() {
   if (state.player || state.readOnly) return;
+  // Nor on a phone: the guide teaches the keyboard and the menus, and the
+  // phone layout has neither. What was kept of it waits for the desktop.
+  if (typeof onPhone === "function" && onPhone()) return;
   const info = state.info || {};
   const mine = tabSession || "default";
   const kept = firstScoreKept();

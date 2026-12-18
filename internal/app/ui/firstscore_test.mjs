@@ -457,6 +457,23 @@ test("on a web page the box is remembered in a cookie", () => {
   assert.match(build, /for f in "\$root"\/internal\/app\/ui\/\*; do/);
 });
 
+// The guide teaches the keyboard and the menus, which the phone layout has
+// none of: it does not come up there, and going to the phone puts it away
+// with its step kept for the desktop.
+test("on a phone the guide does not come up", () => {
+  const boot = src.slice(src.indexOf("function firstScoreBoot("));
+  const phone = boot.indexOf("onPhone()) return;");
+  assert.ok(phone > 0, "the guide's start does not ask about the phone");
+  // Before what was kept is read, so a guide left on the desktop is not
+  // opened over the phone either, nor thrown away.
+  assert.ok(phone < boot.indexOf("firstScoreKept()"));
+  assert.ok(phone < boot.indexOf("firstScoreOpen("));
+
+  const player = read("app-player.js");
+  const layout = player.slice(player.indexOf("function setPhoneLayout("), player.indexOf("function onPhone("));
+  assert.match(layout, /if \(on && !was\) \{[\s\S]*?firstScore\.open\) firstScoreClose\(true\);/);
+});
+
 test("a button pressed in the panel gives the keyboard back", () => {
   // Space writes a note. With Next still holding the keyboard, the next
   // press of Space would be Next again.

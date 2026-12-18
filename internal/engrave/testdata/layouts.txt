@@ -62,7 +62,7 @@ suite/21f-Chord-ElementInBetween.musicxml 3e713e1d818fadff 17
 suite/21g-Chords-Tremolos.musicxml bd361c2468eff2b2 53
 suite/21h-Chord-Accidentals.musicxml 70b06e5a0f90a620 16
 suite/21i-Chord-DifferentVoices.musicxml 83c4fbfa6cd198a6 15
-suite/22a-Noteheads.musicxml fb8066de76d10034 362
+suite/22a-Noteheads.musicxml b8e8548228cd7a02 369
 suite/22b-Staff-Notestyles.musicxml c866c98c232217b2 81
 suite/22c-Noteheads-Chords.musicxml 8956007e5fbf7d49 61
 suite/22d-Parenthesized-Noteheads.musicxml e6015aed038bacfb 35
@@ -80,7 +80,7 @@ suite/24e-GraceNote-StaffChange.musicxml b99a9aa7928cfa60 36
 suite/24f-GraceNote-Slur.musicxml 50440245467cdebd 17
 suite/24g-GraceNote-Dynamics.musicxml daabf5fc0dae7461 24
 suite/24h-GraceNote-Simultaneous.musicxml 1bd973869411d106 74
-suite/31a-Directions.musicxml 0a493f3c6ee360a9 341
+suite/31a-Directions.musicxml 0865b9d7d45bf35b 348
 suite/31b-Directions-Order.musicxml 2228e720e63fef99 22
 suite/31c-MetronomeMarks.musicxml 35aae31b13ea74c2 51
 suite/31d-Directions-Compounds.musicxml f9b84c33d1251d64 107

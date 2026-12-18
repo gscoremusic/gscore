@@ -1231,16 +1231,27 @@ function rememberedUIScale(kept) {
 // The same question as the interface size and the same answer: a page
 // comes up at what a page should come up at, the desktop build at what it
 // always did, and a reader who moves the slider has moved it for good.
+//
+// The phone layout has a size of its own, remembered apart and with a
+// default of its own: at the page's fifteen a phone showed a bar or two of
+// the music at a time, and the reader who said so asked for it smaller.
 function startingZoom() {
   try {
-    const mine = Number(localStorage.getItem("zoom"));
+    const mine = Number(localStorage.getItem(zoomKey()));
     if (mine >= 5 && mine <= 26) return mine;
   } catch (_) {
     // A private window may refuse to say.
   }
-  const page = Number(window.gscoreDefaults && window.gscoreDefaults.zoom);
+  const d = window.gscoreDefaults;
+  const page = Number(d && ((onPhone() && d.phoneZoom) || d.zoom));
   if (page >= 5 && page <= 26) return page;
   return state.zoom;
+}
+
+// zoomKey is where the size chosen is remembered: one for the phone
+// layout and one for everything else.
+function zoomKey() {
+  return onPhone() ? "zoom.phone" : "zoom";
 }
 
 function applyUIScale(v) {

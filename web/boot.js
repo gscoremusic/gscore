@@ -23,7 +23,10 @@
    * Defaults, not settings. Anything the reader picks is remembered and
    * wins over these; these only decide what the first visit looks like.
    */
-  window.gscoreDefaults = { zoom: 15, uiScale: 1.5 };
+  //
+  // A phone in the phone layout starts smaller: at fifteen, wrapped to
+  // the width of a phone, a system held a bar or two.
+  window.gscoreDefaults = { zoom: 15, uiScale: 1.5, phoneZoom: 7 };
 
   // Running as a page, the core is a WebAssembly module that takes a moment
   // to start. app.js runs as soon as it is parsed and immediately asks the

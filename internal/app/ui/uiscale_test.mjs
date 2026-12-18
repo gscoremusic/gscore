@@ -153,7 +153,21 @@ test("a reader's own choice beats the default", () => {
   assert.ok(zoom.indexOf("localStorage") < zoom.indexOf("gscoreDefaults"),
     "the page's default is read before what the reader chose");
   // And moving the slider is choosing.
-  assert.match(grab("setZoom"), /localStorage\.setItem\("zoom"/);
+  assert.match(grab("setZoom"), /localStorage\.setItem\(zoomKey\(\)/);
+  assert.match(grab("startingZoom"), /localStorage\.getItem\(zoomKey\(\)\)/);
+});
+
+// The phone layout keeps a size of its own, remembered apart, and starts
+// smaller: at the page's fifteen, wrapped to a phone, a system held a bar
+// or two and the reader asked for it smaller.
+test("the phone layout has a size of its own", () => {
+  const key = grab("zoomKey");
+  assert.match(key, /onPhone\(\) \? "zoom\.phone" : "zoom"/);
+  const m = /window\.gscoreDefaults = \{([^}]*)\}/.exec(boot);
+  const phone = /phoneZoom:\s*(\d+)/.exec(m[1]);
+  assert.ok(phone, "boot.js gives the phone layout no size");
+  assert.ok(Number(phone[1]) < 15, "the phone layout starts no smaller than the page");
+  assert.match(grab("startingZoom"), /onPhone\(\) && d\.phoneZoom/);
 });
 
 // Drawing is what the first one cannot do: it runs before there is a

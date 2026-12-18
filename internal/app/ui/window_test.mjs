@@ -278,7 +278,7 @@ test("the empty drawing really is empty", () => {
   // playerWidth's business and is tested where that is.
   const state = { zoom: 8, mode: "strip", player: false };
   const scope = { state, URLSearchParams, Date, Math,
-    $: () => null, window: { innerWidth: 1000 } };
+    $: () => null, window: { innerWidth: 1000 }, onPhone: () => false };
   const api = new Function(...Object.keys(scope),
     grab("viewParams") + "\n" + grab("playerWidth") + "\n" +
     grab("scoreURL") + "\nreturn { scoreURL };"

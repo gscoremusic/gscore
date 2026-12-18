@@ -65,6 +65,7 @@ function page({ wasm }) {
     "#quick-zoom-out": el("quick-zoom-out", bar),
     "#quick-phone": el("quick-phone", bar),
     "#play-btn": el("play-btn"),
+    "#canvas-wrap": el("canvas-wrap"),
   };
   const did = [];
   const body = new Set(wasm ? ["wasm"] : []);
@@ -76,7 +77,7 @@ function page({ wasm }) {
   const state = { zoom: 15 };
   const wire = new Function(
     "$", "$$", "document", "MutationObserver", "state", "togglePlay", "stop",
-    "setZoom", "closeMenus", "t", "setPhoneLayout",
+    "setZoom", "closeMenus", "t", "setPhoneLayout", "onPhone",
     grab("wireQuickBar") + "\nreturn wireQuickBar;")(
     (s) => els[s], () => [], document, MutationObserver, state,
     async () => did.push("play"), () => did.push("stop"),
@@ -85,9 +86,23 @@ function page({ wasm }) {
     (on, remember) => {
       did.push(`phone ${on}${remember ? " remembered" : ""}`);
       if (on) body.add("phone"); else body.delete("phone");
-    });
+    },
+    () => body.has("phone"));
   wire();
-  return { els, did, docClick: () => (docListeners.click || []).forEach((f) => f({})) };
+  // A tap on the music, or on a control drawn over it. Returns whether the
+  // score's own click would still have heard it.
+  const tapScore = (onControl = false) => {
+    let stopped = false;
+    const e = {
+      target: { closest: () => (onControl ? {} : null) },
+      stopPropagation: () => { stopped = true; },
+      preventDefault() {},
+    };
+    for (const fn of els["#canvas-wrap"].listeners.click || []) fn(e);
+    return !stopped;
+  };
+  return { els, did, body, tapScore,
+    docClick: () => (docListeners.click || []).forEach((f) => f({})) };
 }
 
 test("on the web, the mark opens the bar and the bar plays and zooms", () => {
@@ -184,4 +199,68 @@ test("the phone layout keeps File and Play, and the score its width", () => {
   assert.match(css, /body\.phone #toolbox/);
   assert.match(css, /body\.phone #main \{ grid-template-columns: 1fr; \}/);
   assert.match(html, /id="quick-phone" role="switch"/);
+});
+
+// In the phone layout a tap on the music plays or pauses it, as a tap on a
+// video does, and the score's own click — which selects — never hears it.
+test("on a phone a tap on the music plays and pauses it", () => {
+  const { did, body, tapScore } = page({ wasm: true });
+  body.add("phone");
+  assert.equal(tapScore(), false, "the score's own click heard the tap too");
+  tapScore();
+  assert.deepEqual(did, ["play", "play"]);
+});
+
+test("in the desktop layout a tap on the music is a click on the music", () => {
+  const { did, tapScore } = page({ wasm: true });
+  assert.equal(tapScore(), true);
+  assert.deepEqual(did, []);
+});
+
+test("a tap on a control over the music is a tap on the control", () => {
+  const { did, body, tapScore } = page({ wasm: true });
+  body.add("phone");
+  assert.equal(tapScore(true), true);
+  assert.deepEqual(did, []);
+});
+
+test("with the quick bar open, a tap on the music only closes it", () => {
+  const { els, did, body, tapScore } = page({ wasm: true });
+  body.add("phone");
+  els["#brand"].click();
+  tapScore();
+  assert.equal(els["#quick"].hidden, true, "the bar stayed open");
+  assert.deepEqual(did, ["close menus"], "the music started as well");
+});
+
+// The phone layout is paginated and wrapped to the screen, and gives the
+// editor its own choice back when it goes.
+test("the phone layout pages the music and puts the strip back after", () => {
+  const body = new Set();
+  const state = { mode: "strip", zoom: 15 };
+  const did = [];
+  const document = { body: { classList: {
+    contains: (c) => body.has(c),
+    toggle: (c, on) => (on ? body.add(c) : body.delete(c)),
+  } } };
+  const fns = new Function("document", "state", "$", "localStorage", "showZoom",
+    "startingZoom", "markMode", "refreshScore",
+    grab("setPhoneLayout") + "\n" + grab("onPhone") + "\nreturn { setPhoneLayout, onPhone };")(
+    document, state, () => null, { setItem() {} },
+    (z) => { state.zoom = z; }, () => (body.has("phone") ? 7 : 15),
+    () => {}, async () => did.push("refresh"));
+  fns.setPhoneLayout(true, false);
+  assert.equal(state.mode, "page");
+  fns.setPhoneLayout(true, false);
+  assert.equal(state.modeBeforePhone, "strip", "turning it on twice lost the strip");
+  fns.setPhoneLayout(false, true);
+  assert.equal(state.mode, "strip");
+  assert.equal(state.zoom, 15);
+  fns.setPhoneLayout(true, true);
+  assert.equal(state.zoom, 7, "the phone layout came up at the desktop's size");
+  assert.deepEqual(did, ["refresh", "refresh"]);
+});
+
+test("the phone layout wraps the music to the screen", () => {
+  assert.match(grab("playerWidth"), /state\.player \|\| onPhone\(\)/);
 });

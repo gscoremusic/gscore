@@ -1294,7 +1294,13 @@ async function syncView() {
     state.view.beatmarks = !!d.beatmarks;
     state.view.concert = !!d.concert;
     state.colourNotes = !!d.colourNotes;
-    if (d.mode) state.mode = d.mode === "page" ? "page" : "strip";
+    if (d.mode) {
+      const mode = d.mode === "page" ? "page" : "strip";
+      // The phone layout is paginated whatever the score says, and what
+      // it says is kept for when the layout goes. See setPhoneLayout.
+      if (onPhone()) state.modeBeforePhone = mode;
+      else state.mode = mode;
+    }
     markViewTicks();
     markMode();
   } catch (_) {

@@ -2002,7 +2002,13 @@ func (e *engraver) centreTitleBlock() {
 	// the canvas ends where it does: centred on that, the title stood over
 	// the first few bars and ran off the left of the paper, and the
 	// composer was set at the end of the music instead of the margin.
-	width := math.Max(e.lay.Width, e.opt.LineWidth+2*sp.Margin)
+	//
+	// Nor a system that ran wider than the line: a bar that cannot be
+	// pressed into it still has to go somewhere, and goes past the edge.
+	// Centred on that, the title of an Altès solo wrapped to a phone
+	// stood over the right half of the screen and its arranger was off
+	// the edge of it.
+	width := e.opt.LineWidth + 2*sp.Margin
 	reach := 0.0
 	for i := e.titleFrom; i < e.titleTo && i < len(e.lay.Texts); i++ {
 		t := &e.lay.Texts[i]
@@ -2676,10 +2682,23 @@ func (e *engraver) layout() {
 		// Not in the strip, which has no lines to end: a break there cut
 		// the one run of music into a short system per line of the page,
 		// each sitting under the last with nothing to its right.
+		//
+		// As far as the bars can be pressed together, and no further. Past
+		// that the break is a limit, like the coda: the bars before it
+		// fall into lines as they fit and the last of those ends at it.
+		// MuseScore's line breaks are breaks and nothing more, and a file
+		// out of it with one every twenty or thirty bars — an Altès solo
+		// with seven in a hundred and thirty — had all twenty-two bars up
+		// to its first drawn as one line, off the edge of the paper and
+		// far off the edge of a phone.
 		forced := false
 		if to := e.breakBefore(parts, start, maxMeasures); to > start && e.opt.Mode != Strip {
-			forced = true
-			n = to - start
+			if e.squeezes(least[start:to], prefix+carried+indent) {
+				forced = true
+				n = to - start
+			} else if to-start < n {
+				n = to - start
+			}
 		}
 		end := start + n
 		last := end >= maxMeasures
@@ -2754,6 +2773,16 @@ func playsIn(p *model.Part, start, end int) bool {
 		}
 	}
 	return false
+}
+
+// squeezes says whether bars at their narrowest go on one line, after
+// prefix: how far a line break may press a system together.
+func (e *engraver) squeezes(least []float64, prefix float64) bool {
+	floor := prefix
+	for _, w := range least {
+		floor += w
+	}
+	return floor <= e.opt.LineWidth
 }
 
 // breakAt returns how many measures fit on one system.

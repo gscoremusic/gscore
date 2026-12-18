@@ -649,6 +649,25 @@ function wireQuickBar() {
   $("#quick-phone").addEventListener("click", () =>
     setPhoneLayout(!document.body.classList.contains("phone"), true));
 
+  // In the phone layout a tap on the music plays it or pauses it, the way
+  // a tap on a video does. Nothing is written on a phone and a tap that
+  // picked a bar out did nothing anybody could see a use for; Play, by
+  // contrast, was at the far end of the bar. Caught on the way down, so
+  // the score's own click — which selects — never hears it. A tap while
+  // the quick bar is open only closes the bar. A control drawn over the
+  // music is still a control.
+  $("#canvas-wrap")?.addEventListener("click", (e) => {
+    if (!onPhone()) return;
+    if (e.target.closest?.("button, a, input, select, textarea, [contenteditable]")) return;
+    e.stopPropagation();
+    e.preventDefault();
+    if (!bar.hidden) {
+      open(false);
+      return;
+    }
+    void togglePlay();
+  }, true);
+
   // Play shows Pause while the music plays. The transport's button is what
   // playback marks, starting and stopping — and the music also stops by
   // itself, at the end — so this follows that button rather than keeping a
@@ -707,16 +726,40 @@ function phoneLayoutWanted(stored, matchMedia, screen) {
 
 // setPhoneLayout turns the phone layout on or off, and with remember says it
 // was asked for rather than guessed.
+//
+// On a phone the music is paginated and wrapped to the screen (see
+// playerWidth), whatever the editor was showing: the strip is a bar or
+// two wide on a phone and the rest is off the edge. The editor's own
+// choice is kept aside, not changed, and is back when the layout goes.
 function setPhoneLayout(on, remember) {
+  const was = onPhone();
   document.body.classList.toggle("phone", on);
   $("#quick-phone")?.setAttribute("aria-checked", on ? "true" : "false");
+  if (on && !was) {
+    state.modeBeforePhone = state.mode;
+    state.mode = "page";
+    // The guide to a first score is for the desktop: put away, keeping the
+    // step it was at. See firstScoreBoot.
+    if (typeof firstScore === "object" && firstScore.open) firstScoreClose(true);
+  } else if (!on && was && state.modeBeforePhone) {
+    state.mode = state.modeBeforePhone;
+    state.modeBeforePhone = null;
+  }
   if (remember) {
     try {
       localStorage.setItem(LAYOUT_KEY, on ? "phone" : "desktop");
     } catch (_) {
       /* not remembered, which is all that goes wrong */
     }
+    // Each layout has its own size; see startingZoom.
+    showZoom(startingZoom());
+    if (typeof markMode === "function") markMode();
     // The score has a different width now, and is set again to fit it.
     void refreshScore();
   }
+}
+
+// onPhone says whether the phone layout is on.
+function onPhone() {
+  return document.body.classList.contains("phone");
 }

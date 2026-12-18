@@ -54,10 +54,14 @@ function viewParams(opts = {}) {
 // bars wide and the reader sees the first two with a scrollbar under
 // them. Wrapped to the frame, the whole tune is on the screen.
 //
-// Zero when gscore is not embedded, which leaves the layout as it was:
-// the editor scrolls, and its strip is the point of it.
+// The phone layout is wrapped the same way, and for the same reason: a
+// phone is as narrow as a frame, and a system as wide as a sheet of paper
+// showed a bar or two of it with the rest off the edge.
+//
+// Zero otherwise, which leaves the layout as it was: the editor scrolls,
+// and its strip is the point of it.
 function playerWidth() {
-  if (!state.player || state.mode === "strip") return 0;
+  if (!(state.player || onPhone()) || state.mode === "strip") return 0;
   const room = $("#canvas-wrap");
   const px = (room ? room.clientWidth : window.innerWidth) - 16;
   return Math.max(160, Math.round(px));
@@ -1300,9 +1304,10 @@ function setZoom(z) {
   $("#zoom").value = String(state.zoom);
   $("#zoom-readout").textContent = state.zoom + " px/space";
   // Remembered, so that a reader who found the size they like finds it
-  // again next time. See startingZoom.
+  // again next time. See startingZoom. The phone layout keeps its own:
+  // the size that reads well on a phone is not the one for a laptop.
   try {
-    localStorage.setItem("zoom", String(state.zoom));
+    localStorage.setItem(zoomKey(), String(state.zoom));
   } catch (_) {
     // A private window may refuse. The size still holds for this visit.
   }
