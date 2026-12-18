@@ -157,6 +157,7 @@ async function main() {
   $("#drumpad-kit").addEventListener("change", (e) => void changeDrumKit(e.target.value));
   $("#play-btn").addEventListener("click", () => void togglePlay());
   $("#stop-btn").addEventListener("click", () => stop());
+  wireQuickBar();
 
   const opt = readOptions();
   if (opt.mode === "strip" || opt.mode === "page") {
@@ -583,4 +584,73 @@ function tellParent(what) {
   } catch (_) {
     /* a parent on another origin that refuses messages is not an error */
   }
+}
+
+/*
+ * The quick bar: Play / Pause, Stop and Zoom, opened from the Gscore mark.
+ *
+ * For the web, and for a phone above all. A phone is narrow: the menu bar
+ * runs off the right edge of the screen, taking Play with it, and the zoom
+ * slider is at the foot of a tool panel that is most of the width. The mark
+ * is the one thing on the bar that is always in reach, so it opens the
+ * four things somebody reading a score on a phone reaches for.
+ *
+ * Web only, because the desktop has a window wide enough for the transport
+ * and a menu bar of its own; there the mark stays a mark. body.wasm is what
+ * boot.js puts on the page when the core is the WebAssembly one.
+ *
+ * The bar stays open while it is used — Zoom in is pressed several times
+ * in a row — and closes on a tap anywhere else, on Escape, and when a menu
+ * is opened, like a menu.
+ */
+function wireQuickBar() {
+  const brand = $("#brand");
+  const bar = $("#quick");
+  const playBtn = $("#quick-play");
+  if (!brand || !bar) return;
+
+  const open = (yes) => {
+    bar.hidden = !yes;
+    brand.setAttribute("aria-expanded", yes ? "true" : "false");
+  };
+  brand.addEventListener("click", (e) => {
+    if (!document.body.classList.contains("wasm")) return;
+    e.stopPropagation();
+    const was = !bar.hidden;
+    closeMenus();
+    open(!was);
+  });
+  // A tap inside the bar is not a tap elsewhere.
+  bar.addEventListener("click", (e) => e.stopPropagation());
+  document.addEventListener("click", () => open(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !bar.hidden) open(false);
+  });
+  // Opening a menu closes the bar, as opening one menu closes another.
+  $$(".menu-title").forEach((m) => m.addEventListener("click", () => open(false)));
+
+  // What the transport's own buttons do, so playing from here is playing,
+  // with nothing of its own to get out of step. Called, not clicked: a
+  // click on the transport's button would bubble to the page, and a click
+  // on the page is what closes this bar.
+  playBtn.addEventListener("click", () => void togglePlay());
+  $("#quick-stop").addEventListener("click", () => stop());
+  $("#quick-zoom-in").addEventListener("click", () => setZoom(state.zoom + 1));
+  $("#quick-zoom-out").addEventListener("click", () => setZoom(state.zoom - 1));
+
+  // Play shows Pause while the music plays. The transport's button is what
+  // playback marks, starting and stopping — and the music also stops by
+  // itself, at the end — so this follows that button rather than keeping a
+  // second account of whether anything is playing.
+  const showPlaying = () => {
+    const playing = $("#play-btn").classList.contains("active");
+    // U+FE0E asks for the plain triangle: a phone otherwise draws ▶ as a
+    // coloured emoji.
+    playBtn.textContent = playing ? "❚❚" : "▶︎";
+    playBtn.title = t(playing ? "Pause" : "Play");
+    playBtn.setAttribute("aria-label", playBtn.title);
+  };
+  new MutationObserver(showPlaying).observe($("#play-btn"),
+    { attributes: true, attributeFilter: ["class"] });
+  showPlaying();
 }

@@ -15,7 +15,12 @@
   what exists and what does not is visible at a glance.
 -->
 <div id="menubar">
-  <div class="brand"><img src="icon.png" alt="" width="20" height="22"><span>Gscore</span></div>
+  <!-- On the web, the mark is also a button: it opens the quick bar below,
+       Play and Zoom for a phone, where the menu bar runs off the right of
+       the screen and the transport with it. Anywhere else it is the mark
+       and nothing more. See wireQuickBar. -->
+  <button type="button" class="brand" id="brand" aria-haspopup="true"
+          aria-expanded="false" aria-controls="quick"><img src="icon.png" alt="" width="20" height="22"><span>Gscore</span></button>
 
   <div class="menu" data-menu="file">
     <button class="menu-title">File</button>
@@ -910,6 +915,16 @@
     <span id="clock">0:00</span>
   </div>
 
+</div>
+
+<!-- The quick bar: Play and Zoom within a thumb's reach, opened from the
+     Gscore mark. Web only. Outside the menu bar, which scrolls sideways on
+     a narrow screen and would clip it. -->
+<div id="quick" role="toolbar" aria-label="Play and zoom" hidden>
+  <button type="button" id="quick-play" title="Play">▶&#xFE0E;</button>
+  <button type="button" id="quick-stop" title="Stop">■</button>
+  <button type="button" id="quick-zoom-out" title="Zoom out">−</button>
+  <button type="button" id="quick-zoom-in" title="Zoom in">+</button>
 </div>
 
 <div id="main">
