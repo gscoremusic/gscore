@@ -148,7 +148,9 @@ test("a modified click reaches the bar under it", () => {
   const clicks = grab("setupCanvasClicks");
   assert.ok(!/if \(e\.ctrlKey \|\| e\.metaKey \|\| panned\) return;/.test(clicks),
     "a click with Command held is still thrown away");
-  const at = clicks.indexOf("if (e.ctrlKey || e.metaKey) {");
+  // Not in the phone layout, where it picks a note to play from: see
+  // quickbar_test.mjs.
+  const at = clicks.indexOf("if ((e.ctrlKey || e.metaKey) && !onPhone()) {");
   assert.ok(at > 0, "the click handler does not look for a modified click");
   const branch = clicks.slice(at, at + 700);
   assert.match(branch, /stripAt\(x, y\)/, "the band over the bar is not tried");

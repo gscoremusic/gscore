@@ -710,8 +710,9 @@ body.chat #main {
 }
 /* A tap on the music plays and pauses it (see wireQuickBar). manipulation
    keeps scrolling and pinching and drops the wait a phone puts after a
-   tap to see whether it is the first of two. */
-body.phone #canvas-wrap { touch-action: manipulation; }
+   tap to see whether it is the first of two. A held finger picks a note,
+   and the phone's own callout over it would cover the note. */
+body.phone #canvas-wrap { touch-action: manipulation; -webkit-touch-callout: none; }
 
 #canvas {
   background: var(--paper);

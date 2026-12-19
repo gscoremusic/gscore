@@ -267,16 +267,20 @@ func (m mark) before(o mark) bool {
 // climbs up to meet it had the beam drawn through them. The heads are
 // read as their centres and ink as its edge, half a head nearer.
 func (e *engraver) crossHeads(g []*placed) (near, far float64, dir model.CrossStaff) {
-	below, above := false, false
+	below, above, home := false, false, false
 	for _, p := range g {
 		switch p.cross {
 		case model.OnStaffBelow:
 			below = true
 		case model.OnStaffAbove:
 			above = true
+		default:
+			home = home || p.rest == nil
 		}
 	}
-	if below == above {
+	// Crossing is notes on both staves. A group wholly on the other one
+	// is drawn there as an ordinary group: see drawGroup.
+	if below == above || !home {
 		return 0, 0, model.OnOwnStaff
 	}
 	// Crossing up, the heads written across are the ones over the beam;

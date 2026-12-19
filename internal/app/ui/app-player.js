@@ -610,6 +610,13 @@ function tellParent(what) {
  * in a row — and closes on a tap anywhere else, on Escape, and when a menu
  * is opened, like a menu.
  */
+// longPress is how long a finger is held on the music, in milliseconds,
+// before it picks a note rather than playing; pressSlop is how far, in
+// pixels, it may wander in that time and still be held rather than
+// scrolling.
+const longPress = 500;
+const pressSlop = 10;
+
 function wireQuickBar() {
   const brand = $("#brand");
   const bar = $("#quick");
@@ -656,9 +663,29 @@ function wireQuickBar() {
   // the score's own click — which selects — never hears it. A tap while
   // the quick bar is open only closes the bar. A control drawn over the
   // music is still a control.
-  $("#canvas-wrap")?.addEventListener("click", (e) => {
-    if (!onPhone()) return;
-    if (e.target.closest?.("button, a, input, select, textarea, [contenteditable]")) return;
+  //
+  // With Command or Ctrl held the tap is the score's: it picks out the note
+  // under it, as a click does in the desktop layout, and the next tap plays
+  // from there. Playing from a note was otherwise out of reach on the web,
+  // where every click on the music started it from the top or where it
+  // was paused. A phone has no Command key: there a finger held on a note
+  // does it (see the long press below).
+  const wrap = $("#canvas-wrap");
+  const control = "button, a, input, select, textarea, [contenteditable]";
+  // picking lets the long press's own click through to the score; held
+  // swallows the click a phone may still send when the finger lifts.
+  let picking = false;
+  let held = false;
+  wrap?.addEventListener("click", (e) => {
+    if (!onPhone() || picking) return;
+    if (held) {
+      held = false;
+      e.stopPropagation();
+      e.preventDefault();
+      return;
+    }
+    if (e.ctrlKey || e.metaKey) return;
+    if (e.target.closest?.(control)) return;
     e.stopPropagation();
     e.preventDefault();
     if (!bar.hidden) {
@@ -667,6 +694,49 @@ function wireQuickBar() {
     }
     void togglePlay();
   }, true);
+
+  // A finger held still on the music for longPress picks out the note
+  // under it, as a click does in the desktop layout, and the next tap plays
+  // from there. A finger that moves is scrolling, and one that lifts first
+  // was a tap. The press ends in a click of its own, at the spot, which
+  // the score hears as any click: what selects there selects here.
+  let press = null;
+  const release = () => {
+    if (press) clearTimeout(press.timer);
+    press = null;
+  };
+  wrap?.addEventListener("pointerdown", (e) => {
+    held = false; // a new touch: whatever the last one left is spent
+    release();
+    if (!onPhone() || e.pointerType !== "touch" || !e.isPrimary) return;
+    if (e.target.closest?.(control)) return;
+    const x = e.clientX, y = e.clientY;
+    press = { x, y, timer: setTimeout(() => {
+      press = null;
+      held = true;
+      if (!bar.hidden) open(false);
+      const at = document.elementFromPoint(x, y);
+      if (!at) return;
+      picking = true;
+      try {
+        at.dispatchEvent(new MouseEvent("click",
+          { bubbles: true, cancelable: true, clientX: x, clientY: y, view: window }));
+      } finally {
+        picking = false;
+      }
+      navigator.vibrate?.(10);
+    }, longPress) };
+  });
+  wrap?.addEventListener("pointermove", (e) => {
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > pressSlop) release();
+  });
+  wrap?.addEventListener("pointerup", release);
+  wrap?.addEventListener("pointercancel", release);
+  // The menu a phone opens on a held finger would cover the note just
+  // picked.
+  wrap?.addEventListener("contextmenu", (e) => {
+    if (onPhone() && (held || press)) e.preventDefault();
+  });
 
   // Play shows Pause while the music plays. The transport's button is what
   // playback marks, starting and stopping — and the music also stops by

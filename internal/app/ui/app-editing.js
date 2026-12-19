@@ -1021,7 +1021,9 @@ function setupCanvasClicks() {
     // nowhere, which means the click. It adds the bar under it to the
     // bars picked up, so a passage is put together one bar at a time —
     // the band over the bar or the bar itself, whichever was pointed at.
-    if (e.ctrlKey || e.metaKey) {
+    // Not in the phone layout, where a plain tap plays and this is how a
+    // note is picked to play from: there it goes on as a plain click.
+    if ((e.ctrlKey || e.metaKey) && !onPhone()) {
       const svg = currentSVG();
       if (!svg) return;
       const r = svg.getBoundingClientRect();

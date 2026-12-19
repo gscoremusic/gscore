@@ -46,7 +46,8 @@ func TestAFermataIsWrittenOverTheNote(t *testing.T) {
 	}
 }
 
-// And a mark can be asked for on either side.
+// And a mark can be asked for on either side. An accent: a staccato goes
+// by its notehead whatever is asked (see the engraver's staccatoByTheHead).
 func TestAMarkCanBeAskedForOnEitherSide(t *testing.T) {
 	for _, c := range []struct {
 		where string
@@ -54,7 +55,7 @@ func TestAMarkCanBeAskedForOnEitherSide(t *testing.T) {
 	}{{"above", true}, {"below", false}} {
 		h := newHarness(t)
 		h.note(0, 0, 2, "quarter") // low enough that the stem points up
-		h.post("/api/articulation?part=0&measure=0&at=1&articulation=staccato" +
+		h.post("/api/articulation?part=0&measure=0&at=1&articulation=accent" +
 			"&placement=" + c.where)
 
 		got := articulationsOn(h)

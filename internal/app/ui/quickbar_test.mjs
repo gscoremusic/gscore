@@ -69,15 +69,44 @@ function page({ wasm }) {
   };
   const did = [];
   const body = new Set(wasm ? ["wasm"] : []);
+  // What a held finger presses on: the score, which hears a click there
+  // by way of the wrapper's listeners, as a real one bubbles up through it.
+  const heard = [];
+  const music = {
+    closest: () => null,
+    dispatchEvent(ev) {
+      let stopped = false;
+      const e = { ...ev, target: music, stopPropagation: () => { stopped = true; },
+        preventDefault() {} };
+      for (const fn of els["#canvas-wrap"].listeners.click || []) fn(e);
+      if (!stopped) heard.push([ev.clientX, ev.clientY]);
+    },
+  };
   const document = {
     body: { classList: { contains: (c) => body.has(c) } },
     addEventListener: (type, fn) => { (docListeners[type] ||= []).push(fn); },
+    elementFromPoint: () => music,
   };
+  // Timers that go off when the test says.
+  const timers = new Map();
+  let nextTimer = 1;
+  const setTimeout = (fn) => { timers.set(nextTimer, fn); return nextTimer++; };
+  const clearTimeout = (id) => timers.delete(id);
+  const elapse = () => {
+    const due = [...timers.values()];
+    timers.clear();
+    due.forEach((fn) => fn());
+  };
+  class MouseEvent {
+    constructor(type, init) { Object.assign(this, init, { type }); }
+  }
   class MutationObserver { observe() {} }
   const state = { zoom: 15 };
   const wire = new Function(
     "$", "$$", "document", "MutationObserver", "state", "togglePlay", "stop",
     "setZoom", "closeMenus", "t", "setPhoneLayout", "onPhone",
+    "setTimeout", "clearTimeout", "MouseEvent", "navigator", "window",
+    "longPress", "pressSlop",
     grab("wireQuickBar") + "\nreturn wireQuickBar;")(
     (s) => els[s], () => [], document, MutationObserver, state,
     async () => did.push("play"), () => did.push("stop"),
@@ -87,13 +116,15 @@ function page({ wasm }) {
       did.push(`phone ${on}${remember ? " remembered" : ""}`);
       if (on) body.add("phone"); else body.delete("phone");
     },
-    () => body.has("phone"));
+    () => body.has("phone"),
+    setTimeout, clearTimeout, MouseEvent, {}, {}, 500, 10);
   wire();
   // A tap on the music, or on a control drawn over it. Returns whether the
   // score's own click would still have heard it.
-  const tapScore = (onControl = false) => {
+  const tapScore = (onControl = false, keys = {}) => {
     let stopped = false;
     const e = {
+      ...keys,
       target: { closest: () => (onControl ? {} : null) },
       stopPropagation: () => { stopped = true; },
       preventDefault() {},
@@ -101,7 +132,13 @@ function page({ wasm }) {
     for (const fn of els["#canvas-wrap"].listeners.click || []) fn(e);
     return !stopped;
   };
-  return { els, did, body, tapScore,
+  // A finger put down on the music, by default a touch at 100, 100.
+  const touch = (type, init = {}) => {
+    const e = { pointerType: "touch", isPrimary: true, clientX: 100, clientY: 100,
+      target: { closest: () => null }, preventDefault() {}, ...init };
+    for (const fn of els["#canvas-wrap"].listeners[type] || []) fn(e);
+  };
+  return { els, did, body, tapScore, touch, elapse, heard, timers,
     docClick: () => (docListeners.click || []).forEach((f) => f({})) };
 }
 
@@ -222,6 +259,63 @@ test("a tap on a control over the music is a tap on the control", () => {
   body.add("phone");
   assert.equal(tapScore(true), true);
   assert.deepEqual(did, []);
+});
+
+// A tap plays, so picking a note to play from needs something else: on
+// the web, Command or Ctrl held, and then it is the score's click, which
+// selects — not the click that adds a bar to the selection, as it is in
+// the desktop layout. The next tap plays from the note picked.
+test("on a phone a tap with Command or Ctrl held picks a note instead", () => {
+  const { did, body, tapScore } = page({ wasm: true });
+  body.add("phone");
+  assert.equal(tapScore(false, { metaKey: true }), true, "Command-tap never reached the score");
+  assert.equal(tapScore(false, { ctrlKey: true }), true, "Ctrl-tap never reached the score");
+  assert.deepEqual(did, [], "the music started as well");
+  const click = src.slice(src.indexOf('$("#canvas").addEventListener("click"'));
+  assert.match(click.slice(0, 2000), /if \(\(e\.ctrlKey \|\| e\.metaKey\) && !onPhone\(\)\) \{/,
+    "on a phone the score's click still adds the bar instead of picking the note");
+});
+
+// A phone has no Command key: a finger held on a note picks it instead.
+// The press's own click reaches the score, which selects; the click the
+// phone may send as the finger lifts plays nothing; and the next tap
+// plays, from the note picked (see togglePlay).
+test("on a phone a finger held on a note picks it, and the next tap plays", () => {
+  const { did, body, tapScore, touch, elapse, heard } = page({ wasm: true });
+  body.add("phone");
+  touch("pointerdown", { clientX: 120, clientY: 80 });
+  elapse();
+  assert.deepEqual(heard, [[120, 80]], "the score never heard the press");
+  touch("pointerup");
+  assert.equal(tapScore(), false, "the click as the finger lifted reached the score");
+  assert.deepEqual(did, [], "the music started on the press");
+  touch("pointerdown");
+  touch("pointerup");
+  tapScore();
+  assert.deepEqual(did, ["play"], "the tap after the press did not play");
+});
+
+test("a finger that moves is scrolling, and one that lifts first was a tap", () => {
+  const { did, body, tapScore, touch, heard, timers } = page({ wasm: true });
+  body.add("phone");
+  touch("pointerdown");
+  touch("pointermove", { clientX: 130 });
+  assert.equal(timers.size, 0, "a scroll still picked a note");
+  touch("pointerdown");
+  touch("pointerup");
+  assert.equal(timers.size, 0, "a tap still picked a note");
+  tapScore();
+  assert.deepEqual(heard, []);
+  assert.deepEqual(did, ["play"]);
+});
+
+test("a held mouse, or a finger in the desktop layout, picks nothing", () => {
+  const { body, touch, timers } = page({ wasm: true });
+  touch("pointerdown");
+  assert.equal(timers.size, 0, "the desktop layout waited on a held finger");
+  body.add("phone");
+  touch("pointerdown", { pointerType: "mouse" });
+  assert.equal(timers.size, 0, "a held mouse button waited to pick a note");
 });
 
 test("with the quick bar open, a tap on the music only closes it", () => {

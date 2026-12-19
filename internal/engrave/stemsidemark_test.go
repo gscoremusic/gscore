@@ -109,12 +109,12 @@ func TestAnAccentStandsInsideTheSlur(t *testing.T) {
 	t.Fatal("no accent drawn")
 }
 
-// On a staff two voices share, a mark goes on its voice's own side, the
-// stem's, only while the other voice has something there. Where the other
-// voice has stopped, the note is alone and its mark goes on the notehead
-// side. Bar 19 of Beethoven's Ninth, first violins: the second voice is a D
-// held for the first beat, and the staccato sixteenths after it had their
-// dots over the beam with nothing under them.
+// A staccato goes by the notehead, on a staff two voices share as on any
+// other. Bar 19 of Beethoven's Ninth, first violins: the second voice is a
+// D held for the first beat, and the staccato sixteenths after it had
+// their dots over the beam with nothing under them. The held D itself is
+// the exception: the other voice sounds it too, so under it is the other
+// voice's D, and its dot goes up the stem. See roomByTheHead.
 func TestAMarkGoesOnTheNoteheadSideWhereTheOtherVoiceHasStopped(t *testing.T) {
 	d := func(n, den int) model.Duration { return model.Duration{Num: n, Den: den} }
 	n := func(s model.Step, o int, den int, stacc bool) *model.Note {

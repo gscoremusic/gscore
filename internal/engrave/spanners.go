@@ -1202,9 +1202,9 @@ func (e *engraver) slurAt(part *model.Part, m *model.Marks, p *placed, measure i
 	// What is open before this element, so that a tie this element itself
 	// opens is not closed by it.
 	var closable []int
-	for step, t := range tied.ties {
+	for key, t := range tied.ties {
 		if t.voice == p.voice {
-			closable = append(closable, step)
+			closable = append(closable, key)
 		}
 	}
 	sort.Ints(closable)
@@ -1222,30 +1222,37 @@ func (e *engraver) slurAt(part *model.Part, m *model.Marks, p *placed, measure i
 	}
 
 	heads := e.tiedHeads(p, m)
+	// A note written on the staff next door is tied there, where it is
+	// drawn: at that staff's height, and apart from this staff's own notes,
+	// whose steps are counted against another clef and can be the same
+	// numbers. Drawn on this staff, the held chord of a piano's lower voice
+	// put its curves round the upper voice's note and left its own bare.
+	rel := func(step int) float64 { return p.crossDY + stepY(float64(step)) }
 	// Which noteheads this element has to arrive on.
 	has := map[int]bool{}
 	for _, h := range heads {
-		has[h.step] = true
+		has[tieKey(p.cross, h.step)] = true
 	}
 	for _, h := range heads {
+		key := tieKey(p.cross, h.step)
 		if h.stop {
-			if t, ok := tied.ties[h.step]; ok {
+			if t, ok := tied.ties[key]; ok {
 				t.toRef = p.index
 				if t.voice != p.voice {
 					e.crossingSide(t, p)
 				}
-				e.closeTie(t, arrives, e.y+stepY(float64(h.step)))
-				delete(tied.ties, h.step)
+				e.closeTie(t, arrives, e.y+rel(h.step))
+				delete(tied.ties, key)
 			}
 		}
 		if h.start {
 			if tied.ties == nil {
 				tied.ties = map[int]*openSpan{}
 			}
-			if _, already := tied.ties[h.step]; !already {
-				tied.ties[h.step] = &openSpan{
-					x: leaves, y: e.y + stepY(float64(h.step)),
-					rel: stepY(float64(h.step)), above: h.above,
+			if _, already := tied.ties[key]; !already {
+				tied.ties[key] = &openSpan{
+					x: leaves, y: e.y + rel(h.step),
+					rel: rel(h.step), above: h.above,
 					voice: p.voice, step: h.step, sideFixed: h.fixed,
 					ref: p.index, part: e.partIndex, measure: measure,
 				}
@@ -1255,8 +1262,8 @@ func (e *engraver) slurAt(part *model.Part, m *model.Marks, p *placed, measure i
 
 	// Whatever was open before this element and is open still was not
 	// closed by it: this is the note it is tied to.
-	for _, step := range closable {
-		t, ok := tied.ties[step]
+	for _, key := range closable {
+		t, ok := tied.ties[key]
 		if !ok || t.x < 0 {
 			continue // closed above, or waiting to resume after a break
 		}
@@ -1268,18 +1275,26 @@ func (e *engraver) slurAt(part *model.Part, m *model.Marks, p *placed, measure i
 		// its notes have parted arrives partly in the other voice — and
 		// where that voice stepped a notehead to the left, a curve ended
 		// at this column ran on into its notehead.
+		// Level, at the height it set out at: a tie joins one pitch to
+		// itself, on whichever staff it was written.
 		to := arrives
-		if !has[step] {
-			if q := e.headBeside(p, step); q != nil {
+		if !has[key] {
+			if q := e.headBeside(p, t.step, model.CrossStaff((key-t.step)/1000)); q != nil {
 				to = math.Min(to, q.x-tieGap)
-				to = e.clearOfSigns(p, to, e.y+stepY(float64(step)))
+				to = e.clearOfSigns(p, to, e.y+t.rel)
 				e.crossingSide(t, q)
 			}
 		}
 		t.toRef = p.index
-		e.closeTie(t, to, e.y+stepY(float64(step)))
-		delete(tied.ties, step)
+		e.closeTie(t, to, e.y+t.rel)
+		delete(tied.ties, key)
 	}
+}
+
+// tieKey files an open tie by the notehead it holds: its step, and which
+// staff it is drawn on, since a step is counted against that staff's clef.
+func tieKey(cross model.CrossStaff, step int) int {
+	return step + 1000*int(cross)
 }
 
 // clearOfSigns moves the end of a tie arriving at height y back in front of
@@ -1337,10 +1352,11 @@ func (e *engraver) crossingSide(t *openSpan, to *placed) {
 }
 
 // headBeside is the element on the staff, struck at the same moment as p,
-// that has a notehead at step, or nil.
-func (e *engraver) headBeside(p *placed, step int) *placed {
+// that has a notehead at step, or nil. Drawn on the same staff, too: a step
+// on the staff next door is another pitch altogether. See tieKey.
+func (e *engraver) headBeside(p *placed, step int, cross model.CrossStaff) *placed {
 	for _, q := range e.barItems {
-		if q == p || q.rest != nil || q.start.Cmp(p.start) != 0 {
+		if q == p || q.rest != nil || q.start.Cmp(p.start) != 0 || q.cross != cross {
 			continue
 		}
 		var notes []*model.Note
@@ -1432,7 +1448,9 @@ func (e *engraver) tiedHeads(p *placed, m *model.Marks) []tiedHead {
 	middle := float64(p.lo+p.hi) / 2
 	out := make([]tiedHead, 0, len(p.chord.Notes))
 	for _, n := range p.chord.Notes {
-		step := headStep(e.clef, n)
+		// Against the clef the chord is read on, which is the other
+		// staff's where it is written there. See placedOf.
+		step := headStep(p.clef, n)
 		above := float64(step) >= middle
 		if e.sharedStaff {
 			above = e.curveAbove(p)
@@ -1849,7 +1867,71 @@ func (e *engraver) fitSlur(x0, x1, y1, y2, dir float64) (float64, float64, float
 		y2 += dir * over * w1 / most
 		cy = (y1+y2)/2 + dir*e.slurArchFor(x1-x0)*2
 	}
+	cy = e.clearAsDrawn(x0, x1, y1, y2, cy, dir)
 	return y1, y2, cy
+}
+
+// slurSteepenMax is the most the arch is raised, in staff spaces, to take
+// the curve as it is drawn clear of what stands near its ends.
+const slurSteepenMax = 3.0
+
+// clearAsDrawn raises the arch until the curve as it is drawn clears the
+// music near its ends, and says where its control point now is.
+//
+// A long slur is drawn flattened (see Curve.Flat): a cubic whose inner
+// points sit near its ends, so that it climbs off its notes steeply and is
+// level over the phrase. The arch above is fitted as a parabola, which has
+// no purchase near its ends, and so it leaves them to the shoulders; but
+// the cubic drawn does have purchase there, and raising the arch is what
+// steepens its climb. A slur from a low D sharp leaping an octave to the
+// next note was lifted as far as an end may go and still went through
+// that note's sharp (the Altès solo, bar 31): the end could not rise any
+// more without leaving its note, and the climb could.
+func (e *engraver) clearAsDrawn(x0, x1, y1, y2, cy, dir float64) float64 {
+	sp := e.opt.Spacings
+	flat := flatFor(x1-x0, sp.SlurRise) * sp.SlurShoulder
+	if flat <= 0 {
+		return cy
+	}
+	sky := e.slurInkline()
+	raised := 0.0
+	for pass := 0; pass < 3; pass++ {
+		c := Curve{X1: x0, Y1: y1, CX: (x0 + x1) / 2, CY: cy, X2: x1, Y2: y2, Flat: flat}
+		need := 0.0
+		const steps = 48
+		for i := 1; i < steps; i++ {
+			t := float64(i) / steps
+			x, y := c.At(t)
+			if x < x0+slurOwnColumn || x > x1-slurOwnColumn {
+				continue // the end notes' own columns: see slurShoulder
+			}
+			edge := sky.reach(x-0.3, x+0.3, dir > 0)
+			if math.IsInf(edge, 0) {
+				continue
+			}
+			short := (y - (edge + dir*slurClearance)) * -dir
+			if short <= 0 {
+				continue
+			}
+			// The curve moves at t by 2t(1-t) of what its control point
+			// moves by.
+			if lift := short / (2 * t * (1 - t)); lift > need {
+				need = lift
+			}
+		}
+		if need <= 0 {
+			break
+		}
+		if raised+need > slurSteepenMax {
+			need = slurSteepenMax - raised
+		}
+		if need <= 0 {
+			break
+		}
+		cy += dir * need
+		raised += need
+	}
+	return cy
 }
 
 // slurShoulder lifts one end of a slur over whatever stands just inside

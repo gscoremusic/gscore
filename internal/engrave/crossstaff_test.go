@@ -533,3 +533,135 @@ func TestACrossingBeamLiesLevelWhereASlantWouldCollide(t *testing.T) {
 		t.Errorf("the beam runs from %.2f to %.2f; with no room to slant it lies level", left, right)
 	}
 }
+
+// A chord written across and tied is tied where it is drawn: on the staff
+// it was written onto, beside its own noteheads. Drawn at its home staff's
+// height and read in its home staff's clef, the held chord of a piano's
+// lower voice put its curves round the upper voice's note, under the
+// treble staff, and left its own noteheads bare (the Altès solo, bar 22).
+func TestATieWrittenAcrossIsDrawnOnThatStaff(t *testing.T) {
+	held := func(start bool) *model.Chord {
+		c := &model.Chord{
+			Notes: []*model.Note{
+				{Pitch: model.Pitch{Step: model.StepF, Octave: 3}},
+				{Pitch: model.Pitch{Step: model.StepG, Octave: 3}},
+			},
+			Dur: model.Duration{Num: 1, Den: 2},
+		}
+		c.Cross = model.OnStaffBelow
+		for i := range c.Notes {
+			c.Notes[i].TieStart = start
+			c.Notes[i].TieStop = !start
+		}
+		return c
+	}
+	lay := Engrave(pianoWith([]model.Element{held(true), held(false)}, nil), DefaultOptions())
+	upper, lower := staffTopsOf(t, lay)
+	if len(lay.Curves) != 2 {
+		t.Fatalf("%d curves were drawn, want a tie for each of the two notes", len(lay.Curves))
+	}
+	for _, c := range lay.Curves {
+		// F3 and G3 are in the bass staff's upper spaces; a tie beside
+		// them is within a space or so of them, and nowhere near the
+		// treble staff, which ends four spaces above the bass staff's top.
+		f := wantY(lower, model.Bass, model.Pitch{Step: model.StepF, Octave: 3})
+		g := wantY(lower, model.Bass, model.Pitch{Step: model.StepG, Octave: 3})
+		if c.Y1 < g-1.5 || c.Y1 > f+1.5 || math.Abs(c.Y1-c.Y2) > 0.01 {
+			t.Errorf("a tie runs from %.2f to %.2f; the notes are at %.2f and %.2f "+
+				"on the bass staff (the treble staff is at %.2f)", c.Y1, c.Y2, g, f, upper)
+		}
+	}
+}
+
+// A voice brought down onto the staff below is a line of music there and
+// not on its own staff: the Altès right hand, bar 51, whose second voice is
+// a staccato triplet of chords written on the bass staff under a first
+// voice of Gs on the treble.
+//
+// Its marks and its figure go with its notes, onto the staff below: the
+// staccatos by the heads, the accents and the 3 over the beam. Its stems go
+// up, as the upper line of that staff, away from the other hand's notes.
+// And it does not count as a second voice on the staff it left, so the
+// first voice there is stemmed as a voice alone.
+func TestAVoiceBroughtDownIsDrawnOnTheStaffBelow(t *testing.T) {
+	third := model.Duration{Num: 1, Den: 12}
+	trip := func(start, stop bool) *model.Tuplet {
+		return &model.Tuplet{Actual: 3, Normal: 2, Start: start, Stop: stop}
+	}
+	var home, down []model.Element
+	for i := 0; i < 3; i++ {
+		g := &model.Note{Pitch: model.Pitch{Step: model.StepG, Octave: 4}, Dur: third}
+		g.Tuplet = trip(i == 0, i == 2)
+		home = append(home, g)
+		c := &model.Chord{Dur: third, Notes: []*model.Note{
+			{Pitch: model.Pitch{Step: model.StepG, Octave: 3}},
+			{Pitch: model.Pitch{Step: model.StepB, Octave: 3, Alter: -1}},
+		}}
+		c.Cross = model.OnStaffBelow
+		c.Articulations = []model.Articulation{model.Staccato, model.Accent}
+		c.Tuplet = trip(i == 0, i == 2)
+		down = append(down, c)
+	}
+	rest := func() model.Element {
+		return &model.Rest{Dur: model.Duration{Num: 3, Den: 4}}
+	}
+	s := pianoWith(nil, []model.Element{rest(), &model.Rest{Dur: model.Duration{Num: 1, Den: 4}}})
+	s.Parts[0].Measures[0].Voices = []*model.Voice{
+		{Elements: append(home, rest())},
+		{Elements: append(down, rest())},
+	}
+	lay := Engrave(s, DefaultOptions())
+	upper, lower := staffTopsOf(t, lay)
+	gap := func(y float64) bool { return y > upper+4 && y < lower }
+
+	dots, accents := 0, []ArticulationPos{}
+	for _, a := range lay.Articulations {
+		switch a.Mark {
+		case "staccato":
+			dots++
+			// Under the heads of chords stemmed up, on the bass staff:
+			// not up over the treble staff they left.
+			if mid := a.Y + a.Height/2; a.Above || mid < lower || mid > lower+4 {
+				t.Errorf("a staccato of the chords brought down is at %.2f, above=%v; "+
+					"the bass staff runs from %.2f to %.2f", mid, a.Above, lower, lower+4)
+			}
+		case "accent":
+			accents = append(accents, a)
+			// Over the beam of chords stemmed up from the bass staff: in
+			// the gap between the staves.
+			if !a.Above || !gap(a.Y) {
+				t.Errorf("an accent of the chords brought down is at %.2f, above=%v; "+
+					"the staves are at %.2f and %.2f", a.Y, a.Above, upper, lower)
+			}
+		}
+	}
+	if dots != 3 || len(accents) != 3 {
+		t.Errorf("%d staccatos and %d accents were drawn, want 3 of each", dots, len(accents))
+	}
+	var figures []float64
+	for _, tp := range lay.Tuplets {
+		figures = append(figures, tp.Y)
+	}
+	sort.Float64s(figures)
+	if len(figures) != 2 {
+		t.Fatalf("%d triplet figures were drawn, want 2", len(figures))
+	}
+	// The first voice's over the treble staff, its stems up; the chords'
+	// in the gap, over their own beam.
+	if figures[0] > upper {
+		t.Errorf("the Gs' 3 is at %.2f, under the top of the treble staff at %.2f: "+
+			"they were stemmed down as a lower voice", figures[0], upper)
+	}
+	if !gap(figures[1]) {
+		t.Errorf("the chords' 3 is at %.2f, not between the staves at %.2f and %.2f",
+			figures[1], upper+4, lower)
+	}
+	// And beyond the accents, which go by the beam: a staccato's dot on
+	// that side was printed against the 3.
+	for _, a := range accents {
+		if tp := figures[1]; tp+1 > a.Y {
+			t.Errorf("the chords' 3 (%.2f to %.2f) reaches the accent at %.2f",
+				tp, tp+1, a.Y)
+		}
+	}
+}

@@ -494,6 +494,14 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 	_, closing := e.barlineRoom(b.m.RightBarline)
 	e.barLine = e.barlineAt(end, closing)
 	e.figuresCarry(b, items, music, end)
+	// Which beam each note is under, so that a group's marks go on one
+	// side together. See articAbove.
+	beamOf := map[*placed][]*placed{}
+	for _, g := range beamGroups(items, time) {
+		for _, q := range g {
+			beamOf[q] = g
+		}
+	}
 	for i, p := range items {
 		if m := p.marks(); m != nil {
 			e.articMeasure = b.index
@@ -502,7 +510,13 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 			// side — the upper voice's accent over it, not down among the
 			// lower voice's notes and through their stems. Unless the
 			// other voice has nothing there: see articAbove.
-			e.drawArticulations(m, p.x+e.noteheadWidth(p.value)/2, p.lo, p.hi, !e.articAbove(p), p.index)
+			//
+			// On the staff the note is drawn on, as its notehead and its
+			// stem are: a staccato written across and left at home was a
+			// dot over an empty staff, a long way from its note.
+			e.onCrossStaff(p, func() {
+				e.drawArticulations(m, p.x+e.noteheadWidth(p.value)/2, p.lo, p.hi, !e.articAbove(p, beamOf[p]), !e.stemUp(p), p.index)
+			})
 			// A dynamic is said once, under the staff of notes: the tab
 			// drawn from the same music is the same line, not a second
 			// one to say it to.
@@ -1008,7 +1022,18 @@ func (e *engraver) drawVoiceTuplets(items []*placed, beam map[*placed]*placed) {
 				continue
 			}
 			group := items[start : i+1]
-			if y, up, ok := e.drawTuplet(group, tp, beam, reach); ok {
+			// Over the notes where they are drawn: a triplet written
+			// wholly on the staff next door has its figure there, and
+			// not over the empty stretch of its home staff. A group
+			// split between the staves keeps it by the beam between.
+			var (
+				y      float64
+				up, ok bool
+			)
+			e.onCrossStaff(allAcross(group), func() {
+				y, up, ok = e.drawTuplet(group, tp, beam, reach)
+			})
+			if ok {
 				for _, q := range group {
 					reach[q] = tupletReach{y: y, up: up}
 				}
@@ -1016,6 +1041,120 @@ func (e *engraver) drawVoiceTuplets(items []*placed, beam map[*placed]*placed) {
 			start = -1
 		}
 	}
+}
+
+// acrossDir is which way the stems of a group written wholly on the staff
+// next door point: up for one brought down onto the staff below, down for
+// one taken up onto the staff above. Zero where the group is not wholly
+// across, or the score asked for a direction.
+//
+// Brought down from the right hand, the notes are the upper line of the
+// left hand's staff, whatever voice they were in at home, and stem as the
+// upper line does: up, out of the way of the left hand's own notes. Stemmed
+// by their home voice's number, the Altès right hand's staccato chords on
+// the bass staff went down into the left hand's half note, beam and all.
+func acrossDir(g []*placed) int {
+	c := g[0].cross
+	if c == model.OnOwnStaff {
+		return 0
+	}
+	for _, q := range g {
+		if q.cross != c {
+			return 0
+		}
+		if m := q.marks(); m != nil && m.Stem != model.StemAuto {
+			return 0
+		}
+	}
+	if c == model.OnStaffBelow {
+		return 1
+	}
+	return -1
+}
+
+// staccatoByTheHead says a mark is a staccato, which is written by the
+// notehead, on the side away from the stem, wherever there is room for it
+// there (see roomByTheHead).
+//
+// Whatever else says otherwise. Not the other voice on the staff, which
+// sends an accent to the stem side to keep it out of the other line: a dot
+// on the beam is read as belonging to the beam, and the Altès right hand's
+// staccato triplet had its dots there. Not the file either, which says
+// above or below for a dot only because the program that wrote it last
+// drew it there: MuseScore names the mark after the side it was on, and
+// every staccato of the Altès came in "above", over beams and stems.
+func staccatoByTheHead(a model.Articulation) bool {
+	return a == model.Staccato
+}
+
+// staccatoCrowded is how near another voice's notehead may stand past a
+// note's outer head, on the side away from its stem, in staff spaces,
+// before that side has no room for the note's staccato: the dot is a space
+// out from its own head and needs a space more clear of the other one.
+const staccatoCrowded = 2.0
+
+// staccatoTaken is how far past a note's outer head another note's dot
+// already drawn takes the side away from its stem: the space by the head
+// and the half spaces round it. Two voices facing each other across one
+// space, the G of the upper and the chord of the lower, both put their dot
+// in it, a third of a space apart.
+const staccatoTaken = 2.5
+
+// roomByTheHead says whether a staccato fits by the notehead on the side
+// headAbove gives, the note's heads running from step lo to step hi and
+// the note being ref.
+//
+// Not where another voice's notes are there: a unison both voices hold,
+// two chords struck together in one column, a second between the lines.
+// The dot then goes under the other voice's head as surely as under its
+// own, and is read as theirs. The stem's side is the unusual place for a
+// staccato, and the right one only then.
+func (e *engraver) roomByTheHead(x float64, lo, hi int, headAbove bool, ref int) bool {
+	const reach = 1.1 // as clearOfNoteheadsBy
+	edge, out := lo, 1.0
+	if headAbove {
+		edge, out = hi, -1
+	}
+	head := e.y + stepY(float64(edge))
+	from := min(e.staffGlyphs, len(e.lay.Glyphs))
+	for _, g := range e.lay.Glyphs[from:] {
+		if g.Ref == ref || !strings.HasPrefix(g.Name, "notehead") {
+			continue
+		}
+		if g.X > x+reach || g.X+e.font.Advance(g.Name) < x-reach {
+			continue
+		}
+		if d := (g.Y - head) * out; d > -0.01 && d < staccatoCrowded {
+			return false
+		}
+	}
+	// Nor where another note's dot is there already, drawn first. That one
+	// keeps the space; this one goes to its stem's side.
+	for _, a := range e.lay.Articulations {
+		if a.Part != e.partIndex || a.Measure != e.articMeasure || a.Ref == ref ||
+			a.X > x+reach || a.X+a.Width < x-reach {
+			continue
+		}
+		if d := (a.Y + a.Height/2 - head) * out; d > 0 && d < staccatoTaken {
+			return false
+		}
+	}
+	return true
+}
+
+// allAcross is the first of a group whose notes are all written on the same
+// staff next door, or nil where any of them is on its own staff or on the
+// other side. See onCrossStaff.
+func allAcross(group []*placed) *placed {
+	if len(group) == 0 || group[0].crossDY == 0 {
+		return nil
+	}
+	for _, q := range group[1:] {
+		if q.cross != group[0].cross || q.crossDY != group[0].crossDY {
+			return nil
+		}
+	}
+	return group[0]
 }
 
 // tupletReach is how far a figure drawn over an item stands from the staff.
@@ -1116,6 +1255,31 @@ func (e *engraver) drawTuplet(group []*placed, tp *model.Tuplet, beam map[*place
 			}
 		} else if clear := edge + th/2 + tupletNumberSize; clear > y {
 			y = clear
+		}
+	}
+
+	// Outside the marks on its notes, which are nearer the music than the
+	// figure is: the staccato goes by the beam and the 3 beyond it. They
+	// are on the page already, drawn before any figure. Through them, the
+	// middle note's dot of a staccato triplet was printed against its 3.
+	figure := textWidth(strconv.Itoa(tp.Actual), tupletNumberSize)/2 + tupletNumberGap
+	for _, a := range e.lay.Articulations {
+		if a.Part != e.partIndex || a.Measure != e.articMeasure || a.Above != up ||
+			a.X+a.Width < cx-figure || a.X > cx+figure {
+			continue
+		}
+		// The box is a space square, which a dot is well inside; a
+		// fermata's arc reaches most of a space past it, and a 2 set on
+		// the box was set on the arc.
+		reach := 0.0
+		if strings.HasPrefix(a.Name, "fermata") {
+			reach = 0.9
+		}
+		if up && a.Y-reach-tupletFigureGap < y {
+			y = a.Y - reach - tupletFigureGap
+		}
+		if !up && a.Y+a.Height+reach+tupletNumberSize > y {
+			y = a.Y + a.Height + reach + tupletNumberSize
 		}
 	}
 
@@ -1311,8 +1475,26 @@ func (e *engraver) curveAbove(p *placed) bool {
 // first violins, is one tied D that stops after the first beat; the three
 // staccato sixteenths after it had their dots put over the beam, on the
 // stem side, with an empty staff under them.
-func (e *engraver) articAbove(p *placed) bool {
-	if e.sharedStaff && e.soundsAlone(p) {
+//
+// Asked of the whole beamed group the note is in, which is one gesture and
+// has its marks on one side: asked note by note, a triplet whose last two
+// notes had the other voice's rest under them came out with one dot under
+// its notehead and two over the beam (the Altès solo, bar 51).
+func (e *engraver) articAbove(p *placed, group []*placed) bool {
+	// Written across, a note is one line of the music on another hand's
+	// staff, and its marks go on its stem side as that line's do: the
+	// other hand's notes are on the far side. See acrossDir.
+	if p.cross != model.OnOwnStaff {
+		return e.stemUp(p)
+	}
+	alone := e.sharedStaff
+	if len(group) == 0 {
+		group = []*placed{p}
+	}
+	for _, q := range group {
+		alone = alone && e.soundsAlone(q)
+	}
+	if alone {
 		return !e.stemUp(p)
 	}
 	return e.curveAbove(p)
@@ -1340,7 +1522,9 @@ func (e *engraver) soundsAlone(p *placed) bool {
 	}
 	end := p.start.Add(d)
 	for _, q := range e.barItems {
-		if q.voice == p.voice || q.hidden() {
+		// Only what is drawn on the same staff: a note written across is
+		// beside the notes of the staff it is written on, not this one's.
+		if q.voice == p.voice || q.hidden() || q.cross != p.cross {
 			continue
 		}
 		qd, ok := dur(q)
@@ -2317,9 +2501,17 @@ func (e *engraver) setStemDirections(items []*placed, t model.TimeSignature) {
 	// it down by number and sent its ties to the stem side with them. Bumpty
 	// Bump is written that way from bar 26 on, and its bar 27 has a tie
 	// drawn under four notes that all stem down.
+	//
+	// On this staff, too. A voice written wholly on the staff next door is
+	// not a second line of music here, however it is numbered: the Altès
+	// right hand puts its chords on the bass staff as a second voice, and
+	// counted here they turned the first voice's stems down, alone on its
+	// staff, with its staccatos under the beam.
 	seen := map[int]bool{}
 	for _, p := range items {
-		seen[p.voice] = true
+		if p.cross == model.OnOwnStaff {
+			seen[p.voice] = true
+		}
 	}
 	multi := len(seen) > 1
 	// Kept for the bar, because the stems are not the only thing this
@@ -2359,7 +2551,11 @@ func (e *engraver) setStemDirections(items []*placed, t model.TimeSignature) {
 	if multi {
 		lo := map[int][2]int{} // voice -> lowest, highest step
 		for _, p := range items {
-			if p.rest != nil {
+			// Nor a note written across, whose steps are counted against
+			// the other staff's clef: a G on the bass staff's top space
+			// has a higher number than a G in the treble, an octave above
+			// it, and read as the upper voice.
+			if p.rest != nil || p.cross != model.OnOwnStaff {
 				continue
 			}
 			widenReach(lo, p.voice, p.lo, p.hi)
@@ -2386,7 +2582,9 @@ func (e *engraver) setStemDirections(items []*placed, t model.TimeSignature) {
 
 	for _, g := range beamGroups(items, t) {
 		dir := -1
-		if multi {
+		if d := acrossDir(g); d != 0 {
+			dir = d
+		} else if multi {
 			dir = byVoice(g[0])
 		} else if beamGroupUp(g) {
 			dir = 1
@@ -2485,14 +2683,27 @@ func voicesInverted(reach map[int][2]int) bool {
 // beamGroupUp is the one rule for which way a beamed group points.
 //
 // A beam cannot point two ways, so an explicit direction anywhere in the
-// group settles it; otherwise it goes with how far the notes run either side
-// of the middle line.
+// group settles it. Otherwise the note furthest from the middle line
+// decides, as it does for a chord: the stems go away from it, so that the
+// beam is on the side the music stays close to. Counting the notes either
+// side instead turned a group of five low notes and one high G up, and the
+// beam had to go over the G, a long way above the staff, on five stems
+// stretched to reach it (the Altès solo, bars 91 and 96).
+//
+// Where the furthest notes above and below are as far out as each other,
+// the group goes the way its stems are shorter in all, which puts the beam
+// by most of its notes; and failing that, by how many notes there are
+// either side.
 func beamGroupUp(g []*placed) bool {
 	above, below := 0, 0
 	forced, forcedUp := false, false
+	top, bottom := math.MinInt, math.MaxInt
 	for _, p := range g {
 		if m := p.marks(); m != nil && m.Stem != model.StemAuto && !forced {
 			forced, forcedUp = true, m.Stem == model.StemUp
+		}
+		if p.rest != nil {
+			continue
 		}
 		if p.hi > middleStep {
 			above++
@@ -2500,9 +2711,34 @@ func beamGroupUp(g []*placed) bool {
 		if p.lo < middleStep {
 			below++
 		}
+		// A note written across is read against the other staff's clef,
+		// and how far it is from this staff's middle line is no measure
+		// of anything.
+		if p.cross == model.OnOwnStaff {
+			top, bottom = max(top, p.hi), min(bottom, p.lo)
+		}
 	}
 	if forced {
 		return forcedUp
+	}
+	if top == math.MinInt {
+		return below >= above
+	}
+	if over, under := top-middleStep, middleStep-bottom; over != under {
+		return under > over
+	}
+	// Stems up reach from each note's lowest head to a beam over the top
+	// note; stems down from each highest head to one under the bottom.
+	up, down := 0, 0
+	for _, p := range g {
+		if p.rest != nil || p.cross != model.OnOwnStaff {
+			continue
+		}
+		up += top - p.lo
+		down += p.hi - bottom
+	}
+	if up != down {
+		return up < down
 	}
 	return below >= above
 }
@@ -2577,7 +2813,34 @@ func (e *engraver) drawGroup(g []*placed) {
 	// A group is beamed together, so it is drawn at one size: the
 	// first note's. A cue is whole bars of somebody else's line, so a
 	// group with one small note in it is a group of small notes.
-	e.drawingAt(g[0].scaleOf(), func() { e.drawBeamGroup(g) })
+	draw := func() { e.drawingAt(g[0].scaleOf(), func() { e.drawBeamGroup(g) }) }
+	// A group written wholly on the staff next door is an ordinary group
+	// there, beamed on its own side of its own notes, and is drawn as one
+	// with the staff moved under it. Taken for a group crossing the
+	// staves, its beam was laid in the gap above it whichever way its
+	// stems were meant to go: the Altès right hand's staccato chords on
+	// the bass staff had the beam over them, their dots on the beam and
+	// their triplet's 3 under the staff below.
+	//
+	// The notes' own shift is put by while it is drawn, because the beam
+	// adds it where a group does cross; added to a staff already moved,
+	// the stems would start a staff away from their notes.
+	if lead := allAcross(g); lead != nil {
+		e.onCrossStaff(lead, func() {
+			dy := lead.crossDY
+			for _, p := range g {
+				p.crossDY = 0
+			}
+			defer func() {
+				for _, p := range g {
+					p.crossDY = dy
+				}
+			}()
+			draw()
+		})
+		return
+	}
+	draw()
 }
 
 /*
@@ -4760,7 +5023,10 @@ func (e *engraver) nextSyllableLeft(after []*placed, verse int) (float64, bool) 
 	return nextSyllableLeftIn(e.font, after, verse)
 }
 
-func (e *engraver) drawArticulations(m *model.Marks, x float64, lo, hi int, stemUp bool, ref int) {
+// headAbove is which side of the note its head is on, away from the stem,
+// which is where a staccato goes whatever the other marks do. See
+// staccatoByTheHead.
+func (e *engraver) drawArticulations(m *model.Marks, x float64, lo, hi int, stemUp, headAbove bool, ref int) {
 	if len(m.Articulations) == 0 && len(m.Symbols) == 0 {
 		return
 	}
@@ -4839,7 +5105,21 @@ func (e *engraver) drawArticulations(m *model.Marks, x float64, lo, hi int, stem
 		origin, _, _ := e.centred(name, x)
 		at := y
 		box, hasBox := e.font.BBox(name)
-		if over != above {
+		if over != above && nearHead(a) {
+			// A staccato sent to the notehead's side when the other marks
+			// went to the stem's: by the head all the same, in the space
+			// next to it, and not out past the staff with the marks that
+			// belong there. See staccatoByTheHead.
+			edge := lo
+			if over {
+				edge = hi
+			}
+			at = e.nearMarkY(x, e.y+stepY(float64(edge)), over,
+				e.y+stepY(float64(hi)), e.y+stepY(float64(lo)))
+			if hasBox {
+				at += (box.Top + box.Bottom) / 2
+			}
+		} else if over != above {
 			at = otherY
 		} else if !nearHead(a) && hasBox {
 			// Outside the staff, by the mark's own edge: half a space past
@@ -4968,6 +5248,9 @@ func (e *engraver) drawArticulations(m *model.Marks, x float64, lo, hi int, stem
 			if a.AlwaysAbove() {
 				over = true
 			}
+		}
+		if staccatoByTheHead(a) && e.roomByTheHead(x, lo, hi, headAbove, ref) {
+			over = headAbove
 		}
 		emit(a, smufl.ArticulationGlyph(a, over), over)
 	}
@@ -5110,9 +5393,45 @@ func (e *engraver) nearMarkY(x, headY float64, above bool, headTop, headBot floa
 		dir = -1
 	}
 	y := e.offLines(headY+dir, dir)
-	y = e.clearOfNoteheadsBy(x, y, above, 1)
+	y = e.clearOfTouchingHeads(x, y, above, 1)
 	y = e.clearOfStems(x, y, headTop, headBot, above)
 	return e.offLines(y, dir)
+}
+
+// clearOfTouchingHeads moves a dot by its note past the noteheads it would
+// touch, and only those: one with room between it and the dot is left
+// where it is, and the dot with it. Stepped past every head on its side, a
+// chord's staccato under the other voice's G went up past the G, four
+// spaces from its own chord, with two spaces of room it could have had.
+func (e *engraver) clearOfTouchingHeads(x, y float64, above bool, air float64) float64 {
+	const reach = 1.1 // as clearOfNoteheadsBy
+	top, bot := e.y-8, e.y+e.staffH()+8
+	from := min(e.staffGlyphs, len(e.lay.Glyphs))
+	// Again after each step, for a head the step has brought it to.
+	for pass := 0; pass < 4; pass++ {
+		moved := false
+		for _, g := range e.lay.Glyphs[from:] {
+			if g.Y < top || g.Y > bot || !strings.HasPrefix(g.Name, "notehead") {
+				continue
+			}
+			if g.X > x+reach || g.X+e.font.Advance(g.Name) < x-reach {
+				continue
+			}
+			if math.Abs(g.Y-y) >= air-1e-9 {
+				continue
+			}
+			if above {
+				y = g.Y - air
+			} else {
+				y = g.Y + air
+			}
+			moved = true
+		}
+		if !moved {
+			break
+		}
+	}
+	return y
 }
 
 // offLines moves a mark inside the staff off a line and into the space
