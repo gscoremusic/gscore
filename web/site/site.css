@@ -368,6 +368,11 @@ footer p { max-width: var(--wide); margin: 0 auto 6px; }
   margin: 16px 0 48px;
 }
 .sheet a { color: #9a6b00; }
+/* A ghost button has no fill of its own, so on paper it is written in the
+   paper's ink: the light text it wears on the dark page vanishes here. */
+.sheet .button.ghost { color: var(--ink) !important; border-color: var(--ink); }
+.sheet .button.ghost:hover { border-color: var(--accent); }
+.sheet .button.ghost small { color: #5b6270; }
 .sheet h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); }
 .sheet h1, .sheet h2, .sheet h3 { letter-spacing: -0.015em; }
 .sheet h2 { margin-top: 1.9em; }
