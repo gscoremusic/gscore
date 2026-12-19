@@ -28,6 +28,7 @@
   <nav>
     <a href="scores/">Scores</a>
     <a href="docs/">Docs</a>
+    <a href="acid/">Acid test</a>
     <a href="https://github.com/gscoremusic/gscore">Source</a>
     <a class="cta" href="app/">Open the editor</a>
   </nav>

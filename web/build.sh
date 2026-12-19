@@ -7,6 +7,7 @@
 #     /app/      the editor itself — the whole program, as WebAssembly
 #     /scores/   every sample, engraved, in every format gscore writes
 #     /docs/     the markdown in docs/, as pages
+#     /acid/     the Scorewriter Acid Test: results, and a zip to run it
 #
 #     sh web/build.sh [outdir]      # default: web/dist
 #
@@ -167,6 +168,12 @@ for f in "$root"/samples/*.html; do
         -e 's|\.\./\.\./samples/|../scores/|g' "$f" > "$out/samples/$(basename "$f")"
 done
 cp "$root/internal/smufl/data/Bravura.otf" "$out/font.otf"
+
+# The Scorewriter Acid Test: its results page and the zip to run it.
+# A snapshot, refreshed by web/acid/update.sh from the test's own
+# repository, because the site is built where that repository is not.
+mkdir -p "$out/acid"
+cp "$root/web/acid/report.html" "$root/web/acid/scorewriter-acid-test.zip" "$out/acid/"
 
 # The pictures the documentation shows: screenshots of the editor and of the
 # windows it opens. Copied rather than generated, because they are pictures

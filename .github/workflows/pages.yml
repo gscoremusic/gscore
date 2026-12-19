@@ -7,6 +7,7 @@
 #              same one as the desktop build, with no server behind it
 #   /scores/   every sample, engraved by gscore, in every format it writes
 #   /docs/     the markdown in docs/, as pages
+#   /acid/     the Scorewriter Acid Test: its results, and a zip to run it
 #
 # The site is served from its own repository, gscoremusic/website, which
 # owns the domain and builds the site from this one. This workflow is the
@@ -64,7 +65,8 @@ jobs:
           for f in index.html site.css hero.js share.js font.otf \
                    app/index.html app/gscore.wasm app/wasm_exec.js \
                    app/boot.js app/share.js app/app.js \
-                   docs/index.html scores/index.html; do
+                   docs/index.html scores/index.html \
+                   acid/index.html acid/report.html acid/scorewriter-acid-test.zip; do
             test -s "web/dist/$f" || { echo "missing or empty: $f" >&2; exit 1; }
           done
           # A score page per sample, with the exports the gallery offers.

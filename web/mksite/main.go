@@ -75,7 +75,36 @@ func run(out, site, docsDir, samples, version string) error {
 	if err := writePage(out, site, "embed.html", "Embed it"); err != nil {
 		return err
 	}
+	if err := writeAcid(out, site); err != nil {
+		return err
+	}
 	return writeDocs(out, site, docsDir)
+}
+
+// writeAcid puts the page about the Scorewriter Acid Test at acid/, beside
+// the results page and the zip that build.sh copied there.
+//
+// The test is a project of its own, so the site does not run it; it
+// publishes a snapshot kept in web/acid/. Without that snapshot the page
+// would offer two links to files that are not there, so the build stops
+// instead. The shell's navigation links to acid/ from every page.
+func writeAcid(out, site string) error {
+	dir := filepath.Join(out, "acid")
+	for _, f := range []string{"report.html", "scorewriter-acid-test.zip"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			return fmt.Errorf("the acid test snapshot is incomplete: %w (see web/acid/update.sh)", err)
+		}
+	}
+	body, err := os.ReadFile(filepath.Join(site, "acid.html.in"))
+	if err != nil {
+		return err
+	}
+	page, err := shellPage(site, "The Scorewriter Acid Test", "../",
+		strings.ReplaceAll(string(body), "@ROOT@", "../"))
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "index.html"), []byte(page), 0o644)
 }
 
 // writePage puts one of the site's own written pages into the shell the
