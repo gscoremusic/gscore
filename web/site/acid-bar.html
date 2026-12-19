@@ -1,0 +1,21 @@
+<!-- Added by web/build.sh: the way back to the gscore site, kept at the top
+     while the results scroll. Styled with the report's own colours, so it
+     follows the report into dark mode. -->
+<style>
+  .gscore-bar { position: sticky; top: 0; z-index: 20; display: flex;
+    align-items: center; gap: 18px; padding: 8px 24px;
+    background: var(--surface); border-bottom: 1px solid var(--line); }
+  .gscore-bar a { color: var(--text-2); text-decoration: none; }
+  .gscore-bar a:hover { color: var(--text); }
+  .gscore-bar .home { display: inline-flex; align-items: center; gap: 8px;
+    color: var(--text); font-weight: 600; margin-right: auto; }
+  .gscore-bar img { width: 22px; height: auto; }
+  @media (max-width: 600px) { .gscore-bar { padding-inline: 16px; gap: 12px; } }
+  /* A test linked from the grid would otherwise stop under the bar. */
+  section.test { scroll-margin-top: 60px; }
+</style>
+<nav class="gscore-bar" aria-label="gscore">
+  <a class="home" href="../"><img src="../gscore.svg" alt="" width="128" height="145"> Gscore</a>
+  <a href="./">About the acid test</a>
+  <a href="scorewriter-acid-test.zip" download>Download the test</a>
+</nav>

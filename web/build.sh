@@ -172,8 +172,20 @@ cp "$root/internal/smufl/data/Bravura.otf" "$out/font.otf"
 # The Scorewriter Acid Test: its results page and the zip to run it.
 # A snapshot, refreshed by web/acid/update.sh from the test's own
 # repository, because the site is built where that repository is not.
+#
+# The results page is the test's own and knows nothing of this site, so a
+# bar leading back to it goes in just after <body>, where it stays as the
+# page scrolls. Added here rather than kept in the snapshot, so the snapshot
+# stays exactly what the test produced.
 mkdir -p "$out/acid"
-cp "$root/web/acid/report.html" "$root/web/acid/scorewriter-acid-test.zip" "$out/acid/"
+cp "$root/web/acid/scorewriter-acid-test.zip" "$out/acid/"
+awk -v bar="$site/acid-bar.html" '
+    { print }
+    /^<body>$/ && !done { while ((getline line < bar) > 0) print line; done = 1 }
+' "$root/web/acid/report.html" > "$out/acid/report.html"
+grep -q 'class="gscore-bar"' "$out/acid/report.html" || {
+    echo "web/acid/report.html has no <body> line to put the site bar after" >&2
+    exit 1; }
 
 # The pictures the documentation shows: screenshots of the editor and of the
 # windows it opens. Copied rather than generated, because they are pictures

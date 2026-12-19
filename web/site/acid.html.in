@@ -1,0 +1,84 @@
+<!--
+  The Scorewriter Acid Test: what it is, its results, and the zip to run it.
+  gscore - a musical score editor
+  (C) Copyright 2026 Sebastien Tricaud. MIT licence; see LICENSE.
+
+  The results page and the zip are a snapshot kept in web/acid/ and
+  refreshed by web/acid/update.sh. The test lives in its own repository and
+  is not gscore's; this page only publishes it.
+-->
+<h1>The Scorewriter Acid Test</h1>
+
+<p class="lead">Hard but ordinary notation, written in MusicXML, with
+pass/fail checks that anyone can grade from the picture. Every scorewriter
+gets the same files and the same checks, and its results sit beside the
+others'.</p>
+
+<p class="downloads">
+  <a class="button" href="report.html">See the results</a>
+  <a class="button ghost" href="scorewriter-acid-test.zip" download>Download the test <small>.zip</small></a>
+</p>
+
+<h2>What it measures</h2>
+
+<p>Engraving has no single right answer: two good programs space the same
+bar differently and are both correct. So nothing here is compared pixel by
+pixel. Each application gets two separate numbers, which are never added
+together.</p>
+
+<ul>
+  <li><b>Rendering.</b> Every test lists things that must be visible, such
+  as <i>“an outer bracket labelled 3 spans all seven notes; an inner bracket
+  labelled 5 spans only the sixteenths”</i>. A person grades each one pass,
+  partial or fail while looking at what the application drew.</li>
+  <li><b>Round-trip.</b> The application opens the MusicXML and saves it
+  again. Both files are reduced to the music in them: pitches and durations,
+  ties, tuplets, articulations, dynamics, lyrics, chord symbols, repeats and
+  credits. The score is the share of the original that survived. Layout,
+  fonts and element order are ignored, because they may legitimately
+  change.</li>
+</ul>
+
+<p>The second number exists so that a file which merely opens, with half
+its content silently dropped, cannot score well.</p>
+
+<p>The tests cover accidentals and clef changes, nested tuplets, mixed
+meters, voices and cross-staff beams, grace notes, tremolos and ornaments,
+dynamics and slurs, lyrics in three languages, transposing instruments and
+percussion, and repeats with endings. Gscore, MuseScore Studio, LilyPond
+and Maestro are run automatically. Any other program can be tested by
+hand.</p>
+
+<h2>Run it yourself</h2>
+
+<p>The zip holds the tests, the Python tool that runs each application and
+scores what comes out, and the grades behind the published results.
+<code>BUILDING.md</code> inside it explains each step. In short:</p>
+
+<pre><code>unzip scorewriter-acid-test.zip
+cd scorewriter-acid-test
+make setup        # Python 3.11+: installs lxml and Pillow
+make apps         # which scorewriters were found
+make all          # run each one over the tests, then build the report
+make open         # build/report.html, the same page as the one above</code></pre>
+
+<p>It needs Python 3.11 or newer, <code>make</code>, and Poppler's
+<code>pdftoppm</code> to turn PDFs into pictures (on macOS,
+<code>sips</code> stands in). It also needs whichever applications you
+want to test. To test Gscore from its source, install Go and run
+<code>make gscore-src GSCORE_SRC=/path/to/gscore</code>.</p>
+
+<h2>Who graded it</h2>
+
+<p>The round-trip numbers are computed, and anyone running the zip gets the
+same ones. The rendering grades are judgements, made from the renderings and
+recorded in <code>results/</code> with the version graded and who graded it.
+The current ones are a first pass that still needs a human review. This
+page is published by Gscore's author, and Gscore is one of the programs
+graded, which is the reason everything needed to check the grades is in
+the zip.</p>
+
+<p class="fine">The test scores are in the public domain (CC0) and the
+tool is under the MIT licence. Grades are
+disputed by sharpening the wording of a check, never by changing a
+grade.</p>
