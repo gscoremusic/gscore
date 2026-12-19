@@ -37,6 +37,10 @@
 <main>
 
 <section class="hero">
+  <!-- The claim, and the evidence for it one click away: the acid test
+       grades every scorewriter on the same files, and gives the zip to
+       check it with. -->
+  <a class="claim" href="acid/">The best scorewriter <span>Read why →</span></a>
   <h1>Write music as fast as you can&nbsp;think&nbsp;it.</h1>
   <p class="lead">
     gscore is a score editor built around one thing: getting the notes down
