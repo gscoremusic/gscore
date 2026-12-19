@@ -24,9 +24,12 @@
    * wins over these; these only decide what the first visit looks like.
    */
   //
-  // A phone in the phone layout starts smaller: at fifteen, wrapped to
-  // the width of a phone, a system held a bar or two.
-  window.gscoreDefaults = { zoom: 15, uiScale: 1.5, phoneZoom: 7 };
+  // A phone in the phone layout starts smaller: at fifteen a phone showed
+  // a bar or two of one staff. This is only the first drawing: as soon as
+  // the score is in, the strip is set to the size that puts all of its
+  // staves on the screen (see fitPhoneZoom), and nine is about where that
+  // usually lands.
+  window.gscoreDefaults = { zoom: 15, uiScale: 1.5, phoneZoom: 9 };
 
   // Running as a page, the core is a WebAssembly module that takes a moment
   // to start. app.js runs as soon as it is parsed and immediately asks the

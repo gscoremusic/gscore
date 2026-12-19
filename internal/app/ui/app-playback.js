@@ -1633,7 +1633,14 @@ function followCursor(pt) {
   // and slurs of a high passage are drawn above that. At nothing the
   // flute's top notes were scrolled off the top of the frame, which is
   // the one part of a solo nobody wants cut.
-  const lead = fits ? wrap.clientHeight * 0.3 : Math.min(wrap.clientHeight * 0.15, 4 * z);
+  //
+  // On a phone, only the room the notes above the top staff need. A third
+  // of the window is right for a page, where the next system follows
+  // below; a phone's strip has no next system, and a third of a phone was
+  // a band of white between the menus and the music.
+  const lead = fits
+    ? (typeof onPhone === "function" && onPhone() ? phoneLead * z : wrap.clientHeight * 0.3)
+    : Math.min(wrap.clientHeight * 0.15, 4 * z);
   const target = Math.max(0, top - lead);
   // Asked for once per move, not once per frame.
   //
@@ -1647,6 +1654,15 @@ function followCursor(pt) {
   // problem, for the reason written above it: it is set, not animated.
   if (followTop !== null && Math.abs(followTop - target) < 1) return;
   followTop = target;
+  // A phone's strip goes once, at once. Eased, the scroll down to it was
+  // ended partway by the sideways following above, which sets the offset
+  // every frame and so ends any scroll under way; part of the way was
+  // enough for the strip to count as in view, and it was left there,
+  // with the bottom staff under the status bar.
+  if (typeof onPhone === "function" && onPhone()) {
+    wrap.scrollTop = target;
+    return;
+  }
   wrap.scrollTo({ top: target, behavior: "smooth" });
 }
 

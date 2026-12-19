@@ -331,6 +331,11 @@ body.phone #clock { min-width: 0; }
 body.phone { height: 100dvh; }
 body.phone #filename,
 body.phone #version { display: none; }
+/* One column no wider than the screen. The body's grid column is as wide
+   as the widest thing in it, and "Playing with the built-in voices — 2417
+   notes" was: the whole page grew past the screen while the music played,
+   with the clock off the right edge and the score sliding under a finger. */
+body.phone { grid-template-columns: minmax(0, 1fr); }
 body.phone #status {
   min-width: 0;
   overflow: hidden;
@@ -1052,6 +1057,9 @@ body.native #menubar { padding-left: 12px; }
   height: 0;
   z-index: 4;
 }
+/* None on a phone: a chip of "Klavier right hand" is a third of its width,
+   laid over the very notes being played. */
+body.phone #staff-names { display: none; }
 
 /* The bar numbers, which follow the view the same way once the ones over
    the top staff are above it. See drawBarNumbers. */

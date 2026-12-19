@@ -158,8 +158,9 @@ test("a reader's own choice beats the default", () => {
 });
 
 // The phone layout keeps a size of its own, remembered apart, and starts
-// smaller: at the page's fifteen, wrapped to a phone, a system held a bar
-// or two and the reader asked for it smaller.
+// smaller: at the page's fifteen a phone held a bar or two of one staff and
+// the reader asked for it smaller. See fitPhoneZoom for the size it is then
+// set to.
 test("the phone layout has a size of its own", () => {
   const key = grab("zoomKey");
   assert.match(key, /onPhone\(\) \? "zoom\.phone" : "zoom"/);

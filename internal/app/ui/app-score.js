@@ -54,14 +54,10 @@ function viewParams(opts = {}) {
 // bars wide and the reader sees the first two with a scrollbar under
 // them. Wrapped to the frame, the whole tune is on the screen.
 //
-// The phone layout is wrapped the same way, and for the same reason: a
-// phone is as narrow as a frame, and a system as wide as a sheet of paper
-// showed a bar or two of it with the rest off the edge.
-//
-// Zero otherwise, which leaves the layout as it was: the editor scrolls,
-// and its strip is the point of it.
+// Zero when gscore is not embedded, which leaves the layout as it was:
+// the editor scrolls, and its strip is the point of it.
 function playerWidth() {
-  if (!(state.player || onPhone()) || state.mode === "strip") return 0;
+  if (!state.player || state.mode === "strip") return 0;
   const room = $("#canvas-wrap");
   const px = (room ? room.clientWidth : window.innerWidth) - 16;
   return Math.max(160, Math.round(px));
@@ -1207,6 +1203,8 @@ async function reload() {
     // The sprints come from the hit regions, which are only just here.
     drawSprints();
     drawBarNumbers();
+    // On a phone, at the size that puts the whole strip on the screen.
+    await fitPhoneZoom();
   } finally {
     idle();
   }

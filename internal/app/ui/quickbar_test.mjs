@@ -233,34 +233,111 @@ test("with the quick bar open, a tap on the music only closes it", () => {
   assert.deepEqual(did, ["close menus"], "the music started as well");
 });
 
-// The phone layout is paginated and wrapped to the screen, and gives the
-// editor its own choice back when it goes.
-test("the phone layout pages the music and puts the strip back after", () => {
+// The phone layout is one strip, whatever the score was saved as, and
+// gives the editor its own choice back when it goes. Pages were tried and
+// lost the reader: down the page and across it at once.
+test("the phone layout shows the strip and puts the editor's mode back after", () => {
   const body = new Set();
-  const state = { mode: "strip", zoom: 15 };
+  const state = { mode: "page", zoom: 15 };
   const did = [];
   const document = { body: { classList: {
     contains: (c) => body.has(c),
     toggle: (c, on) => (on ? body.add(c) : body.delete(c)),
   } } };
   const fns = new Function("document", "state", "$", "localStorage", "showZoom",
-    "startingZoom", "markMode", "refreshScore",
+    "startingZoom", "markMode", "refreshScore", "fitPhoneZoom",
     grab("setPhoneLayout") + "\n" + grab("onPhone") + "\nreturn { setPhoneLayout, onPhone };")(
     document, state, () => null, { setItem() {} },
-    (z) => { state.zoom = z; }, () => (body.has("phone") ? 7 : 15),
-    () => {}, async () => did.push("refresh"));
+    (z) => { state.zoom = z; }, () => (body.has("phone") ? 8 : 15),
+    () => {}, async () => did.push("refresh"), () => did.push("fit"));
   fns.setPhoneLayout(true, false);
-  assert.equal(state.mode, "page");
-  fns.setPhoneLayout(true, false);
-  assert.equal(state.modeBeforePhone, "strip", "turning it on twice lost the strip");
-  fns.setPhoneLayout(false, true);
   assert.equal(state.mode, "strip");
+  fns.setPhoneLayout(true, false);
+  assert.equal(state.modeBeforePhone, "page", "turning it on twice lost the editor's mode");
+  fns.setPhoneLayout(false, true);
+  assert.equal(state.mode, "page");
   assert.equal(state.zoom, 15);
   fns.setPhoneLayout(true, true);
-  assert.equal(state.zoom, 7, "the phone layout came up at the desktop's size");
-  assert.deepEqual(did, ["refresh", "refresh"]);
+  assert.equal(state.mode, "strip");
+  assert.equal(state.zoom, 8, "the phone layout came up at the desktop's size");
+  return new Promise((done) => setTimeout(done, 0)).then(() =>
+    assert.deepEqual(did, ["refresh", "refresh", "fit", "fit"]));
 });
 
-test("the phone layout wraps the music to the screen", () => {
-  assert.match(grab("playerWidth"), /state\.player \|\| onPhone\(\)/);
+test("the phone's strip is not wrapped to the screen", () => {
+  assert.doesNotMatch(grab("playerWidth"), /onPhone/);
+});
+
+// Every staff of the strip on the screen at once, with the room playback
+// leaves above it when it scrolls the strip into view: on a phone, only
+// what the notes over the top staff need.
+test("on a phone the strip is sized to fit the screen's height", () => {
+  const fit = new Function("staffHeightOf",
+    "const phoneLead = 5;\n" + grab("phoneFitZoom") + "\nreturn phoneFitZoom;")((h) => h.staffHeight || 4);
+  // A flute over a piano, as the reader's score: 46 spaces from the top
+  // line to the bottom one, on an iPhone 13's 589 pixels.
+  const trio = [{ staffTop: 41 }, { staffTop: 60 }, { staffTop: 82.7 }];
+  assert.equal(fit(trio, 589), 10);
+  // Every staff it is on: a hit per bar, the same staves over and over.
+  assert.equal(fit([...trio, ...trio, { staffTop: 41 }], 589), 10);
+  // Smaller on a smaller phone, and never below the smallest size there is.
+  assert.equal(fit(trio, 493), 8);
+  assert.equal(fit([{ staffTop: 0 }, { staffTop: 400 }], 589), 5);
+  // A solo part is not drawn a note at a time.
+  assert.equal(fit([{ staffTop: 10 }], 589), 10);
+  // Nothing to measure: nothing said.
+  assert.equal(fit([], 589), 0);
+  assert.equal(fit(trio, 0), 0);
+});
+
+test("the fitted size gives way to one the reader picked", () => {
+  const body = new Set(["phone"]);
+  const state = { zoom: 7, hits: [{ staffTop: 41 }, { staffTop: 82.7 }] };
+  const did = [];
+  const make = (kept) => new Function("document", "state", "$", "localStorage",
+    "zoomKey", "showZoom", "drawScore", "markSelection", "staffHeightOf",
+    "const phoneLead = 5;\n" + grab("onPhone") + "\n" + grab("phoneFitZoom") + "\n" + grab("fitPhoneZoom") +
+    "\nreturn fitPhoneZoom;")(
+    { body: { classList: { contains: (c) => body.has(c) } } }, state,
+    () => ({ clientHeight: 589 }), { getItem: () => kept },
+    () => "zoom.phone", (z) => { state.zoom = z; did.push("size " + z); },
+    async () => did.push("draw"), () => did.push("mark"), () => 4);
+  return make("12")().then(() => {
+    assert.deepEqual(did, [], "a size the reader picked was fitted over");
+    return make(null)();
+  }).then(() => {
+    assert.deepEqual(did, ["size 10", "draw", "mark"]);
+    did.length = 0;
+    // Already at it: not drawn again.
+    return make(null)();
+  }).then(() => {
+    assert.deepEqual(did, []);
+    // And not on the desktop.
+    body.delete("phone");
+    state.zoom = 15;
+    return make(null)();
+  }).then(() => assert.deepEqual(did, []));
+});
+
+test("on a phone playback leaves only the notes' room above the strip", () => {
+  const play = readFileSync(new URL("./app-playback.js", import.meta.url), "utf8");
+  const follow = play.slice(play.indexOf("function followCursor("));
+  assert.match(follow, /onPhone\(\) \? phoneLead \* z : wrap\.clientHeight \* 0\.3/);
+  // And goes there at once: eased, the sideways following ended the
+  // scroll partway down.
+  assert.match(follow, /onPhone\(\)\) \{\s*wrap\.scrollTop = target;\s*return;\s*\}\s*wrap\.scrollTo\(\{ top: target, behavior: "smooth" \}\);/);
+});
+
+test("every score opened on a phone is fitted", () => {
+  assert.match(grab("reload"), /drawBarNumbers\(\);\s*\/\/[^\n]*\n\s*await fitPhoneZoom\(\);/);
+});
+
+// The body's grid column is as wide as the widest thing in it: a long
+// status line made the whole page wider than the phone while it played.
+test("on a phone the page is never wider than the screen", () => {
+  const css = readFileSync(new URL("./style.css", import.meta.url), "utf8");
+  assert.match(css, /body\.phone \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+  // Nor laid over the music it plays: the names that follow a strip
+  // along are a third of a phone's width.
+  assert.match(css, /body\.phone #staff-names \{ display: none; \}/);
 });

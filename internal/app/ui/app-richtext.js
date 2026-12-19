@@ -1296,8 +1296,8 @@ async function syncView() {
     state.colourNotes = !!d.colourNotes;
     if (d.mode) {
       const mode = d.mode === "page" ? "page" : "strip";
-      // The phone layout is paginated whatever the score says, and what
-      // it says is kept for when the layout goes. See setPhoneLayout.
+      // The phone layout is a strip whatever the score says, and what it
+      // says is kept for when the layout goes. See setPhoneLayout.
       if (onPhone()) state.modeBeforePhone = mode;
       else state.mode = mode;
     }

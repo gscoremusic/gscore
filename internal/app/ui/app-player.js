@@ -727,9 +727,11 @@ function phoneLayoutWanted(stored, matchMedia, screen) {
 // setPhoneLayout turns the phone layout on or off, and with remember says it
 // was asked for rather than guessed.
 //
-// On a phone the music is paginated and wrapped to the screen (see
-// playerWidth), whatever the editor was showing: the strip is a bar or
-// two wide on a phone and the rest is off the edge. The editor's own
+// On a phone the music is one unbroken strip, whatever the editor was
+// showing, and playback carries it sideways under a cursor that stays put.
+// Pages were tried: wrapped to a phone's width a dense score is a bar a
+// system, the systems still run off the edge, and the reader lost the
+// cursor between scrolling down and scrolling across. The editor's own
 // choice is kept aside, not changed, and is back when the layout goes.
 function setPhoneLayout(on, remember) {
   const was = onPhone();
@@ -737,7 +739,7 @@ function setPhoneLayout(on, remember) {
   $("#quick-phone")?.setAttribute("aria-checked", on ? "true" : "false");
   if (on && !was) {
     state.modeBeforePhone = state.mode;
-    state.mode = "page";
+    state.mode = "strip";
     // The guide to a first score is for the desktop: put away, keeping the
     // step it was at. See firstScoreBoot.
     if (typeof firstScore === "object" && firstScore.open) firstScoreClose(true);
@@ -755,8 +757,52 @@ function setPhoneLayout(on, remember) {
     showZoom(startingZoom());
     if (typeof markMode === "function") markMode();
     // The score has a different width now, and is set again to fit it.
-    void refreshScore();
+    void refreshScore().then(fitPhoneZoom);
   }
+}
+
+// phoneLead is how much room, in staff spaces, playback leaves above a
+// phone's strip when it brings it into view: enough for a flute's high
+// notes on their ledger lines and the bar numbers over them. See
+// followCursor.
+const phoneLead = 5;
+
+// phoneFitZoom is the size that puts a phone's strip on its screen: every
+// staff of it at once, from the top line of the highest to the bottom
+// line of the lowest, with the room above it that playback leaves (see
+// phoneLead), the margin of the page above the music, and a little for
+// the notes and the cursor past the bottom line. Without the margin an
+// iPhone SE's bottom staff sat on the status bar, its low notes under it.
+//
+// No bigger than ten, which on a phone is already a single bar of one
+// staff: a solo part fitted to the height of a screen would be drawn a
+// note at a time. Zero where there is nothing to measure yet.
+function phoneFitZoom(hits, room) {
+  let top = Infinity;
+  let bottom = -Infinity;
+  for (const h of hits || []) {
+    top = Math.min(top, h.staffTop);
+    bottom = Math.max(bottom, h.staffTop + staffHeightOf(h));
+  }
+  if (!(bottom > top) || !(room > 0)) return 0;
+  return Math.max(5, Math.min(10, Math.floor((room - 20) / (bottom - top + phoneLead + 3))));
+}
+
+// fitPhoneZoom draws a phone's strip at that size, until the reader has
+// picked a size of their own: one picked is remembered (see setZoom) and
+// is theirs from then on.
+async function fitPhoneZoom() {
+  if (!onPhone()) return;
+  try {
+    if (localStorage.getItem(zoomKey())) return;
+  } catch (_) {
+    /* nothing remembered: fitted */
+  }
+  const z = phoneFitZoom(state.hits, $("#canvas-wrap")?.clientHeight);
+  if (!z || z === state.zoom) return;
+  showZoom(z);
+  await drawScore();
+  markSelection();
 }
 
 // onPhone says whether the phone layout is on.
