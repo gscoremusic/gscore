@@ -466,7 +466,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 	// dots, the articulations and the slurs all sit on the side away from
 	// the stem, and all of them used to work it out again from the note
 	// alone — which gave a different answer from the beam.
-	e.setStemDirections(items, time)
+	e.setStemDirections(items, time, b.index)
 	// Then the voices that would be written on top of each other are set
 	// apart — after the stems, because a stem through the other voice's
 	// notehead is one of the ways that happens. See separateColumn.
@@ -1432,6 +1432,18 @@ func (e *engraver) stemUp(p *placed) bool {
 			return false
 		}
 	}
+	// Away from notes the staff next door writes in over it while this
+	// one sounds, as a beamed group's are: see setStemDirections. A held
+	// note in the Altès left hand stemmed up through the right hand's
+	// chord above it.
+	if !e.sharedStaff {
+		switch e.crossedOver(p) {
+		case model.OnStaffAbove:
+			return false
+		case model.OnStaffBelow:
+			return true
+		}
+	}
 	// Otherwise the middle line is the pivot, generalised to a chord by
 	// taking whichever outer note is furthest from it.
 	//
@@ -1461,7 +1473,7 @@ func (e *engraver) stemUp(p *placed) bool {
 // elements, but there are too many collisions". Printed music gives each
 // voice its own outer side, which is the side its stems point.
 func (e *engraver) curveAbove(p *placed) bool {
-	if e.sharedStaff {
+	if e.sharedStaff || e.crossedOver(p) != model.OnOwnStaff {
 		return e.stemUp(p)
 	}
 	return !e.stemUp(p)
@@ -1493,6 +1505,11 @@ func (e *engraver) articAbove(p *placed, group []*placed) bool {
 	}
 	for _, q := range group {
 		alone = alone && e.soundsAlone(q)
+	}
+	// Not alone where the staff next door writes notes in over it: they
+	// are not in this staff's bar to be asked about.
+	if e.crossedOver(group...) != model.OnOwnStaff {
+		return e.curveAbove(p)
 	}
 	if alone {
 		return !e.stemUp(p)
@@ -2488,7 +2505,7 @@ func joinableBeamUnit(a, b []*placed, unitOf func(*placed) int) bool {
 // ties all sit on the side away from the stem. Asking each of them to work it
 // out again from the note alone is how they came to disagree with the stem
 // actually on the page.
-func (e *engraver) setStemDirections(items []*placed, t model.TimeSignature) {
+func (e *engraver) setStemDirections(items []*placed, t model.TimeSignature, measure int) {
 	// More than one line of music on the staff settles the question before
 	// the notes get a say: the upper voice takes its stems up and the lower
 	// takes them down, however high or low either happens to sit. That is
@@ -2514,6 +2531,19 @@ func (e *engraver) setStemDirections(items []*placed, t model.TimeSignature) {
 		}
 	}
 	multi := len(seen) > 1
+	// And the other way about: a voice the staff next door writes onto
+	// this one is a line of music here while it sounds. One line of this
+	// staff's own with the right hand's chords written in over it is two
+	// lines, and this staff's is the lower — its stems go down, away from
+	// the chords. Left to its notes alone, the Altès left hand's E flats
+	// under the staff stemmed up and were beamed through the chords the
+	// right hand holds there, with the beam squeezed down onto their
+	// noteheads. Only while they sound: the eighths after the right hand's
+	// chord has stopped are a line on their own again, and beam as one.
+	e.crossIns = nil
+	if !multi {
+		e.crossIns = e.crossedIn(measure)
+	}
 	// Kept for the bar, because the stems are not the only thing this
 	// settles: which side a tie or a slur falls on turns on it too, and
 	// where a rest goes. See curveAbove and restClear.
@@ -2586,6 +2616,17 @@ func (e *engraver) setStemDirections(items []*placed, t model.TimeSignature) {
 			dir = d
 		} else if multi {
 			dir = byVoice(g[0])
+		} else if in := e.crossedOver(g...); in != model.OnOwnStaff {
+			// Away from the notes written in, unless the score asked.
+			dir = 1
+			if in == model.OnStaffAbove {
+				dir = -1
+			}
+			if m := g[0].marks(); m != nil && m.Stem == model.StemUp {
+				dir = 1
+			} else if m != nil && m.Stem == model.StemDown {
+				dir = -1
+			}
 		} else if beamGroupUp(g) {
 			dir = 1
 		}
@@ -5153,6 +5194,23 @@ func (e *engraver) drawArticulations(m *model.Marks, x float64, lo, hi int, stem
 				at += (box.Top + box.Bottom) / 2
 			}
 		}
+		// And past the notes the staff above wrote onto this one, which
+		// were drawn with that staff and are not among this one's: the
+		// fermata over the Altès left hand's E flat had the right hand's
+		// note on the same beat standing on this staff, and its stem ran
+		// up through the arc.
+		if hasBox {
+			if c := e.clearOfCrossedIn(x, at, over, box); c != at {
+				at = c
+				if over == above {
+					if above {
+						y = math.Min(y, at)
+					} else {
+						y = math.Max(y, at)
+					}
+				}
+			}
+		}
 		if over == above && hasBox {
 			// The outer edge of this one, for the next to clear.
 			if above {
@@ -5368,6 +5426,30 @@ func (e *engraver) outsideMarkY(x, headY float64, above bool, box smufl.Box, rea
 		at = e.clearOfNoteheadsBy(x, at, false, 0.5+markPad+box.Top)
 	}
 	return e.clearOfStems(x, at, headTop, headBot, above)
+}
+
+// clearOfCrossedIn moves a mark drawn from y, centred at x and on the side
+// above says, out past what the staves above wrote onto this staff there.
+func (e *engraver) clearOfCrossedIn(x, y float64, above bool, box smufl.Box) float64 {
+	if len(e.inkIn) == 0 {
+		return y
+	}
+	const air = 0.5
+	half := (box.Right - box.Left) / 2
+	ink := newInkline(x-half-1, x+half+1)
+	for _, sp := range e.inkIn {
+		e.addRange(ink, sp.from, sp.to)
+	}
+	// The glyph stands on its baseline: its top is y-box.Top and its
+	// bottom y-box.Bottom, y growing down the page.
+	if above {
+		if top := ink.reach(x-half, x+half, false); !math.IsInf(top, 1) && y-box.Bottom > top-air {
+			y = top - air + box.Bottom
+		}
+	} else if bot := ink.reach(x-half, x+half, true); !math.IsInf(bot, -1) && y-box.Top < bot+air {
+		y = bot + air + box.Top
+	}
+	return y
 }
 
 // nearHead says whether a mark sits close to the notehead: the staccato
@@ -5732,6 +5814,15 @@ func (e *engraver) separateColumn(col []*placed) {
 	var voices []int
 	for _, p := range col {
 		if p.rest != nil {
+			continue
+		}
+		// Nor a note written on the staff next door, which is not on
+		// this one to clash with — and whose steps, counted against
+		// that staff's clef, would compare as nonsense with these. The
+		// Altès right hand's chord written on the bass staff was taken
+		// for a voice over its own D flat, and the D flat was pushed a
+		// notehead to the left, onto the barline.
+		if p.cross != model.OnOwnStaff {
 			continue
 		}
 		r, ok := byVoice[p.voice]

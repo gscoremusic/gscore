@@ -57,6 +57,9 @@ type crossContext struct {
 	// from what a previous pass measured and what this system holds. It
 	// is zero in the measuring passes, where nothing is being drawn.
 	dyAbove, dyBelow float64
+	// upper and lower are the neighbouring staves' music, for what they
+	// write across onto this one: see crossedIn.
+	upper, lower *model.Part
 }
 
 // clefFor is the clef a note written on the neighbouring staff is read
@@ -112,12 +115,81 @@ func (e *engraver) setCross(parts []*model.Part, pi, at int, dyAbove, dyBelow fl
 		e.cross.above = e.clefAt(parts[pi-1], at)
 		e.cross.hasAbove = true
 		e.cross.dyAbove = dyAbove
+		e.cross.upper = parts[pi-1]
 	}
 	if pi+1 < len(parts) {
 		e.cross.below = e.clefAt(parts[pi+1], at)
 		e.cross.hasBelow = true
 		e.cross.dyBelow = dyBelow
+		e.cross.lower = parts[pi+1]
 	}
+}
+
+// crossIn is a stretch of a bar during which a neighbour has a note
+// written across onto this staff, and which neighbour: OnStaffAbove for
+// the staff above, OnStaffBelow for the one below.
+type crossIn struct {
+	from, to model.Duration
+	dir      model.CrossStaff
+}
+
+// crossedIn is what the neighbouring staves write across onto this one in
+// a bar, and when. Those notes are a line of music on this staff as much
+// as its own are, while they sound: see setStemDirections.
+func (e *engraver) crossedIn(measure int) []crossIn {
+	var out []crossIn
+	from := func(p *model.Part, sent, dir model.CrossStaff) {
+		if p == nil || measure >= len(p.Measures) {
+			return
+		}
+		for _, v := range p.Measures[measure].Voices {
+			at := model.Duration{Num: 0, Den: 1}
+			for _, el := range v.Elements {
+				d := el.Duration()
+				switch el.(type) {
+				case *model.Note, *model.Chord:
+					if m := marksOfElement(el); m != nil && m.Cross == sent && !m.Hidden {
+						out = append(out, crossIn{from: at, to: at.Add(d), dir: dir})
+					}
+				}
+				at = at.Add(d)
+			}
+		}
+	}
+	from(e.cross.upper, model.OnStaffBelow, model.OnStaffAbove)
+	from(e.cross.lower, model.OnStaffAbove, model.OnStaffBelow)
+	return out
+}
+
+// crossedOver says which neighbour has a note written onto this staff
+// while any of these sound, or OnOwnStaff for none. The staff above when
+// both do, which is the commoner and is what the stems give way to.
+func (e *engraver) crossedOver(ps ...*placed) model.CrossStaff {
+	got := model.OnOwnStaff
+	for _, p := range ps {
+		if p.cross != model.OnOwnStaff {
+			continue
+		}
+		var d model.Duration
+		switch {
+		case p.note != nil:
+			d = p.note.Duration()
+		case p.chord != nil:
+			d = p.chord.Duration()
+		default:
+			continue
+		}
+		end := p.start.Add(d)
+		for _, in := range e.crossIns {
+			if in.from.Cmp(end) < 0 && p.start.Cmp(in.to) < 0 {
+				if in.dir == model.OnStaffAbove {
+					return in.dir
+				}
+				got = in.dir
+			}
+		}
+	}
+	return got
 }
 
 // crossStemLeast is the shortest stem a group crossing the staves is
@@ -203,11 +275,42 @@ func (e *engraver) gapOutline(sky *skyline) (*skyline, []crossSpan) {
 	if len(e.crossInk) == 0 {
 		return sky, nil
 	}
+	return e.outlineWithout(func(crossSpan) bool { return true })
+}
+
+// homeOutline is the staff's outline as the marks outside it are placed
+// against: everything this staff drew except what it drew on a
+// neighbour. What stands in the gap — a beam between the staves — is
+// still in the way and stays in.
+//
+// A right hand's dynamics go under the right hand. Placed against all of
+// its ink they went under its chords written on the bass staff, which is
+// in among the left hand's notes: the Altès Andantino had its diminuendo
+// ruled through the left hand's eighths and its pp printed on them.
+//
+// sky is returned as it is when nothing was drawn on a neighbour.
+func (e *engraver) homeOutline(sky *skyline) *skyline {
+	away := func(sp crossSpan) bool { return sp.onto != model.OnOwnStaff }
+	for _, sp := range e.crossInk {
+		if away(sp) {
+			out, _ := e.outlineWithout(away)
+			return out
+		}
+	}
+	return sky
+}
+
+// outlineWithout is the staff's outline less the spans of crossInk that
+// drop says to leave out, and those spans that were drawn on a neighbour.
+func (e *engraver) outlineWithout(drop func(crossSpan) bool) (*skyline, []crossSpan) {
 	// In drawing order, and with whatever was recorded inside a span
 	// already recorded left out: a group's beam drawn round a head drawn
 	// across would otherwise be walked twice.
 	spans := make([]crossSpan, 0, len(e.crossInk))
 	for _, sp := range e.crossInk {
+		if !drop(sp) {
+			continue
+		}
 		for len(spans) > 0 && within(spans[len(spans)-1], sp) {
 			spans = spans[:len(spans)-1]
 		}

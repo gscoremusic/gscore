@@ -1418,6 +1418,12 @@ type engraver struct {
 	// a slur falls on. Set by setStemDirections, which is where the question
 	// is already asked. See curveAbove.
 	sharedStaff bool
+	// inkIn is what the staves above drew on the staff being drawn: their
+	// notes written across onto it. See clearOfCrossedIn.
+	inkIn []crossSpan
+	// crossIns is what the neighbouring staves write onto this one in the
+	// bar being drawn, and when: see setStemDirections and crossedOver.
+	crossIns []crossIn
 	// room is how much space each system's ink actually took above its
 	// staff, measured on a previous pass and keyed by the system's first
 	// bar. Empty on the first pass, when there is nothing to go on but the
@@ -1831,6 +1837,9 @@ type openSpan struct {
 	// last column it occupies. The line never runs past it — a syllable is
 	// held for as long as it is sung and not until the next one begins.
 	limit float64
+	// cross is the staff a tie's note is drawn on, where that is the one
+	// next door: see tieInk.
+	cross model.CrossStaff
 	// ended says the file marked where the melisma ends, on a note still
 	// tied onward: the line follows that sound to its end and no further,
 	// whatever is sung after it.
@@ -4483,7 +4492,7 @@ func (e *engraver) flagRoom(p *model.Part, m *model.Measure, index int) map[flag
 			beamed[q] = true
 		}
 	}
-	e.setStemDirections(items, time)
+	e.setStemDirections(items, time, index)
 
 	var out map[flagAt]float64
 	for i, it := range items {
@@ -5152,6 +5161,14 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 			header("time", was, px-sp.AfterTimeSignature/2)
 		}
 
+		// What the staves above wrote onto this one, for its marks to
+		// clear: see clearOfCrossedIn.
+		e.inkIn = e.inkIn[:0]
+		for _, h := range crossHeads {
+			if h.on == pi {
+				e.inkIn = append(e.inkIn, h.span)
+			}
+		}
 		for mi := start; mi < end; mi++ {
 			if mi >= len(boxes[pi]) {
 				continue // this part has run out of music before the others
@@ -5245,12 +5262,22 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 		}
 		// The chord symbols first, because they are a row above the music
 		// and everything else is a row above them.
-		e.placeChords(sky, left, right)
+		//
+		// Against this staff's own music: not the notes it writes on the
+		// staff next door, which are under that staff's marks. See
+		// homeOutline.
+		home := e.homeOutline(sky)
+		e.placeChords(home, left, right)
 		// The row of beat marks joins the queue now rather than when the
 		// beats were met, because it is one row across the whole system and
 		// only the finished staff says how high that row has to be.
 		e.drawBeatMarks(left, right)
-		e.placeWaiting(sky)
+		e.placeWaiting(home)
+		if home != sky {
+			// And the marks just placed into the whole outline, which is
+			// what the staff's reach is measured from below.
+			sky = e.staffOutline()
+		}
 		// How far down this staff's music and marks actually went. The room
 		// reserved for them was counted from the model before anything was
 		// drawn, and a count is an estimate: a dynamic under a slur that

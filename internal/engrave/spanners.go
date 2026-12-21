@@ -416,7 +416,9 @@ func (e *engraver) breakSpansOf(open *openSpans, right float64) {
 	// of the whole layout.
 	for _, step := range sortedSteps(open.ties) {
 		t := open.ties[step]
-		e.drawTieOrSlur(t, right, t.y, e.opt.Spacings.TieLift, false, false)
+		e.tieInk(t, func() {
+			e.drawTieOrSlur(t, right, t.y, e.opt.Spacings.TieLift, false, false)
+		})
 		t.x = -1
 	}
 	// A held syllable's line runs to the margin only if the sound it belongs
@@ -1109,7 +1111,7 @@ func (e *engraver) slurAt(part *model.Part, m *model.Marks, p *placed, measure i
 			// note belongs to and nothing about which way it leans. Then the
 			// phrase keeps to its own voice's side, which is where it was
 			// put when it opened. See curveAbove.
-			if e.sharedStaff {
+			if e.sharedStaff || e.crossedOver(p) != model.OnOwnStaff {
 				sl.above = e.curveAbove(p)
 			}
 		}
@@ -1255,6 +1257,7 @@ func (e *engraver) slurAt(part *model.Part, m *model.Marks, p *placed, measure i
 					rel: rel(h.step), above: h.above,
 					voice: p.voice, step: h.step, sideFixed: h.fixed,
 					ref: p.index, part: e.partIndex, measure: measure,
+					cross: p.cross,
 				}
 			}
 		}
@@ -1394,7 +1397,24 @@ func (e *engraver) closeTie(t *openSpan, arrives, y float64) {
 		mid := (t.x + arrives) / 2
 		t.x, arrives = mid-tieLeast/2, mid+tieLeast/2
 	}
-	e.drawTieOrSlur(t, arrives, y, e.opt.Spacings.TieLift, false, true)
+	e.tieInk(t, func() {
+		e.drawTieOrSlur(t, arrives, y, e.opt.Spacings.TieLift, false, true)
+	})
+}
+
+// tieInk draws a tie and, for a note written on the staff next door,
+// records the curve as drawn there, with its notehead: see noteCrossInk.
+// Drawn when the tie closes, long after the note, it was left out of what
+// was drawn across, and the right hand's held chord on the bass staff
+// dragged the right hand's dynamics down to its ties.
+func (e *engraver) tieInk(t *openSpan, draw func()) {
+	if t.cross == model.OnOwnStaff {
+		draw()
+		return
+	}
+	from := e.marked()
+	draw()
+	e.noteCrossInk(from, t.cross)
 }
 
 // tieSide is which way a tie arcs: what was asked for where anything was,
@@ -1452,7 +1472,7 @@ func (e *engraver) tiedHeads(p *placed, m *model.Marks) []tiedHead {
 		// staff's where it is written there. See placedOf.
 		step := headStep(p.clef, n)
 		above := float64(step) >= middle
-		if e.sharedStaff {
+		if e.sharedStaff || e.crossedOver(p) != model.OnOwnStaff {
 			above = e.curveAbove(p)
 		}
 		// Said of the chord, or of this notehead alone: a chord is tied
