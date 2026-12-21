@@ -1065,8 +1065,16 @@
       <select id="drumpad-kit" title="How much of the kit to offer"></select>
     </label>
     <span class="small" id="drumpad-note"></span>
-    <span class="small drumpad-hint">Click a pad, or press its letter while the
-      cursor is on a drum staff, to write it</span>
+    <!-- Both ways of writing on a drum staff, said where the pads are.
+         Shift with a letter is the one nobody would guess: everywhere else
+         a note joins a chord with Ctrl or ⌘, and here those letters with
+         Ctrl or ⌘ are save, copy, undo and the rest. -->
+    <span class="small drumpad-hint">
+      <span>Click a pad, or press its letter while the
+        cursor is on a drum staff, to write it</span>
+      <span>Shift + its letter adds it to the beat just written, for drums
+        struck together</span>
+    </span>
   </div>
   <div id="drumpad-grid"></div>
 </div>

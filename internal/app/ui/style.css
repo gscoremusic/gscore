@@ -1818,6 +1818,15 @@ body.player.bare { grid-template-rows: 1fr; }
    picker and the pads matter and the sentence does not. */
 .drumpad-hint {
   margin-left: auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+/* One line each: how to write a drum, and how to add one to a beat. */
+.drumpad-hint > span {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
