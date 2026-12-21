@@ -2764,7 +2764,29 @@ function renderDrumPads() {
     keys.append(midi);
 
     pad.append(head, name, keys);
-    pad.addEventListener("click", () => void hitPad(d.key));
+    if ((state.drumBeat || []).includes(d.key)) pad.classList.add("gathered");
+    // Ctrl or ⌘ with the click gathers the drum into a beat rather than
+    // writing it, and Enter writes the lot as one; see gatherDrum.
+    pad.addEventListener("click", (e) => {
+      // Ctrl on a Mac is gathered by the right button below, which is
+      // what it is there; taken here as well it would be gathered and
+      // then let go again by the one click.
+      const mac = navigator.platform.startsWith("Mac");
+      if (e.metaKey || (e.ctrlKey && !mac)) {
+        gatherDrum(d.key);
+        return;
+      }
+      if (e.ctrlKey) return;
+      void hitPad(d.key);
+    });
+    // On a Mac Ctrl with a click is the right button, which never arrives
+    // as a click: the web view put up its own menu instead, offering to
+    // open the frame in a new window. A pad has no menu to offer, so the
+    // right button gathers too.
+    pad.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      gatherDrum(d.key);
+    });
     grid.append(pad);
   }
 
@@ -2850,6 +2872,60 @@ async function addDrumToBeat(key) {
   const pad = (state.kit?.pads || []).find((d) => d.key === key);
   await addPitch(one.hit, one.el, pad ? pad.step : 0, key);
   if (pad) pickDrum(key);
+}
+
+// gatherDrum puts a drum into the beat being gathered, or takes it out
+// again, and lights its pad to say which.
+//
+// Drums struck together, picked with the mouse: Ctrl or ⌘ with a click on
+// each pad, then Enter writes them as one beat at the cursor. The keyboard
+// way is a letter and then Shift with the others, which a hand on the mouse
+// has no use for.
+function gatherDrum(key) {
+  const beat = state.drumBeat || [];
+  const at = beat.indexOf(key);
+  if (at >= 0) beat.splice(at, 1);
+  else beat.push(key);
+  state.drumBeat = beat;
+  lightGathered();
+  const names = beat
+    .map((k) => (state.kit?.pads || []).find((d) => d.key === k)?.name)
+    .filter(Boolean);
+  status(names.length
+    ? `${names.join(" + ")} — Enter writes them together, Esc lets them go`
+    : "No drums gathered");
+}
+
+// lightGathered marks the pads in the beat being gathered.
+function lightGathered() {
+  const beat = state.drumBeat || [];
+  for (const pad of $$("#drumpad .pad")) {
+    pad.classList.toggle("gathered", beat.includes(Number(pad.dataset.drum)));
+  }
+}
+
+// dropGathered lets the gathered drums go without writing them. False when
+// there were none, so that Escape can go on to mean what it otherwise does.
+function dropGathered() {
+  if (!(state.drumBeat || []).length) return false;
+  state.drumBeat = [];
+  lightGathered();
+  status("Gathered drums let go");
+  return true;
+}
+
+// writeGathered writes the gathered drums at the cursor as one beat: the
+// first as a pad writes it, the others added to it as Shift with their
+// letters adds them. False when nothing is gathered.
+async function writeGathered() {
+  const beat = state.drumBeat || [];
+  if (!beat.length || !onDrumStaff()) return false;
+  state.drumBeat = [];
+  lightGathered();
+  const [first, ...rest] = beat;
+  await hitPad(first);
+  for (const key of rest) await addDrumToBeat(key);
+  return true;
 }
 
 // addDrumForKey is addDrumToBeat for the drum a letter types.

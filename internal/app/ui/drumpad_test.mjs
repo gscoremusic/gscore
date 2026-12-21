@@ -103,7 +103,7 @@ test("pressing a pad writes the drum", () => {
 
   // And the pad's click reaches it.
   const render = grab("renderDrumPads");
-  assert.ok(/addEventListener\("click", \(\) => void hitPad\(/.test(render),
+  assert.ok(/addEventListener\("click", \(e\) => \{[\s\S]*?void hitPad\(/.test(render),
     "a pad press does not write");
 });
 
@@ -143,4 +143,84 @@ test("the drum just written is named from the kit as it arrives", () => {
     "with no drum chosen it is the one nearest where the cursor stood");
   assert.equal(named({ kit })(99, 0), "", "a key the kit does not have");
   assert.equal(named({ kit: null })(44, 0), "", "before the kit has arrived");
+});
+
+/*
+ * Drums struck together, picked with the mouse.
+ *
+ * Shift with a letter adds a drum to the beat just written, which a hand on
+ * the mouse has no use for. Ctrl with a click was tried first, and on a Mac
+ * that is the right button: the web view put up its own menu offering to
+ * open the frame in a new window. So Ctrl or ⌘ with a click gathers pads,
+ * the right button too, and Enter writes the lot as one beat.
+ */
+function gatherer() {
+  const done = [];
+  const pads = [36, 38, 42, 49].map((k) => ({
+    dataset: { drum: String(k) },
+    lit: false,
+    classList: { toggle(c, on) { if (c === "gathered") this.owner.lit = on; } },
+  }));
+  for (const p of pads) p.classList.owner = p;
+  const state = {
+    selection: { part: 0 },
+    info: { parts: [{ clef: "percussion" }] },
+    kit: { pads: [
+      { key: 36, name: "Bass drum" }, { key: 38, name: "Snare" },
+      { key: 42, name: "Closed hi-hat" }, { key: 49, name: "Crash" },
+    ] },
+  };
+  const said = [];
+  const scope = {
+    state,
+    $$: (sel) => (sel === "#drumpad .pad" ? pads : []),
+    status: (s) => said.push(s),
+    hitPad: async (k) => done.push(["write", k]),
+    addDrumToBeat: async (k) => done.push(["add", k]),
+  };
+  const body = ["isDrumStaff", "onDrumStaff", "gatherDrum", "lightGathered",
+    "dropGathered", "writeGathered"].map(grab).join("\n") +
+    "\nreturn { gatherDrum, dropGathered, writeGathered };";
+  const api = new Function(...Object.keys(scope), body)(...Object.values(scope));
+  return { ...api, state, pads, done, said };
+}
+
+test("pads gathered with the mouse are written as one beat", async () => {
+  const g = gatherer();
+  g.gatherDrum(42);
+  g.gatherDrum(36);
+  g.gatherDrum(49);
+  g.gatherDrum(49); // and changed its mind about the crash
+  assert.deepEqual(g.pads.filter((p) => p.lit).map((p) => p.dataset.drum), ["36", "42"],
+    "the pads gathered are not the ones lit");
+  assert.match(g.said.at(-1), /Enter/, "nothing says how to write them");
+
+  assert.equal(await g.writeGathered(), true);
+  assert.deepEqual(g.done, [["write", 42], ["add", 36]],
+    "the gathered drums are not one beat: the first written, the rest added to it");
+  assert.ok(!g.pads.some((p) => p.lit), "the pads stay lit after the beat was written");
+  assert.equal(await g.writeGathered(), false, "the same beat is written twice");
+});
+
+test("Escape lets the gathered pads go without writing them", () => {
+  const g = gatherer();
+  g.gatherDrum(38);
+  assert.equal(g.dropGathered(), true);
+  assert.ok(!g.pads.some((p) => p.lit));
+  assert.equal(g.done.length, 0, "letting them go wrote them");
+  // With nothing gathered Escape means what it always does.
+  assert.equal(g.dropGathered(), false);
+});
+
+test("Enter writes the gathered pads before it can mean a rest", () => {
+  const keys = src.slice(src.indexOf('document.addEventListener("keydown"'));
+  const enter = keys.indexOf("writeGathered()");
+  assert.ok(enter > 0, "Enter does not write the gathered drums");
+  assert.ok(enter < keys.indexOf("bindingFor(e)"),
+    "the shortcuts see Enter first and write a rest");
+  // The right button, which is Ctrl with a click on a Mac, gathers and
+  // puts up no menu.
+  const pads = grab("renderDrumPads");
+  assert.match(pads, /"contextmenu"[\s\S]*?preventDefault\(\)[\s\S]*?gatherDrum/,
+    "Ctrl with a click on a Mac opens the web view's menu over the pads");
 });

@@ -595,6 +595,7 @@ the kit, the bass drum, snare and hi-hat on the keys under your fingers.
 | Write a drum | its pad's letter, or click the pad |
 | Add a drum to the beat just written — the bass drum under a hi-hat | <kbd>Shift</kbd> + its letter |
 | Add the lit pad's drum to the beat | <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Space</kbd> |
+| Gather several drums with the mouse, then write them as one beat | <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+click each pad, then <kbd>Enter</kbd>; <kbd>Esc</kbd> lets them go |
 | Change a drum to the next on its line — closed and open hi-hat, snare and side stick, ride and bell | <kbd>+</kbd> / <kbd>−</kbd> |
 
 On a drum staff <kbd>Shift</kbd>+<kbd>S</kbd> and <kbd>Shift</kbd>+<kbd>T</kbd>

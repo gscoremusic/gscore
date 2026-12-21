@@ -137,6 +137,7 @@ const MESSAGES = {
   "Clefs": "Clés",
   "Click a pad, or press its letter while the cursor is on a drum staff, to write it": "Cliquez un pad, ou appuyez sur sa lettre pendant que le curseur est sur une portée de batterie, pour l’écrire",
   "Shift + its letter adds it to the beat just written, for drums struck together": "Maj + sa lettre l’ajoute au temps qui vient d’être écrit, pour frapper plusieurs éléments ensemble",
+  "Or Ctrl/⌘ + click several pads, then Enter writes them as one beat": "Ou Ctrl/⌘ + clic sur plusieurs pads, puis Entrée les écrit sur un même temps",
   "Click or drag to draw; hold Alt to erase. The dotted line is the staff line the symbol sits on.": "Cliquez ou glissez pour dessiner ; maintenez Alt pour effacer. La ligne pointillée est la ligne de portée sur laquelle le symbole repose.",
   "Close": "Fermer",
   "Close repeat": "Fin de reprise",

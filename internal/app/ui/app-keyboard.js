@@ -2039,6 +2039,22 @@ function setupKeys() {
       void typeDrum(e.key);
       return;
     }
+    // Drums gathered from the pads with Ctrl or ⌘: Enter writes them as one
+    // beat, and Escape lets them go. Before the shortcuts, where Enter is a
+    // rest; and taken here, so that the pad last clicked, which has the
+    // focus, is not pressed again by the same key.
+    if (!e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey &&
+        (state.drumBeat || []).length) {
+      if (e.key === "Enter" && onDrumStaff()) {
+        e.preventDefault();
+        void writeGathered();
+        return;
+      }
+      if (e.key === "Escape" && dropGathered()) {
+        e.preventDefault();
+        return;
+      }
+    }
     // And Shift with a pad's letter adds that drum to the beat just written:
     // the bass drum under the hi-hat. Shift+S and Shift+T are slur and tie
     // everywhere else; on a drum staff they are drums, and the tie and the

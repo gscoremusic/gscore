@@ -1866,6 +1866,13 @@ body.player.bare { grid-template-rows: 1fr; }
   color: var(--paper);
 }
 
+/* Gathered into a beat with Ctrl or ⌘, waiting for Enter: outlined rather
+   than filled, since the filled pad is the drum a letter or Space writes. */
+.pad.gathered {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
 .pad-head {
   grid-row: 1 / 3;
   font-family: Bravura, serif;
