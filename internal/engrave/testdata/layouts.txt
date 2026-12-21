@@ -2,14 +2,14 @@
 # drawing, and how many marks are on the page. Written by
 #     go test ./internal/engrave -run Golden -update
 # A diff here is a change in the engraver. Read it before committing.
-abc/boite-musique.abc 5f24b510d2989f43 514
+abc/boite-musique.abc 9f758dc7e8d87045 514
 abc/decoration.abc cd9fc6969a58d91e 31
 abc/pitch.abc 330b7b364cc7a169 227
 abc/sunshine.abc caf5efda829588aa 134
-samples/altes-10e-solo.abc 14e8324d0679888d 9793
-samples/boite-musique.abc 5f24b510d2989f43 514
-scores/Black-and-Tan-Fantasy.gscore fd5c345283608420 2412
-scores/Bumpty-Bump.gscore 8d3e8fbdc4758615 3015
+samples/altes-10e-solo.abc f8b44e43f7e5df19 9793
+samples/boite-musique.abc 9f758dc7e8d87045 514
+scores/Black-and-Tan-Fantasy.gscore f34720dbe898c279 2412
+scores/Bumpty-Bump.gscore a67a53b0aeb294c6 3015
 suite/01a-Pitches-Pitches.musicxml 38cd141791a104c6 546
 suite/01b-Pitches-Intervals.musicxml 1c902947050580f4 403
 suite/01c-Pitches-NoVoiceElement.musicxml adce2ae3d0aa084d 12
@@ -93,16 +93,16 @@ suite/32e-Arpeggios-Cross.musicxml 2ac125909d98b388 102
 suite/32e-Fermatas.musicxml 1b7d5282cb73a36b 36
 suite/33a-Spanners.musicxml 7e0340f6e8327163 230
 suite/33b-Spanners-Tie.musicxml b236776ac34b8320 13
-suite/33c-Spanners-Slurs.musicxml 67be7e439e5d3f4e 43
+suite/33c-Spanners-Slurs.musicxml 868b3ab0a488c034 43
 suite/33d-Spanners-OctaveShifts.musicxml a78c77ef9c397a19 57
 suite/33e-Spanners-OctaveShifts-InvalidSize.musicxml 1e0a3c483ff45a4c 30
-suite/33f-Trill-EndingOnGraceNote.musicxml 2ac857e9da33d1a4 48
-suite/33g-Slur-ChordedNotes.musicxml 729b7a26e6e4d864 23
+suite/33f-Trill-EndingOnGraceNote.musicxml 7121ef5116485b11 48
+suite/33g-Slur-ChordedNotes.musicxml f98bd4771732d856 23
 suite/33h-Spanners-Glissando.musicxml 0bd43f5cb5d6f74c 133
 suite/33i-Ties-NotEnded.musicxml 0ceea4669d4c4908 25
 suite/33j-Beams-Tremolos.musicxml 046c14d4a3124984 67
 suite/33k-Tie-Types.musicxml dd95c9882548e542 61
-suite/34a-Print-Object-Spanners.musicxml 3eef83fc23e10953 162
+suite/34a-Print-Object-Spanners.musicxml b8050d87dcb3beaf 162
 suite/34b-Colors.musicxml e7baa8ad9533c442 290
 suite/34c-Font-Size.musicxml 087a4b9a8a497589 169
 suite/34d-Note-Attributes.musicxml 31796380115337c4 89
@@ -119,14 +119,14 @@ suite/41i-PartNameDisplay-Override.musicxml 6108c8d4d5fdf06c 41
 suite/41j-PartNameDisplay-Multiple-DisplayText-Children.musicxml a1fe7f6b712ac03b 11
 suite/41k-PartName-Print.musicxml efa5203eb5040fc9 21
 suite/41l-GroupNameDisplay-Override.musicxml a0bc028ecc62a165 93
-suite/42a-MultiVoice-TwoVoicesOnStaff-Lyrics.musicxml ffcd98c6486aeac1 64
-suite/42b-MultiVoice-MidMeasureClefChange.musicxml e14a568989d6847f 107
+suite/42a-MultiVoice-TwoVoicesOnStaff-Lyrics.musicxml 19d48fdf695c228a 64
+suite/42b-MultiVoice-MidMeasureClefChange.musicxml 74e7a82413967843 107
 suite/43a-PianoStaff.musicxml 217dad232f8d3262 23
 suite/43b-MultiStaff-DifferentKeys.musicxml b4fa372c1ad139bd 25
 suite/43c-MultiStaff-DifferentKeysAfterBackup.musicxml b4fa372c1ad139bd 25
 suite/43d-MultiStaff-StaffChange.musicxml 4ded094c2f554542 81
 suite/43e-Multistaff-ClefDynamics.musicxml 4eaa63bf66c7c66f 92
-suite/43f-MultiStaff-Lyrics.musicxml 298d142eb771dbe1 77
+suite/43f-MultiStaff-Lyrics.musicxml 4a06ed87bcbf7b4c 77
 suite/43g-MultiStaff-PartSymbol.musicxml 95bff10ae935e228 59
 suite/43h-MultiStaff-Chords.musicxml 9474922675c7dd64 175
 suite/43i-MultiStaff-StaffChange-SingleVoice.musicxml e4964b6e58a41852 37
@@ -165,11 +165,11 @@ suite/52b-Breaks.musicxml 1f223849706b2e77 20
 suite/61a-Lyrics.musicxml 6820fe2b9f398bd2 43
 suite/61b-MultipleLyrics.musicxml 4b882cce4b240048 55
 suite/61c-Lyrics-Pianostaff.musicxml 8d40a3deaf5eea3c 52
-suite/61d-Lyrics-Melisma.musicxml d12e39ce65becd30 37
+suite/61d-Lyrics-Melisma.musicxml 57dab1de92f0e611 37
 suite/61e-Lyrics-Chords.musicxml 1fa6dbadc5bd6174 26
 suite/61f-Lyrics-GracedNotes.musicxml 8569c6a51dcd86cb 51
 suite/61g-Lyrics-NameNumber.musicxml 697e14f1c9cc8823 33
-suite/61h-Lyrics-BeamsMelismata.musicxml 8d05cd981bac1c0d 112
+suite/61h-Lyrics-BeamsMelismata.musicxml bdaccddde822ab26 112
 suite/61i-Lyrics-Chords.musicxml d7d0559802d79b78 15
 suite/61j-Lyrics-Elisions.musicxml 8ee6f1f012c16f3a 20
 suite/61k-Lyrics-SpannersExtenders.musicxml ad57efbb762c0264 42
@@ -189,6 +189,6 @@ suite/74a-FiguredBass.musicxml 6277bfc7f583eed8 23
 suite/74b-FiguredBass.invalid.musicxml ec8926d158818d2b 25
 suite/75a-AccordionRegistrations.musicxml 153e614a742ff56f 76
 suite/75b-Accordion.invalid.musicxml 3970b68264f00939 25
-suite/99a-Sibelius5-IgnoreBeaming.musicxml ff1cc9d70dc61ccc 49
-suite/99b-Lyrics-BeamsMelismata-IgnoreBeams.musicxml 8d05cd981bac1c0d 112
+suite/99a-Sibelius5-IgnoreBeaming.musicxml d2e20cfea69010e8 49
+suite/99b-Lyrics-BeamsMelismata-IgnoreBeams.musicxml bdaccddde822ab26 112
 suite/99c-Wavy-Lines-No-Numbers.musicxml a95c332e3d5d07d8 28

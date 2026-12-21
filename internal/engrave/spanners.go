@@ -1554,7 +1554,7 @@ func (e *engraver) drawTieOrSlur(from *openSpan, toX, toY, lift float64, slur, c
 	}
 	flat := 0.0
 	if !from.grace {
-		flat = flatFor(span, limit) * sp.SlurShoulder
+		flat = flatFor(span, limit) * sp.SlurShoulder * levelness(span, y2-y1)
 	}
 	e.lay.Curves = append(e.lay.Curves, Curve{
 		X1: from.x, Y1: y1,
@@ -1861,7 +1861,7 @@ func (e *engraver) fitSlur(x0, x1, y1, y2, dir float64) (float64, float64, float
 	y1in, y2in := y1, y2
 	y1 = e.slurShoulder(x0+slurOwnColumn, x0+(x1-x0)*slurShoulderIn, y1, dir)
 	y2 = e.slurShoulder(x1-(x1-x0)*slurShoulderIn, x1-slurOwnColumn, y2, dir)
-	cy := (y1+y2)/2 + dir*e.slurArchFor(x1-x0)*2
+	cy := (y1+y2)/2 + dir*e.slurArchAcross(x0, x1, y1, y2)*2
 	// Twice: lifting the ends changes what the arch has to be, and the
 	// new arch is what says whether the ends are high enough yet.
 	for pass := 0; pass < 2; pass++ {
@@ -1886,7 +1886,7 @@ func (e *engraver) fitSlur(x0, x1, y1, y2, dir float64) (float64, float64, float
 		}
 		y1 += dir * over * w0 / most
 		y2 += dir * over * w1 / most
-		cy = (y1+y2)/2 + dir*e.slurArchFor(x1-x0)*2
+		cy = (y1+y2)/2 + dir*e.slurArchAcross(x0, x1, y1, y2)*2
 	}
 	base := cy
 	cy, short, at := e.clearAsDrawn(x0, x1, y1, y2, base, dir)
@@ -1939,7 +1939,7 @@ const slurSteepenMax = 3.0
 // more without leaving its note, and the climb could.
 func (e *engraver) clearAsDrawn(x0, x1, y1, y2, cy, dir float64) (float64, float64, float64) {
 	sp := e.opt.Spacings
-	flat := flatFor(x1-x0, sp.SlurRise) * sp.SlurShoulder
+	flat := flatFor(x1-x0, sp.SlurRise) * sp.SlurShoulder * levelness(x1-x0, y2-y1)
 	if flat <= 0 {
 		return cy, 0, 0
 	}
@@ -2052,6 +2052,26 @@ func (e *engraver) slurArchFor(span float64) float64 {
 	return arch
 }
 
+// slurArchAcross is the arch a slur between these two ends starts with,
+// measured up and down the page, which is the way its control point
+// moves.
+//
+// The bow a reader sees is across the line between the ends, and on a slur
+// that falls steeply that is not the way the control point moves: raised
+// straight up by the arch of a level slur, the curve over a triplet falling
+// from an accented A an octave and more to the E below was hardly bowed at
+// all, and read as a stroke drawn through the figure. Bowed by its own
+// length, as LilyPond sets it, and raised by as much more as it takes for
+// that bow to show across the line, it is a curve over the notes.
+func (e *engraver) slurArchAcross(x0, x1, y1, y2 float64) float64 {
+	dx := x1 - x0
+	if dx <= 0 {
+		return e.slurArchFor(dx)
+	}
+	length := math.Hypot(dx, y2-y1)
+	return e.slurArchFor(length) * length / dx
+}
+
 // riseFor is how far the middle of a curve of this length stands off the
 // line between its ends: ratio of its length while it is short, and never
 // more than limit however long it gets.
@@ -2066,6 +2086,22 @@ func riseFor(span, limit, ratio float64) float64 {
 		return 0
 	}
 	return limit * 2 / math.Pi * math.Atan(math.Pi*ratio*span/(2*limit))
+}
+
+// levelness is how much of its flattening a curve keeps for how steeply
+// its ends fall: all of it level, a quarter of it at forty-five degrees.
+//
+// A flattened curve runs straight between its two turns, and straight is
+// the line between its ends. On a slur that falls an octave over a
+// triplet that line is the figure's diagonal, and the slur over it read
+// as a stroke drawn through the notes with a hook at the top. LilyPond's
+// is an even arc there, and so is this one.
+func levelness(dx, dy float64) float64 {
+	if dx <= 0 {
+		return 1
+	}
+	c2 := dx * dx / (dx*dx + dy*dy) // cos² of the fall
+	return c2 * c2
 }
 
 // flatFor is how far the shoulders of a curve of this length are pushed

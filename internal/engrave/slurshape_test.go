@@ -232,3 +232,44 @@ func TestAnArpeggioOnARestDrawsNothing(t *testing.T) {
 		t.Fatal("nothing was drawn")
 	}
 }
+
+// A slur that falls steeply is as round as a level one.
+//
+// Reported from the Allegro of Altès's tenth solo: accented triplets
+// falling from the A above the staff to the E at its foot wore slurs that
+// read as strokes drawn down through the figure, hooked at the top. The
+// curve was raised straight up by what a level slur of its width would
+// rise, and across the line between its ends — the way a reader sees a
+// slur bow — that was hardly anything; LilyPond's is an even arc.
+func TestASteepSlurBowsLikeALevelOne(t *testing.T) {
+	// bow is how far a slur over three accented notes bows from the line
+	// between its ends, for its length.
+	bow := func(pitches []model.Pitch, den int) float64 {
+		s := model.NewScore()
+		m := s.Parts[0].Measures[0]
+		for _, p := range pitches {
+			n := &model.Note{Pitch: p, Dur: model.Duration{Num: 1, Den: den}}
+			n.Marks.Articulations = []model.Articulation{model.Accent}
+			m.Voices[0].Elements = append(m.Voices[0].Elements, n)
+		}
+		els := m.Voices[0].Elements
+		els[0].(*model.Note).Marks.SlurStart = 1
+		els[len(els)-1].(*model.Note).Marks.SlurStop = 1
+		c := theSlur(t, Engrave(s, DefaultOptions()))
+		dx, dy := c.X2-c.X1, c.Y2-c.Y1
+		length := math.Hypot(dx, dy)
+		// The control point's distance from the chord; the curve bows
+		// half of it.
+		across := math.Abs((c.CX-c.X1)*dy-(c.CY-c.Y1)*dx) / length
+		return across / 2 / length
+	}
+	a5 := model.Pitch{Step: model.StepA, Octave: 5}
+	falling := bow([]model.Pitch{a5, {Step: model.StepG, Octave: 4}, {Step: model.StepE, Octave: 4}}, 8)
+	// Quarters, so the level slur is a little longer than the falling one
+	// and, rising less than in proportion, a little flatter for its length.
+	level := bow([]model.Pitch{a5, a5, a5}, 4)
+	if falling < 0.9*level {
+		t.Errorf("a slur falling an octave and a half bows %.3f of its length "+
+			"from the line between its ends, a level one %.3f", falling, level)
+	}
+}

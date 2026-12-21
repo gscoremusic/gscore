@@ -235,7 +235,16 @@ func (e *engraver) staffOutline() *skyline {
 	// whether the slurs are in them.
 	e.addSince(e.staffSky, e.staffSkyAt)
 	e.addSince(e.staffInk, e.staffSkyAt)
-	e.addSinceExcept(e.staffMusic, e.staffSkyAt, e.slurCurve, e.wordText, e.wordLine)
+	// Never nil, even before the staff has a slur in it: a nil map is
+	// also how the outlines that keep every mark say so, and the accents
+	// that stand over a slur were kept in this one until the first slur
+	// of the staff was drawn. A slur starting on an accented note before
+	// then was hung over its accent instead of under it.
+	slurs := e.slurCurve
+	if slurs == nil {
+		slurs = map[int]bool{}
+	}
+	e.addSinceExcept(e.staffMusic, e.staffSkyAt, slurs, e.wordText, e.wordLine)
 	e.staffSkyAt = e.marked()
 	return e.staffSky
 }
