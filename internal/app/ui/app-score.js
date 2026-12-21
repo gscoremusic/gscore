@@ -259,9 +259,23 @@ let tileText = new Map();
 let tileReady = new Map();
 let tileHome = null;
 
+// tileGen counts the drawings. A piece asked for under one drawing and
+// answered after the next has replaced it belongs to neither.
+//
+// The pieces are numbered along the score, and what number a stretch of
+// music has depends on how the score was cut — which a new zoom, a new view
+// or an edit changes. A pass over the pieces still under way when the
+// drawing was replaced went on putting pieces cut the old way into the new
+// drawing, under numbers that meant other stretches now. The piece that
+// should have had that number was then taken to be there already and never
+// asked for: a run of bars with the staff lines across them and nothing
+// on them, until the score was opened again.
+let tileGen = 0;
+
 // forgetTiles throws the drawing away, which is what a new score, a new
 // zoom or a new view needs.
 function forgetTiles() {
+  tileGen++;
   tileEls = new Map();
   tileText = new Map();
   tileReady = new Map();
@@ -271,15 +285,46 @@ function forgetTiles() {
 
 // fetchTile asks for one piece, once. The answer is kept, so asking for it
 // again while it is in the air waits for the same one.
+//
+// Null where the piece could not be had, which is not the same as a piece
+// with nothing in it, and is not kept: the next time the piece is wanted it
+// is asked for again. A failure that was kept was a hole in the music for
+// as long as the score was open.
 function fetchTile(plan, size, i) {
   const got = tileText.get(i);
   if (got) return got;
   const box = tileBox(plan, size, i);
+  const texts = tileText;
   const p = fetch(scoreURL({ window: box, fragment: true }))
-    .then((res) => (res.ok ? res.text() : ""))
-    .catch(() => "");
-  tileText.set(i, p);
+    .then((res) => (res.ok ? res.text() : null))
+    .catch(() => null)
+    .then((text) => {
+      if (text === null && texts.get(i) === p) texts.delete(i);
+      return text;
+    });
+  texts.set(i, p);
   return p;
+}
+
+// tileRetry is the wait before asking again for a piece that did not come,
+// in milliseconds. It doubles each time one fails, up to tileRetryMost,
+// and starts again from the beginning once a piece arrives.
+const tileRetryFirst = 250;
+const tileRetryMost = 4000;
+let tileRetry = tileRetryFirst;
+let tileRetryTimer = 0;
+
+// retryTiles asks for the view's pieces again after a while, for a piece
+// that failed while the view stood still: nothing else would ask, since
+// what asks is the view moving.
+function retryTiles() {
+  if (tileRetryTimer) return;
+  const wait = tileRetry;
+  tileRetry = Math.min(tileRetryMost, tileRetry * 2);
+  tileRetryTimer = setTimeout(() => {
+    tileRetryTimer = 0;
+    void ensureTiles();
+  }, wait);
 }
 
 // buildTile turns one piece of markup into shapes, off the page.
@@ -296,10 +341,15 @@ function buildTile(text, i) {
 
 // prepareTile turns a piece into shapes before anybody needs it.
 async function prepareTile(plan, size, i) {
+  // Asked for in a gap between frames, which may come after the score was
+  // cut again: a piece of the old cut is no piece of this one.
+  if (plan !== state.tiles) return;
   if (tileReady.has(i) || tileEls.has(i)) return;
+  const gen = tileGen;
   const text = await fetchTile(plan, size, i);
-  if (!text) return;
+  if (text === null) return;
   // Asked for in earnest while we waited, or thrown away.
+  if (gen !== tileGen) return;
   if (tileReady.has(i) || tileEls.has(i) || !tileHome) return;
   tileReady.set(i, buildTile(text, i));
 }
@@ -321,10 +371,20 @@ async function showTile(plan, size, i) {
 
   // Claimed before it is awaited, so two passes over the same piece do not
   // both draw it.
+  const gen = tileGen;
   tileEls.set(i, null);
   const text = await fetchTile(plan, size, i);
+  if (gen !== tileGen) return;                    // another drawing now
   if (!tileHome || !tileHome.isConnected) return; // the drawing has gone
   if (tileEls.get(i) !== null) return;            // forgotten while we waited
+  if (text === null) {
+    // Not come. The claim is let go, so that the piece is wanted again
+    // rather than taken to be there.
+    tileEls.delete(i);
+    retryTiles();
+    return;
+  }
+  tileRetry = tileRetryFirst;
   const g = buildTile(text, i);
   tileHome.appendChild(g);
   tileEls.set(i, g);
@@ -367,7 +427,14 @@ async function ensureTiles() {
   const order = [];
   for (let i = want.lo; i <= want.hi; i++) order.push(i);
   order.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
-  for (const i of order) await showTile(plan, size, i);
+  const gen = tileGen;
+  for (const i of order) {
+    // Redrawn while this pass waited: the numbers it is working through
+    // are the old drawing's. The new one has a pass of its own.
+    if (gen !== tileGen) return;
+    await showTile(plan, size, i);
+  }
+  if (gen !== tileGen) return;
 
   // What is far enough behind to be worth the room it takes.
   const keep = tileRange(plan, size, tileKeep);
