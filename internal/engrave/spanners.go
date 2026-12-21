@@ -1858,6 +1858,7 @@ func (e *engraver) fitSlur(x0, x1, y1, y2, dir float64) (float64, float64, float
 	}
 	// The shoulders first, because the arch is fitted to the ends and has
 	// to be fitted to where they finally are.
+	y1in, y2in := y1, y2
 	y1 = e.slurShoulder(x0+slurOwnColumn, x0+(x1-x0)*slurShoulderIn, y1, dir)
 	y2 = e.slurShoulder(x1-(x1-x0)*slurShoulderIn, x1-slurOwnColumn, y2, dir)
 	cy := (y1+y2)/2 + dir*e.slurArchFor(x1-x0)*2
@@ -1887,7 +1888,34 @@ func (e *engraver) fitSlur(x0, x1, y1, y2, dir float64) (float64, float64, float
 		y2 += dir * over * w1 / most
 		cy = (y1+y2)/2 + dir*e.slurArchFor(x1-x0)*2
 	}
-	cy = e.clearAsDrawn(x0, x1, y1, y2, cy, dir)
+	base := cy
+	cy, short, at := e.clearAsDrawn(x0, x1, y1, y2, base, dir)
+	// What the steeper climb could not clear by the end of a slur, the end
+	// rises to: by what is still in the way, and no further than an end
+	// may rise for a phrase that climbs away from it. The Altès flute, bar
+	// 64: a slur from a B flat under a run whose next beam stands high
+	// over it was lifted as far as a shoulder may go and steepened as far
+	// as a climb may be, and still cut the corner of that beam. Asked for
+	// by the curve as drawn, which knows what it missed by; the estimate
+	// the arch is raised by asked for eight spaces to clear less than one.
+	for pass := 0; pass < 3 && short > 0; pass++ {
+		near := at < slurShoulderIn
+		if !near && at <= 1-slurShoulderIn {
+			break // the middle, which is the arch's, and the arch is done
+		}
+		end, from, weight := &y1, y1in, 1-at
+		if !near {
+			end, from, weight = &y2, y2in, at
+		}
+		room := slurEndLift - (*end-from)*dir
+		lift := math.Min(short/weight, room)
+		if lift <= 0 {
+			break
+		}
+		*end += dir * lift
+		base += dir * lift / 2
+		cy, short, at = e.clearAsDrawn(x0, x1, y1, y2, base, dir)
+	}
 	return y1, y2, cy
 }
 
@@ -1896,7 +1924,9 @@ func (e *engraver) fitSlur(x0, x1, y1, y2, dir float64) (float64, float64, float
 const slurSteepenMax = 3.0
 
 // clearAsDrawn raises the arch until the curve as it is drawn clears the
-// music near its ends, and says where its control point now is.
+// music near its ends, and says where its control point now is — and by
+// how much, and where along it, the curve still falls short of clearing
+// what it passes, when slurSteepenMax stopped it first.
 //
 // A long slur is drawn flattened (see Curve.Flat): a cubic whose inner
 // points sit near its ends, so that it climbs off its notes steeply and is
@@ -1907,17 +1937,17 @@ const slurSteepenMax = 3.0
 // next note was lifted as far as an end may go and still went through
 // that note's sharp (the Altès solo, bar 31): the end could not rise any
 // more without leaving its note, and the climb could.
-func (e *engraver) clearAsDrawn(x0, x1, y1, y2, cy, dir float64) float64 {
+func (e *engraver) clearAsDrawn(x0, x1, y1, y2, cy, dir float64) (float64, float64, float64) {
 	sp := e.opt.Spacings
 	flat := flatFor(x1-x0, sp.SlurRise) * sp.SlurShoulder
 	if flat <= 0 {
-		return cy
+		return cy, 0, 0
 	}
 	sky := e.slurInkline()
-	raised := 0.0
-	for pass := 0; pass < 3; pass++ {
+	// How far the curve through cy is short of clearing the music: the
+	// most it misses by, and where, and the arch that would clear it.
+	miss := func(cy float64) (need, most, at float64) {
 		c := Curve{X1: x0, Y1: y1, CX: (x0 + x1) / 2, CY: cy, X2: x1, Y2: y2, Flat: flat}
-		need := 0.0
 		const steps = 48
 		for i := 1; i < steps; i++ {
 			t := float64(i) / steps
@@ -1933,12 +1963,20 @@ func (e *engraver) clearAsDrawn(x0, x1, y1, y2, cy, dir float64) float64 {
 			if short <= 0 {
 				continue
 			}
+			if short > most {
+				most, at = short, t
+			}
 			// The curve moves at t by 2t(1-t) of what its control point
 			// moves by.
 			if lift := short / (2 * t * (1 - t)); lift > need {
 				need = lift
 			}
 		}
+		return need, most, at
+	}
+	raised := 0.0
+	for pass := 0; pass < 3; pass++ {
+		need, _, _ := miss(cy)
 		if need <= 0 {
 			break
 		}
@@ -1951,7 +1989,8 @@ func (e *engraver) clearAsDrawn(x0, x1, y1, y2, cy, dir float64) float64 {
 		cy += dir * need
 		raised += need
 	}
-	return cy
+	_, short, at := miss(cy)
+	return cy, short, at
 }
 
 // slurShoulder lifts one end of a slur over whatever stands just inside

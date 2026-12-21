@@ -6,7 +6,7 @@ abc/boite-musique.abc 5f24b510d2989f43 514
 abc/decoration.abc cd9fc6969a58d91e 31
 abc/pitch.abc 330b7b364cc7a169 227
 abc/sunshine.abc caf5efda829588aa 134
-samples/altes-10e-solo.abc 9b21b9fd718ea4b3 9793
+samples/altes-10e-solo.abc 14e8324d0679888d 9793
 samples/boite-musique.abc 5f24b510d2989f43 514
 scores/Black-and-Tan-Fantasy.gscore fd5c345283608420 2412
 scores/Bumpty-Bump.gscore 8d3e8fbdc4758615 3015
