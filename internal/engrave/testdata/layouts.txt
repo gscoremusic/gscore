@@ -128,7 +128,7 @@ suite/43d-MultiStaff-StaffChange.musicxml 4ded094c2f554542 81
 suite/43e-Multistaff-ClefDynamics.musicxml 4eaa63bf66c7c66f 92
 suite/43f-MultiStaff-Lyrics.musicxml 4a06ed87bcbf7b4c 77
 suite/43g-MultiStaff-PartSymbol.musicxml 95bff10ae935e228 59
-suite/43h-MultiStaff-Chords.musicxml 9474922675c7dd64 175
+suite/43h-MultiStaff-Chords.musicxml fde647aad65953fa 203
 suite/43i-MultiStaff-StaffChange-SingleVoice.musicxml e4964b6e58a41852 37
 suite/43j-MultiStaff-TimeSignatureAfterBackup.musicxml db79648631b73523 34
 suite/45a-SimpleRepeat.musicxml e46651b6667c3485 15

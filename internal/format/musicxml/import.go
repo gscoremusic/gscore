@@ -1634,7 +1634,8 @@ func convertMeasure(xm xmlMeasure, divisions, staves int, lg *log) []*model.Meas
 				file(w, timed{at: at, n: g})
 			}
 			graces = nil
-			if xn.Chord != nil {
+			inChord := xn.Chord != nil
+			if inChord {
 				// Sounds with the note before it, and took no time of its
 				// own when that one was counted.
 				at = last
@@ -1644,13 +1645,13 @@ func convertMeasure(xm xmlMeasure, divisions, staves int, lg *log) []*model.Meas
 			// The chord symbol written just before this note stands over
 			// it. Only over a note that starts something: a symbol does
 			// not belong to the second note of a chord.
-			if harmony != nil && xn.Chord == nil {
+			if harmony != nil && !inChord {
 				h := harmony
 				queue(w.staff, at, func(m *model.Marks) { m.Chord = h })
 				harmony = nil
 			}
 
-			if xn.Chord == nil {
+			if !inChord {
 				last = cursor
 				cursor = cursor.Add(model.Duration{
 					Num: xn.Duration, Den: 4 * divisions,
@@ -2248,7 +2249,22 @@ func buildVoice(ts []timed, divisions int, lg *log) *model.Voice {
 		run = nil
 	}
 
-	for _, t := range ts {
+	var prev *timed
+	for i := range ts {
+		t := ts[i]
+		// A chord across staves the voice was not put back together from
+		// — three of them, or two that sound at once — is a chord on each:
+		// its notes are written one after another whatever staff they are
+		// on, and the first of them on this one starts the chord here.
+		// Left marked as part of a chord, it was joined to whatever this
+		// staff held before, the chord before it, and a bar of three
+		// chords came out as one chord of all their notes.
+		if t.n.Chord != nil && (prev == nil || prev.at.Cmp(t.at) != 0) {
+			t.n.Chord = nil
+		}
+		if t.n.Grace == nil {
+			prev = &ts[i]
+		}
 		// A run is as much as can be converted together: consecutive notes
 		// that follow on from one another. A jump means the voice was
 		// silent in between.
