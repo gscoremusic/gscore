@@ -124,11 +124,11 @@ suite/42b-MultiVoice-MidMeasureClefChange.musicxml 74e7a82413967843 107
 suite/43a-PianoStaff.musicxml 217dad232f8d3262 23
 suite/43b-MultiStaff-DifferentKeys.musicxml b4fa372c1ad139bd 25
 suite/43c-MultiStaff-DifferentKeysAfterBackup.musicxml b4fa372c1ad139bd 25
-suite/43d-MultiStaff-StaffChange.musicxml 4ded094c2f554542 81
+suite/43d-MultiStaff-StaffChange.musicxml c46183797fb7a296 76
 suite/43e-Multistaff-ClefDynamics.musicxml 4eaa63bf66c7c66f 92
 suite/43f-MultiStaff-Lyrics.musicxml 4a06ed87bcbf7b4c 77
 suite/43g-MultiStaff-PartSymbol.musicxml 95bff10ae935e228 59
-suite/43h-MultiStaff-Chords.musicxml fde647aad65953fa 203
+suite/43h-MultiStaff-Chords.musicxml 3b5fd8ada4450961 159
 suite/43i-MultiStaff-StaffChange-SingleVoice.musicxml e4964b6e58a41852 37
 suite/43j-MultiStaff-TimeSignatureAfterBackup.musicxml db79648631b73523 34
 suite/45a-SimpleRepeat.musicxml e46651b6667c3485 15

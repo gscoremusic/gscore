@@ -93,6 +93,15 @@ func (c crossContext) shiftFor(dir model.CrossStaff) float64 {
 // for the staff above would otherwise draw the note off the top of the
 // page, which is worse than ignoring it.
 func (e *engraver) crossOf(el model.Element) model.CrossStaff {
+	// A chord is where its notes are. All on one staff, it is drawn there
+	// as a whole; split between staves, it stands on its own and sends the
+	// notes that stray across one by one. See splitSteps.
+	if ch, ok := el.(*model.Chord); ok && len(ch.Notes) > 0 {
+		if e.split(ch) {
+			return model.OnOwnStaff
+		}
+		return e.noteCross(ch, ch.Notes[0])
+	}
 	m := marksOfElement(el)
 	if m == nil || m.Cross == model.OnOwnStaff {
 		return model.OnOwnStaff
@@ -101,6 +110,117 @@ func (e *engraver) crossOf(el model.Element) model.CrossStaff {
 		return model.OnOwnStaff
 	}
 	return m.Cross
+}
+
+/*
+ * A chord split between staves.
+ *
+ * One chord, one stem, its heads on two staves or on three: the notes too
+ * far apart for one staff are each written on the staff they sit best on,
+ * and the stem runs from the furthest head on one side through the others
+ * to the far end. It is still one chord in one voice — one rhythm, one
+ * beam — and drawn as anything else would make it several.
+ *
+ * Its notes are placed by what is called here a step on the chord's own
+ * staff for every head, those written across included: the step at which
+ * that head would be drawn if the chord's staff carried on up or down to
+ * it. Everything that reads a chord as a run of steps — its stem, its
+ * beam, which heads stand a second apart, where its accidentals go — then
+ * works across the staves as it does on one, because the steps are where
+ * the heads are. Only what is drawn on a staff line has to be drawn on the
+ * staff it belongs to: the head, its ledger lines and its dots, each read
+ * against that staff and its clef. See drawChordHeads.
+ */
+
+// noteCross is the staff a note of a chord is drawn on, as crossOf says for
+// an element: its own, where there is no staff that way to send it to.
+func (e *engraver) noteCross(ch *model.Chord, n *model.Note) model.CrossStaff {
+	c := ch.CrossOf(n)
+	if _, ok := e.cross.clefFor(c); !ok {
+		return model.OnOwnStaff
+	}
+	return c
+}
+
+// split says a chord's notes are drawn on more than one staff.
+func (e *engraver) split(ch *model.Chord) bool {
+	if ch == nil || len(ch.Notes) < 2 {
+		return false
+	}
+	first := e.noteCross(ch, ch.Notes[0])
+	for _, n := range ch.Notes[1:] {
+		if e.noteCross(ch, n) != first {
+			return true
+		}
+	}
+	return false
+}
+
+// splitReach is how far a staff next door is taken to be, in staff spaces,
+// while the staves have not been set out yet: in the passes that measure
+// widths, where nothing is drawn and no distance is known. Far enough that
+// heads on two staves are never taken for a second, which is all those
+// passes ask.
+const splitReach = staffHeight + 6
+
+// splitShift is how far down the staff dir is from the chord's own, in
+// staff spaces.
+func (e *engraver) splitShift(dir model.CrossStaff) float64 {
+	if dir == model.OnOwnStaff {
+		return 0
+	}
+	if dy := e.cross.shiftFor(dir); dy != 0 {
+		return dy
+	}
+	return float64(dir) * splitReach
+}
+
+// splitHead is where one note of a split chord is drawn: the step it sits
+// at on the staff it is drawn on, against that staff's clef, how far down
+// that staff is, and which it is.
+type splitHead struct {
+	step  int
+	dy    float64
+	cross model.CrossStaff
+}
+
+// splitHeadOf reads one note of a chord split between staves.
+func (e *engraver) splitHeadOf(clef model.Clef, ch *model.Chord, n *model.Note) splitHead {
+	dir := e.noteCross(ch, n)
+	if c, ok := e.cross.clefFor(dir); ok {
+		clef = c
+	}
+	return splitHead{step: e.noteStep(clef, n), dy: e.splitShift(dir), cross: dir}
+}
+
+// chordSteps is the step of every note of a chord, on the staff the chord is
+// drawn on: for a chord split between staves, the step each head stands at
+// counted on from this staff, to the nearest step. See the note above.
+func (e *engraver) chordSteps(clef model.Clef, ch *model.Chord) []int {
+	steps := make([]int, len(ch.Notes))
+	split := e.split(ch)
+	for i, n := range ch.Notes {
+		if !split {
+			steps[i] = e.noteStep(clef, n)
+			continue
+		}
+		h := e.splitHeadOf(clef, ch, n)
+		steps[i] = h.step - int(math.Round(2*h.dy))
+	}
+	return steps
+}
+
+// splitInk records what has been drawn since from as standing between the
+// staves, for a chord split between them: its stem runs from one staff to
+// the next, and counted as this staff's ink it would push the staves apart
+// by as much as it reaches, and its stem would grow with them.
+func (e *engraver) splitInk(ps []*placed, from mark) {
+	for _, p := range ps {
+		if p.split {
+			e.noteCrossInk(from, model.OnOwnStaff)
+			return
+		}
+	}
 }
 
 // setCross tells a staff where its neighbours are and what they are
@@ -146,10 +266,19 @@ func (e *engraver) crossedIn(measure int) []crossIn {
 			at := model.Duration{Num: 0, Den: 1}
 			for _, el := range v.Elements {
 				d := el.Duration()
-				switch el.(type) {
-				case *model.Note, *model.Chord:
-					if m := marksOfElement(el); m != nil && m.Cross == sent && !m.Hidden {
+				switch x := el.(type) {
+				case *model.Note:
+					if x.Marks.Cross == sent && !x.Marks.Hidden {
 						out = append(out, crossIn{from: at, to: at.Add(d), dir: dir})
+					}
+				case *model.Chord:
+					// Any of its notes: a chord split between the
+					// staves puts that much of itself on this one.
+					for _, n := range x.Notes {
+						if x.CrossOf(n) == sent && !x.Marks.Hidden {
+							out = append(out, crossIn{from: at, to: at.Add(d), dir: dir})
+							break
+						}
 					}
 				}
 				at = at.Add(d)
@@ -370,25 +499,39 @@ func (m mark) before(o mark) bool {
 // climbs up to meet it had the beam drawn through them. The heads are
 // read as their centres and ink as its edge, half a head nearer.
 func (e *engraver) crossHeads(g []*placed) (near, far float64, dir model.CrossStaff) {
-	below, above, home := false, false, false
+	below, above, home, whole := false, false, false, false
 	for _, p := range g {
-		switch p.cross {
-		case model.OnStaffBelow:
-			below = true
-		case model.OnStaffAbove:
-			above = true
-		default:
-			home = home || p.rest == nil
+		crosses := []model.CrossStaff{p.cross}
+		if p.split {
+			crosses = crosses[:0]
+			for _, n := range p.chord.Notes {
+				crosses = append(crosses, e.noteCross(p.chord, n))
+			}
+		} else {
+			whole = whole || p.rest == nil
+		}
+		for _, c := range crosses {
+			switch c {
+			case model.OnStaffBelow:
+				below = true
+			case model.OnStaffAbove:
+				above = true
+			default:
+				home = home || p.rest == nil
+			}
 		}
 	}
 	// Crossing is notes on both staves. A group wholly on the other one
-	// is drawn there as an ordinary group: see drawGroup.
-	if below == above || !home {
+	// is drawn there as an ordinary group: see drawGroup. So is a group of
+	// nothing but chords split between the staves, which is a run of
+	// chords and not a figure going from one hand to the other: its beam
+	// goes outside, where it would go on one staff, rather than through
+	// the middle of every stem.
+	if below == above || !home || !whole {
 		return 0, 0, model.OnOwnStaff
 	}
 	// Crossing up, the heads written across are the ones over the beam;
-	// crossing down, the ones at home are.
-	crossDown := above
+	// crossing down, the ones at home are. See beamSides.
 	dir = model.OnStaffBelow
 	if above {
 		dir = model.OnStaffAbove
@@ -396,11 +539,8 @@ func (e *engraver) crossHeads(g []*placed) (near, far float64, dir model.CrossSt
 	near, far = math.Inf(-1), math.Inf(1)
 	x0, x1 := math.Inf(1), math.Inf(-1)
 	for _, p := range g {
-		if (p.cross != model.OnOwnStaff) == crossDown {
-			near = math.Max(near, e.y+p.crossDY+stepY(float64(p.lo)))
-		} else {
-			far = math.Min(far, e.y+p.crossDY+stepY(float64(p.hi)))
-		}
+		over, under := e.beamSides(p, dir)
+		near, far = math.Max(near, over), math.Min(far, under)
 		x0, x1 = math.Min(x0, p.x), math.Max(x1, p.x+e.headW(p.value))
 	}
 	if above && e.aboveSky != nil {
@@ -437,14 +577,59 @@ func (e *engraver) noteCrossRoom(g []*placed, stack float64) {
 }
 
 // overCrossBeam says whether a note of a group crossing dir is one of the
-// notes over the beam, which take their stems down to it.
+// notes over the beam, which take their stems down to it. Never a chord
+// split between the staves, which has heads on both sides of it.
 func overCrossBeam(p *placed, dir model.CrossStaff) bool {
+	if p.split {
+		return false
+	}
 	return (p.cross != model.OnOwnStaff) == (dir == model.OnStaffAbove)
+}
+
+// beamSides is how near an element's heads come to a beam between the
+// staves of a group crossing dir: the lowest of those over it and the
+// highest of those under it, or infinitely far for a side it has none on.
+//
+// A chord split between the staves has heads on both, and its stem runs
+// from the lowest of them to the highest, through the beam: one chord,
+// one stem, and the beam fastened to it where it crosses the gap.
+func (e *engraver) beamSides(p *placed, dir model.CrossStaff) (over, under float64) {
+	over, under = math.Inf(-1), math.Inf(1)
+	if !p.split {
+		if overCrossBeam(p, dir) {
+			return e.y + p.crossDY + stepY(float64(p.lo)), under
+		}
+		return over, e.y + p.crossDY + stepY(float64(p.hi))
+	}
+	for _, n := range p.chord.Notes {
+		h := e.splitHeadOf(p.clef, p.chord, n)
+		y := e.y + h.dy + stepY(float64(h.step))
+		// On the upper of the two staves the beam runs between.
+		if h.cross == model.OnStaffAbove || (dir == model.OnStaffBelow && h.cross == model.OnOwnStaff) {
+			over = math.Max(over, y)
+		} else {
+			under = math.Min(under, y)
+		}
+	}
+	return over, under
+}
+
+// splitEnds is where the top and bottom heads of a chord split between
+// staves are drawn: exactly, which its steps are not. See chordSteps.
+func (e *engraver) splitEnds(p *placed) (top, bottom float64) {
+	top, bottom = math.Inf(1), math.Inf(-1)
+	for _, n := range p.chord.Notes {
+		h := e.splitHeadOf(p.clef, p.chord, n)
+		y := e.y + h.dy + stepY(float64(h.step))
+		top, bottom = math.Min(top, y), math.Max(bottom, y)
+	}
+	return top, bottom
 }
 
 // crossStemX is where the stem of a note in a group crossing dir stands:
 // on the left of a note over the beam, its stem going down, and on the
-// right of one under it.
+// right of one under it, as it is for a chord split between the staves,
+// whose stem comes up from its lowest head.
 func (e *engraver) crossStemX(p *placed, dir model.CrossStaff) float64 {
 	if overCrossBeam(p, dir) {
 		return p.x + e.stemTh()/2
@@ -486,11 +671,13 @@ func (e *engraver) crossBeamLine(g []*placed, flat, stack float64) []float64 {
 	heads := make([]float64, len(g))
 	xs := make([]float64, len(g))
 	for i, p := range g {
-		at := p.hi
+		// A chord split between the staves by its heads under the beam,
+		// where its stem comes up from, as a note under it would.
+		over, under := e.beamSides(p, dir)
+		heads[i] = under
 		if overCrossBeam(p, dir) {
-			at = p.lo
+			heads[i] = over
 		}
-		heads[i] = e.y + p.crossDY + stepY(float64(at))
 		xs[i] = e.crossStemX(p, dir)
 	}
 	xa, xb := xs[0], xs[len(xs)-1]
@@ -534,10 +721,12 @@ func (e *engraver) crossBeamLine(g []*placed, flat, stack float64) []float64 {
 	floor, ceil := math.Inf(-1), math.Inf(1)
 	for i, p := range g {
 		off := slope * (xs[i] - xm)
-		if overCrossBeam(p, dir) {
-			floor = math.Max(floor, heads[i]+crossStemLeast-off)
-		} else {
-			ceil = math.Min(ceil, heads[i]-crossStemLeast-off)
+		over, under := e.beamSides(p, dir)
+		if !math.IsInf(over, -1) {
+			floor = math.Max(floor, over+crossStemLeast-off)
+		}
+		if !math.IsInf(under, 1) {
+			ceil = math.Min(ceil, under-crossStemLeast-off)
 		}
 	}
 	// The ink in the gap, sample by sample along the beam.

@@ -454,6 +454,9 @@ type pitchDoc struct {
 	TieStart bool   `json:"tieStart,omitempty"`
 	TieStop  bool   `json:"tieStop,omitempty"`
 	TieDir   string `json:"tieDir,omitempty"`
+	// Cross is the staff this note of a chord split between staves is
+	// written on: "above" or "below". See model.Chord.CrossOf.
+	Cross string `json:"cross,omitempty"`
 }
 
 type symbolRef struct {
@@ -1043,6 +1046,7 @@ func encodeElement(el model.Element) elemDoc {
 				Bracketed: n.Bracketed,
 				TieStart:  n.TieStart, TieStop: n.TieStop,
 				TieDir: stemNames[n.TieDir],
+				Cross:  crossName(n.Marks.Cross),
 			})
 		}
 		return d
@@ -1089,6 +1093,15 @@ type pageDoc struct {
 	MarginTop    float64 `json:"marginTop,omitempty"`
 	MarginBottom float64 `json:"marginBottom,omitempty"`
 	StaffSpace   float64 `json:"staffSpace,omitempty"`
+}
+
+// crossName is how a staff written across is named in the file, and
+// nothing for a note on its own.
+func crossName(c model.CrossStaff) string {
+	if c == model.OnOwnStaff {
+		return ""
+	}
+	return c.String()
 }
 
 func encodeMarks(m *model.Marks) *marksDoc {
@@ -1586,6 +1599,7 @@ func decodeElement(ed elemDoc) (model.Element, error) {
 			}
 			n.TieStart, n.TieStop = pd.TieStart, pd.TieStop
 			n.TieDir = stemValues[pd.TieDir]
+			n.Marks.Cross, _ = model.CrossStaffFromName(pd.Cross)
 			c.Notes = append(c.Notes, n)
 		}
 		decodeMarks(ed.Marks, &c.Marks)

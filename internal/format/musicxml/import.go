@@ -999,6 +999,7 @@ func convertNotes(notes []xmlNote, divisions int, v *model.Voice, lg *log) {
 
 	flush := func() {
 		if pending != nil {
+			settleCross(pending)
 			v.Elements = append(v.Elements, pending)
 			pending = nil
 		}
@@ -1697,6 +1698,30 @@ func convertMeasure(xm xmlMeasure, divisions, staves int, lg *log) []*model.Meas
 	return out
 }
 
+// settleCross says once, on the chord, which staff a chord is written on
+// when all its notes are on the same one, and leaves it to each note when
+// they are not. See model.Chord.CrossOf.
+//
+// The chord took its marks from its first note, and that note's staff with
+// them: a chord whose top note was on the staff above came in with every
+// note sent up there.
+func settleCross(ch *model.Chord) {
+	if len(ch.Notes) == 0 {
+		return
+	}
+	first := ch.Notes[0].Marks.Cross
+	for _, n := range ch.Notes[1:] {
+		if n.Marks.Cross != first {
+			ch.Marks.Cross = model.OnOwnStaff
+			return
+		}
+	}
+	ch.Marks.Cross = first
+	for _, n := range ch.Notes {
+		n.Marks.Cross = model.OnOwnStaff
+	}
+}
+
 // crossStaffVoices puts back together a voice that runs from one staff to
 // the other.
 //
@@ -1712,6 +1737,13 @@ func convertMeasure(xm xmlMeasure, divisions, staves int, lg *log) []*model.Meas
 // on both staves at the same moment is two lines that happen to share a
 // number, which some encoders write, and is left as two voices. Its home is
 // the staff that holds more of its notes, or the one it starts on.
+//
+// Notes of one chord are struck at once and are not two lines: a chord
+// written across the staves, one stem through all of it, has its notes on
+// each staff and is one chord again here. So is a voice over three staves,
+// an organ's chord over both hands and the pedals or the test suite's
+// chords over three: its home is the middle staff, the one the others are
+// next to.
 func crossStaffVoices(order []where, notes map[where][]timed, divisions int) []where {
 	byVoice := map[string][]where{}
 	for _, w := range order {
@@ -1719,43 +1751,60 @@ func crossStaffVoices(order []where, notes map[where][]timed, divisions int) []w
 	}
 	gone := map[where]bool{}
 	for _, ws := range byVoice {
-		if len(ws) != 2 {
+		if len(ws) != 2 && len(ws) != 3 {
 			continue
 		}
-		a, b := ws[0], ws[1]
-		if d := a.staff - b.staff; d != 1 && d != -1 {
+		staves := append([]where{}, ws...)
+		sort.Slice(staves, func(i, j int) bool { return staves[i].staff < staves[j].staff })
+		if staves[len(staves)-1].staff-staves[0].staff != len(staves)-1 {
 			continue
 		}
-		if overlaps(notes[a], notes[b], divisions) {
-			continue
-		}
-		home, away := a, b
-		count := func(ts []timed) int {
-			n := 0
-			for _, t := range ts {
-				if t.n.Grace == nil && t.n.Chord == nil {
-					n++
-				}
+		clash := false
+		for i := range staves {
+			for j := i + 1; j < len(staves); j++ {
+				clash = clash || overlaps(notes[staves[i]], notes[staves[j]], divisions)
 			}
-			return n
 		}
-		ca, cb := count(notes[a]), count(notes[b])
-		if cb > ca || (cb == ca && notes[b][0].seq < notes[a][0].seq) {
-			home, away = b, a
+		if clash {
+			continue
 		}
-		cross := model.OnStaffBelow
-		if away.staff < home.staff {
-			cross = model.OnStaffAbove
+		var home where
+		var away []where
+		if len(staves) == 3 {
+			home, away = staves[1], []where{staves[0], staves[2]}
+		} else {
+			a, b := ws[0], ws[1]
+			home, away = a, []where{b}
+			count := func(ts []timed) int {
+				n := 0
+				for _, t := range ts {
+					if t.n.Grace == nil && t.n.Chord == nil {
+						n++
+					}
+				}
+				return n
+			}
+			ca, cb := count(notes[a]), count(notes[b])
+			if cb > ca || (cb == ca && notes[b][0].seq < notes[a][0].seq) {
+				home, away = b, []where{a}
+			}
 		}
-		moved := notes[away]
-		for i := range moved {
-			moved[i].n.cross = cross
+		merged := append([]timed{}, notes[home]...)
+		for _, w := range away {
+			cross := model.OnStaffBelow
+			if w.staff < home.staff {
+				cross = model.OnStaffAbove
+			}
+			moved := notes[w]
+			for i := range moved {
+				moved[i].n.cross = cross
+			}
+			merged = append(merged, moved...)
+			delete(notes, w)
+			gone[w] = true
 		}
-		merged := append(append([]timed{}, notes[home]...), moved...)
 		sort.SliceStable(merged, func(i, j int) bool { return merged[i].seq < merged[j].seq })
 		notes[home] = merged
-		delete(notes, away)
-		gone[away] = true
 	}
 	if len(gone) == 0 {
 		return order

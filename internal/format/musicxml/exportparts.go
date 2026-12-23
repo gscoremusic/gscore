@@ -760,6 +760,10 @@ func writeVoice(xm *xmlMeasure, c *staffCtx, voice *model.Voice, name string, mi
 			note := notes[i]
 			note.Voice = name
 			note.Staff = c.writtenOn(mk)
+			// Each note of a chord split between the staves on its own.
+			if ch, ok := el.(*model.Chord); ok && i < len(ch.Notes) {
+				note.Staff = c.writtenOn(&model.Marks{Cross: ch.CrossOf(ch.Notes[i])})
+			}
 			// Beams on the note that starts a chord, which is what is
 			// beamed; the rest of its noteheads hang from the same stem.
 			if i == 0 {

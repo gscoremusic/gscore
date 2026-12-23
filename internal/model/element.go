@@ -1505,6 +1505,31 @@ type SymbolElement struct {
 // shifts the notes around it.
 func (s *SymbolElement) Duration() Duration { return Duration{Num: 0, Den: 1} }
 
+// CrossOf is the staff a note of the chord is drawn on: the note's own
+// mark where it carries one, and the chord's where it does not.
+//
+// A chord can be split between two staves, and between three, with one
+// stem running through all of its heads: a pianist's chord too wide for
+// one hand to read on one staff, or an organ's chord spread over both
+// hands and the pedals. The notes that stray say so each on their own;
+// a chord written wholly on the staff next door says it once, on itself.
+func (c *Chord) CrossOf(n *Note) CrossStaff {
+	if n != nil && n.Marks.Cross != OnOwnStaff {
+		return n.Marks.Cross
+	}
+	return c.Marks.Cross
+}
+
+// Split says the chord's notes are not all drawn on one staff.
+func (c *Chord) Split() bool {
+	for _, n := range c.Notes {
+		if c.CrossOf(n) != c.CrossOf(c.Notes[0]) {
+			return true
+		}
+	}
+	return false
+}
+
 // Pitches returns the chord's pitches in the order given.
 func (c *Chord) Pitches() []Pitch {
 	out := make([]Pitch, len(c.Notes))
@@ -1575,7 +1600,9 @@ func marksOf(el Element) *Marks {
 //
 // 1 is the staff below and -1 the staff above; 0, the zero value, is an
 // ordinary note. One step only: this is about a pianist's two staves, and
-// a note sent two staves away is on nobody's hand.
+// a note sent two staves away is on nobody's hand. A chord spread over
+// three staves belongs to the middle one, with notes sent up and down from
+// there: see Chord.CrossOf.
 //
 // The pitch does not change and nothing about what sounds changes. The
 // note is written somewhere else and played the same, which is the whole

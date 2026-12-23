@@ -161,10 +161,7 @@ func (e *engraver) displacedLeft(p *placed) bool {
 	if p.chord == nil || e.stemUp(p) {
 		return false
 	}
-	steps := make([]int, len(p.chord.Notes))
-	for i, n := range p.chord.Notes {
-		steps[i] = e.noteStep(p.clef, n)
-	}
+	steps := e.chordSteps(p.clef, p.chord)
 	for _, sh := range displacedHeads(steps, chordPitches(p.chord), false) {
 		if sh {
 			return true
@@ -229,10 +226,7 @@ func (e *engraver) drawFingering(p *placed, fing []string) {
 	// The notehead each figure belongs to, bottom to top.
 	steps := []int{p.step}
 	if p.chord != nil {
-		steps = steps[:0]
-		for _, n := range p.chord.Notes {
-			steps = append(steps, e.noteStep(p.clef, n))
-		}
+		steps = e.chordSteps(p.clef, p.chord)
 		sortInts(steps)
 	}
 

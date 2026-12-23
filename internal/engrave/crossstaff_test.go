@@ -665,3 +665,61 @@ func TestAVoiceBroughtDownIsDrawnOnTheStaffBelow(t *testing.T) {
 		}
 	}
 }
+
+// A chord split between the staves: its heads each land where their own
+// staff puts them, read in that staff's clef, and one stem runs through
+// all of them. The heads written across were drawn on the home staff
+// against its clef, out on ledger lines over the bass staff, a tenth or
+// more from where they were written.
+func TestAChordSplitBetweenTheStavesHasOneStem(t *testing.T) {
+	q := model.Duration{Num: 1, Den: 4}
+	note := func(step model.Step, oct int) *model.Note {
+		return &model.Note{Pitch: model.Pitch{Step: step, Octave: oct}, Dur: q}
+	}
+	low, mid, high := note(model.StepC, 3), note(model.StepE, 3), note(model.StepC, 5)
+	high.Cross = model.OnStaffAbove
+	ch := &model.Chord{Notes: []*model.Note{low, mid, high}, Dur: q}
+	lay := Engrave(pianoWith(nil, []model.Element{ch}), DefaultOptions())
+
+	upper, lower := staffTopsOf(t, lay)
+	want := []float64{
+		wantY(lower, model.Bass, low.Pitch),
+		wantY(lower, model.Bass, mid.Pitch),
+		wantY(upper, model.Treble, high.Pitch),
+	}
+	var heads []Glyph
+	for _, g := range lay.Glyphs {
+		if strings.HasPrefix(g.Name, "notehead") {
+			heads = append(heads, g)
+		}
+	}
+	if len(heads) != 3 {
+		t.Fatalf("%d heads drawn, want 3", len(heads))
+	}
+	for i, h := range heads {
+		if math.Abs(h.Y-want[i]) > 0.01 {
+			t.Errorf("head %d sits at %.3f, want %.3f", i, h.Y, want[i])
+		}
+	}
+	// One stem, standing at the chord and reaching from its lowest head
+	// to its highest at least.
+	x := heads[0].X
+	stems := 0
+	for _, l := range lay.Lines {
+		if l.X1 != l.X2 || l.X1 < x-0.5 || l.X1 > x+2 {
+			continue
+		}
+		top, bottom := math.Min(l.Y1, l.Y2), math.Max(l.Y1, l.Y2)
+		if bottom-top < 1 {
+			continue
+		}
+		stems++
+		if top > want[2]+0.01 || bottom < want[0]-0.01 {
+			t.Errorf("the stem runs %.3f to %.3f, short of the heads at %.3f and %.3f",
+				top, bottom, want[2], want[0])
+		}
+	}
+	if stems != 1 {
+		t.Errorf("%d stems drawn, want one through the whole chord", stems)
+	}
+}

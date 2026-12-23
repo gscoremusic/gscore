@@ -115,6 +115,10 @@ type placed struct {
 	// drawn at has to move.
 	cross   model.CrossStaff
 	crossDY float64
+	// split says this is a chord whose notes are drawn on more than one
+	// staff, each sent across on its own: see chordSteps. Its own cross is
+	// then OnOwnStaff, and its lo and hi reach onto the staves it spans.
+	split bool
 }
 
 // placedOf describes one element: what it is, how it is written, and where it
@@ -143,6 +147,7 @@ func (e *engraver) placedOf(clef model.Clef, el model.Element, at model.Duration
 		p.value, p.dots = written(el.WrittenDuration(el.Dur))
 	case *model.Chord:
 		p.chord = el
+		p.split = e.split(el)
 		p.lo, p.hi = e.chordRange(clef, el)
 		p.step = p.hi
 		p.value, p.dots = written(el.WrittenDuration(el.Dur))
@@ -612,8 +617,8 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 			kind = "chord"
 			y = e.y + stepY(float64(p.hi))
 			y2 = e.y + stepY(float64(p.lo))
+			steps = e.chordSteps(p.clef, p.chord)
 			for _, n := range p.chord.Notes {
-				steps = append(steps, e.noteStep(p.clef, n))
 				alters = append(alters, n.Pitch.Alter)
 			}
 		case p.rest != nil:
@@ -1386,10 +1391,9 @@ func (e *engraver) chordRange(c model.Clef, ch *model.Chord) (lo, hi int) {
 	if len(ch.Notes) == 0 {
 		return 0, 0
 	}
-	lo = e.noteStep(c, ch.Notes[0])
-	hi = lo
-	for _, n := range ch.Notes {
-		s := e.noteStep(c, n)
+	steps := e.chordSteps(c, ch)
+	lo, hi = steps[0], steps[0]
+	for _, s := range steps {
 		if s < lo {
 			lo = s
 		}
@@ -1623,16 +1627,26 @@ func (e *engraver) drawHeads(part *model.Part, p *placed) {
 // from e.y, and sixty places that each add an offset of their own is
 // sixty places for one of them to be forgotten.
 func (e *engraver) onCrossStaff(p *placed, fn func()) {
-	if p == nil || p.crossDY == 0 {
+	if p == nil {
+		fn()
+		return
+	}
+	e.onShiftedStaff(p.crossDY, p.cross, fn)
+}
+
+// onShiftedStaff draws something on the staff dy below this one, which is
+// the staff onto, and records it as drawn there.
+func (e *engraver) onShiftedStaff(dy float64, onto model.CrossStaff, fn func()) {
+	if dy == 0 {
 		fn()
 		return
 	}
 	was := e.y
-	e.y += p.crossDY
+	e.y += dy
 	from := e.marked()
 	defer func() {
 		e.y = was
-		e.noteCrossInk(from, p.cross)
+		e.noteCrossInk(from, onto)
 	}()
 	fn()
 }
@@ -1943,14 +1957,18 @@ func (e *engraver) signedNotes(p *placed) ([]*model.Note, []int) {
 	default:
 		return nil, nil
 	}
+	at := []int{p.step}
+	if p.chord != nil {
+		at = e.chordSteps(p.clef, p.chord)
+	}
 	var out []*model.Note
 	var steps []int
-	for _, n := range notes {
+	for i, n := range notes {
 		if smufl.AccidentalGlyph(n.Accidental) == "" || n.Head == model.HeadSlash {
 			continue
 		}
 		out = append(out, n)
-		steps = append(steps, e.noteStep(p.clef, n))
+		steps = append(steps, at[i])
 	}
 	return out, steps
 }
@@ -1968,10 +1986,7 @@ func (e *engraver) headsLeft(p *placed) float64 {
 	if e.stemUp(p) {
 		return p.x
 	}
-	steps := make([]int, len(p.chord.Notes))
-	for i, n := range p.chord.Notes {
-		steps[i] = e.noteStep(p.clef, n)
-	}
+	steps := e.chordSteps(p.clef, p.chord)
 	for _, sh := range displacedHeads(steps, chordPitches(p.chord), false) {
 		if sh {
 			return p.x - e.adv(head)
@@ -2093,10 +2108,7 @@ func (e *engraver) drawChordHeads(p *placed) {
 	}
 	up := e.stemUp(p)
 
-	steps := make([]int, len(ch.Notes))
-	for i, n := range ch.Notes {
-		steps[i] = e.noteStep(p.clef, n)
-	}
+	steps := e.chordSteps(p.clef, ch)
 	shifted := displacedHeads(steps, chordPitches(ch), up)
 
 	// Which side a displaced notehead steps to: across the stem, and the
@@ -2132,6 +2144,17 @@ func (e *engraver) drawChordHeads(p *placed) {
 		if shifted[i] {
 			offset = step
 		}
+		if p.split {
+			// On the staff it is written on, at that staff's height and
+			// read against its clef, with its own ledger lines: the step
+			// it was placed by is only ever near where it is. See
+			// chordSteps.
+			h := e.splitHeadOf(p.clef, ch, n)
+			e.onShiftedStaff(h.dy, h.cross, func() {
+				e.drawChordHead(p, n, i, h.step, offset, leftmost, head)
+			})
+			continue
+		}
 		if e.tab != nil {
 			y := e.y + stepY(float64(at))
 			if e.fretNumber(n, p.x+e.headW(p.value)/2, y, p.index) {
@@ -2141,36 +2164,49 @@ func (e *engraver) drawChordHeads(p *placed) {
 				continue
 			}
 		}
-		// Clear of the whole chord, the stepped-out head included. The
-		// accidentals of a chord stand in files of their own, worked out
-		// for the whole column before anything is drawn, so they all move
-		// together or the lowest of them is printed on the notehead that
-		// stepped left. See planAccidentals.
-		e.drawAccidental(n, leftmost, e.y+stepY(float64(at)))
-		// Every notehead carries the chord's own ref, not just the first.
-		// A chord is one element: selecting it must light all of it up, and
-		// clicking any of its heads must find it.
-		e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
-			Name: smufl.NoteheadGlyphOf(p.value, n.Head),
-			X:    p.x + offset,
-			Y:    e.y + stepY(float64(at)),
-			Ref:  p.index,
-			Size: e.glyphSize(),
-			// Each head of a chord by its own letter: a C major triad is
-			// three different notes and comes out in three colours, which
-			// is exactly what somebody learning to read one needs to see.
-			Colour: e.noteColour(n),
-		})
-		if i == 0 {
-			e.lay.Refs[p.index] = RefPos{X: p.x, Y: e.y + stepY(float64(at)), Staff: e.y}
-		}
-		e.drawBrackets(n, p.x+offset, e.adv(head), e.y+stepY(float64(at)), p.index)
-		// Under the notehead it carries, which for a stepped-out head is
-		// not the column: a ledger line drawn at the column left that head
-		// floating beside it with a line under thin air.
-		e.ledgerLines(p.x+offset, e.adv(head), at)
+		e.drawChordHead(p, n, i, at, offset, leftmost, head)
+	}
+	if p.split {
+		// Found by the staff the chord belongs to, whichever of its heads
+		// came first.
+		r := e.lay.Refs[p.index]
+		r.Staff = e.y
+		e.lay.Refs[p.index] = r
 	}
 	e.drawChordDots(p, steps, shifted, head, up)
+}
+
+// drawChordHead draws one notehead of a chord at step on the staff at e.y,
+// with its accidental, its brackets and its ledger lines.
+func (e *engraver) drawChordHead(p *placed, n *model.Note, i, at int, offset, leftmost float64, head string) {
+	// Clear of the whole chord, the stepped-out head included. The
+	// accidentals of a chord stand in files of their own, worked out
+	// for the whole column before anything is drawn, so they all move
+	// together or the lowest of them is printed on the notehead that
+	// stepped left. See planAccidentals.
+	e.drawAccidental(n, leftmost, e.y+stepY(float64(at)))
+	// Every notehead carries the chord's own ref, not just the first.
+	// A chord is one element: selecting it must light all of it up, and
+	// clicking any of its heads must find it.
+	e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
+		Name: smufl.NoteheadGlyphOf(p.value, n.Head),
+		X:    p.x + offset,
+		Y:    e.y + stepY(float64(at)),
+		Ref:  p.index,
+		Size: e.glyphSize(),
+		// Each head of a chord by its own letter: a C major triad is
+		// three different notes and comes out in three colours, which
+		// is exactly what somebody learning to read one needs to see.
+		Colour: e.noteColour(n),
+	})
+	if i == 0 {
+		e.lay.Refs[p.index] = RefPos{X: p.x, Y: e.y + stepY(float64(at)), Staff: e.y}
+	}
+	e.drawBrackets(n, p.x+offset, e.adv(head), e.y+stepY(float64(at)), p.index)
+	// Under the notehead it carries, which for a stepped-out head is
+	// not the column: a ledger line drawn at the column left that head
+	// floating beside it with a line under thin air.
+	e.ledgerLines(p.x+offset, e.adv(head), at)
 }
 
 // drawChordDots puts a dot beside every notehead of a dotted chord.
@@ -2203,6 +2239,26 @@ func (e *engraver) drawChordDots(p *placed, steps []int, shifted []bool, head st
 		}
 	}
 	x := right + e.dotGap(up)
+	if p.split {
+		// Each staff's heads dotted in the spaces of that staff.
+		byStaff := map[model.CrossStaff][]int{}
+		var order []model.CrossStaff
+		for _, n := range p.chord.Notes {
+			h := e.splitHeadOf(p.clef, p.chord, n)
+			if _, ok := byStaff[h.cross]; !ok {
+				order = append(order, h.cross)
+			}
+			byStaff[h.cross] = append(byStaff[h.cross], h.step)
+		}
+		for _, c := range order {
+			e.onShiftedStaff(e.splitShift(c), c, func() {
+				for _, ds := range chordDotSteps(byStaff[c]) {
+					p.dotsEnd = math.Max(p.dotsEnd, e.dotsAt(x, float64(ds), p.dots))
+				}
+			})
+		}
+		return
+	}
 	for _, ds := range chordDotSteps(steps) {
 		p.dotsEnd = math.Max(p.dotsEnd, e.dotsAt(x, float64(ds), p.dots))
 	}
@@ -2834,12 +2890,14 @@ func (e *engraver) drawLoneStem(p *placed) {
 		return
 	}
 	glyphs, lines := len(e.lay.Glyphs), len(e.lay.Lines)
+	from := e.marked()
 	// On the staff it is drawn on, which for a note written across
 	// is the one next door: a stem left behind on the home staff is
 	// a stem joined to nothing.
 	e.onCrossStaff(p, func() {
 		e.drawingAt(p.scaleOf(), func() { e.drawSingleStem(p) })
 	})
+	e.splitInk([]*placed{p}, from)
 	if p.hidden() {
 		e.greyFrom(glyphs, lines)
 	}
@@ -2854,7 +2912,11 @@ func (e *engraver) drawGroup(g []*placed) {
 	// A group is beamed together, so it is drawn at one size: the
 	// first note's. A cue is whole bars of somebody else's line, so a
 	// group with one small note in it is a group of small notes.
-	draw := func() { e.drawingAt(g[0].scaleOf(), func() { e.drawBeamGroup(g) }) }
+	draw := func() {
+		from := e.marked()
+		e.drawingAt(g[0].scaleOf(), func() { e.drawBeamGroup(g) })
+		e.splitInk(g, from)
+	}
 	// A group written wholly on the staff next door is an ordinary group
 	// there, beamed on its own side of its own notes, and is drawn as one
 	// with the staff moved under it. Taken for a group crossing the
@@ -3141,10 +3203,7 @@ func (e *engraver) roomForFlag(p *placed, flag string, tip float64) float64 {
 	if !ok {
 		return tip
 	}
-	steps := make([]int, len(ch.Notes))
-	for i, n := range ch.Notes {
-		steps[i] = e.noteStep(p.clef, n)
-	}
+	steps := e.chordSteps(p.clef, ch)
 	top, found := 0, false
 	for i, sh := range displacedHeads(steps, chordPitches(ch), true) {
 		if sh && (!found || steps[i] > top) {
@@ -3194,6 +3253,10 @@ func (e *engraver) drawSingleStem(p *placed) {
 
 	loY := e.y + stepY(float64(p.lo))
 	hiY := e.y + stepY(float64(p.hi))
+	if p.split {
+		// Where its outer heads are drawn, on the staves they are on.
+		hiY, loY = e.splitEnds(p)
+	}
 
 	sx := p.x + head - th/2
 	y1, y2 := loY, e.stemTip(p, up)
@@ -3633,8 +3696,9 @@ func (e *engraver) drawBeamGroup(g []*placed) {
 	for i, p := range g {
 		head := e.headW(p.value)
 		if crossed {
-			// Down from a note above the beam and up from one below it.
-			stemUp := e.y+p.crossDY+stepY(float64(p.lo)) > crossYs[i]
+			// Down from a note above the beam and up from one below it,
+			// and through it for a chord split between the staves.
+			stemUp := p.split || e.y+p.crossDY+stepY(float64(p.lo)) > crossYs[i]
 			sx := p.x + e.stemTh()/2
 			if stemUp {
 				sx = p.x + head - e.stemTh()/2
@@ -3782,8 +3846,23 @@ func (e *engraver) drawBeamGroup(g []*placed) {
 		if (crossed && staffY+stepY(float64(en.p.lo)) < beamY(en.x)) || (!crossed && !up) {
 			base = staffY + stepY(float64(en.p.hi))
 		}
+		tip := beamY(en.x)
+		if en.p.split {
+			// From the head furthest from the beam, where it is drawn
+			// and not the step nearest it; and between the staves, from
+			// the lowest head to the highest, the beam crossing it.
+			top, bottom := e.splitEnds(en.p)
+			switch {
+			case crossed:
+				base, tip = bottom, math.Min(top, tip)
+			case up:
+				base = bottom
+			default:
+				base = top
+			}
+		}
 		e.lay.Lines = append(e.lay.Lines, Line{
-			X1: en.x, Y1: base, X2: en.x, Y2: beamY(en.x), Thickness: e.stemTh(),
+			X1: en.x, Y1: base, X2: en.x, Y2: tip, Thickness: e.stemTh(),
 		})
 		// A beamed note can carry a tremolo too, and then the slashes go
 		// between the beams and the notehead nearest them — not the one

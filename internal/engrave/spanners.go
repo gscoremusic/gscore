@@ -1230,13 +1230,24 @@ func (e *engraver) slurAt(part *model.Part, m *model.Marks, p *placed, measure i
 	// numbers. Drawn on this staff, the held chord of a piano's lower voice
 	// put its curves round the upper voice's note and left its own bare.
 	rel := func(step int) float64 { return p.crossDY + stepY(float64(step)) }
+	// Each head of a chord split between staves on its own staff.
+	crossOf := func(h tiedHead) model.CrossStaff {
+		if p.split {
+			return h.cross
+		}
+		return p.cross
+	}
 	// Which noteheads this element has to arrive on.
 	has := map[int]bool{}
 	for _, h := range heads {
-		has[tieKey(p.cross, h.step)] = true
+		has[tieKey(crossOf(h), h.step)] = true
 	}
 	for _, h := range heads {
-		key := tieKey(p.cross, h.step)
+		key := tieKey(crossOf(h), h.step)
+		rel := rel
+		if p.split {
+			rel = func(step int) float64 { return h.dy + stepY(float64(step)) }
+		}
 		if h.stop {
 			if t, ok := tied.ties[key]; ok {
 				t.toRef = p.index
@@ -1257,7 +1268,7 @@ func (e *engraver) slurAt(part *model.Part, m *model.Marks, p *placed, measure i
 					rel: rel(h.step), above: h.above,
 					voice: p.voice, step: h.step, sideFixed: h.fixed,
 					ref: p.index, part: e.partIndex, measure: measure,
-					cross: p.cross,
+					cross: crossOf(h),
 				}
 			}
 		}
@@ -1326,6 +1337,10 @@ func (e *engraver) clearOfSigns(p *placed, to, y float64) float64 {
 				continue
 			}
 			gy := e.y + stepY(float64(e.noteStep(q.clef, n)))
+			if q.split {
+				h := e.splitHeadOf(q.clef, q.chord, n)
+				gy = e.y + h.dy + stepY(float64(h.step))
+			}
 			up, down := e.glyphReach(g)
 			if y < gy-up-tieGap || y > gy+down+tieGap {
 				continue
@@ -1359,7 +1374,19 @@ func (e *engraver) crossingSide(t *openSpan, to *placed) {
 // on the staff next door is another pitch altogether. See tieKey.
 func (e *engraver) headBeside(p *placed, step int, cross model.CrossStaff) *placed {
 	for _, q := range e.barItems {
-		if q == p || q.rest != nil || q.start.Cmp(p.start) != 0 || q.cross != cross {
+		if q == p || q.rest != nil || q.start.Cmp(p.start) != 0 {
+			continue
+		}
+		// A chord split between staves has a head on each.
+		if q.split {
+			for _, n := range q.chord.Notes {
+				if h := e.splitHeadOf(q.clef, q.chord, n); h.step == step && h.cross == cross {
+					return q
+				}
+			}
+			continue
+		}
+		if q.cross != cross {
 			continue
 		}
 		var notes []*model.Note
@@ -1437,6 +1464,10 @@ type tiedHead struct {
 	start, stop bool
 	// fixed is a side that was asked for, on the note or the notehead.
 	fixed bool
+	// cross and dy are the staff the head is drawn on and how far down
+	// it is, for a chord split between staves; zero, the element's own.
+	cross model.CrossStaff
+	dy    float64
 }
 
 // tiedHeads lists the noteheads of an element that carry a tie.
@@ -1467,11 +1498,22 @@ func (e *engraver) tiedHeads(p *placed, m *model.Marks) []tiedHead {
 	}
 	middle := float64(p.lo+p.hi) / 2
 	out := make([]tiedHead, 0, len(p.chord.Notes))
-	for _, n := range p.chord.Notes {
+	at := e.chordSteps(p.clef, p.chord)
+	for i, n := range p.chord.Notes {
 		// Against the clef the chord is read on, which is the other
 		// staff's where it is written there. See placedOf.
 		step := headStep(p.clef, n)
 		above := float64(step) >= middle
+		var cross model.CrossStaff
+		var dy float64
+		if p.split {
+			// Fanned out from the middle of the whole chord, every
+			// staff of it, and tied on the staff it is drawn on, as a
+			// note written across alone would be.
+			above = float64(at[i]) >= middle
+			h := e.splitHeadOf(p.clef, p.chord, n)
+			step, cross, dy = h.step, h.cross, h.dy
+		}
 		if e.sharedStaff || e.crossedOver(p) != model.OnOwnStaff {
 			above = e.curveAbove(p)
 		}
@@ -1487,6 +1529,7 @@ func (e *engraver) tiedHeads(p *placed, m *model.Marks) []tiedHead {
 			start: m.TieStart || n.TieStart,
 			stop:  m.TieStop || n.TieStop,
 			fixed: m.TieDir != model.StemAuto || n.TieDir != model.StemAuto,
+			cross: cross, dy: dy,
 		})
 	}
 	return out

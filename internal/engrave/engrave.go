@@ -2200,6 +2200,10 @@ func (e *engraver) musicAbove(parts []*model.Part, start, end int) float64 {
 					}
 				case *model.Chord:
 					for _, cn := range n.Notes {
+						// Not a note written on the staff below.
+						if n.CrossOf(cn) != model.OnOwnStaff {
+							continue
+						}
 						if st := headStep(clef, cn); st > highest {
 							highest = st
 						}
@@ -2318,8 +2322,7 @@ func (e *engraver) staffReachIn(parts []*model.Part, pi, start, end int) (above,
 	p := parts[pi]
 	// Where a note of staff from is drawn: on its own staff, on one of its
 	// neighbours, or — for a staff with nothing on that side — at home.
-	drawnOn := func(from int, el model.Element) int {
-		m := marksOfElement(el)
+	drawnOn := func(from int, m *model.Marks) int {
 		if m == nil {
 			return from
 		}
@@ -2345,16 +2348,21 @@ func (e *engraver) staffReachIn(parts []*model.Part, pi, start, end int) (above,
 		}
 		for _, v := range parts[from].Measures[mi].Voices {
 			for _, el := range v.Elements {
-				if drawnOn(from, el) != pi {
-					continue
-				}
 				var steps []int
 				switch n := el.(type) {
 				case *model.Note:
-					steps = []int{headStep(clef, n)}
+					if drawnOn(from, &n.Marks) == pi {
+						steps = []int{headStep(clef, n)}
+					}
 				case *model.Chord:
+					// Note by note: a chord split between staves
+					// reaches each of them with the notes it writes
+					// there.
 					for _, cn := range n.Notes {
-						steps = append(steps, headStep(clef, cn))
+						m := model.Marks{Cross: n.CrossOf(cn)}
+						if drawnOn(from, &m) == pi {
+							steps = append(steps, headStep(clef, cn))
+						}
 					}
 				}
 				for _, st := range steps {
@@ -3100,8 +3108,20 @@ func topOf(c model.Clef, el model.Element) (step int, stemUp bool, ok bool) {
 		if len(n.Notes) == 0 {
 			return 0, false, false
 		}
-		hi, lo := headStep(c, n.Notes[0]), headStep(c, n.Notes[0])
+		// Its notes on this staff: those of a chord split between
+		// staves that are written on another are that staff's to make
+		// room for.
+		var own []*model.Note
 		for _, x := range n.Notes {
+			if n.CrossOf(x) == model.OnOwnStaff {
+				own = append(own, x)
+			}
+		}
+		if len(own) == 0 {
+			return 0, false, false
+		}
+		hi, lo := headStep(c, own[0]), headStep(c, own[0])
+		for _, x := range own {
 			v := headStep(c, x)
 			if v > hi {
 				hi = v
@@ -4321,30 +4341,32 @@ func keyChangeSteps(c model.Clef, from, to model.KeySignature) (naturals, accide
 // it: as wide as the files they are actually set out in.
 func (e *engraver) columnAccidentalLead(clef model.Clef, col slot) float64 {
 	var notes []*model.Note
+	var steps []int
 	for _, v := range col.elems {
-		switch n := v.el.(type) {
-		case *model.Note:
-			notes = append(notes, n)
-		case *model.Chord:
-			notes = append(notes, n.Notes...)
-		}
+		ns, ss := e.stepsOf(clef, v.el)
+		notes, steps = append(notes, ns...), append(steps, ss...)
 	}
-	return e.accidentalLeadOf(clef, notes)
+	return e.accidentalLeadOf(notes, steps)
 }
 
 func (e *engraver) accidentalLead(clef model.Clef, el model.Element) float64 {
-	var notes []*model.Note
+	return e.accidentalLeadOf(e.stepsOf(clef, el))
+}
+
+// stepsOf is the notes of an element, with the step each sits at read
+// against clef: see chordSteps for a chord split between staves.
+func (e *engraver) stepsOf(clef model.Clef, el model.Element) ([]*model.Note, []int) {
 	switch n := el.(type) {
 	case *model.Note:
-		notes = []*model.Note{n}
+		return []*model.Note{n}, []int{e.noteStep(clef, n)}
 	case *model.Chord:
-		notes = n.Notes
+		return n.Notes, e.chordSteps(clef, n)
 	}
-	return e.accidentalLeadOf(clef, notes)
+	return nil, nil
 }
 
 // accidentalLeadOf is that room for a given set of notes.
-func (e *engraver) accidentalLeadOf(clef model.Clef, notes []*model.Note) float64 {
+func (e *engraver) accidentalLeadOf(notes []*model.Note, steps []int) float64 {
 	sp := e.opt.Spacings
 	width := func(n *model.Note) float64 {
 		if n.Accidental == model.NoAccidental {
@@ -4367,10 +4389,6 @@ func (e *engraver) accidentalLeadOf(clef model.Clef, notes []*model.Note) float6
 	// column whose accidentals step out into two or three files had the
 	// outer ones printed over whatever stood before it. See
 	// accidentalFiles.
-	steps := make([]int, len(notes))
-	for i, n := range notes {
-		steps[i] = e.noteStep(clef, n)
-	}
 	files := e.accidentalFiles(notes, steps)
 	shifts := accidentalShifts(files, func(i int) float64 { return width(notes[i]) })
 

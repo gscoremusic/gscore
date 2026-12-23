@@ -1176,3 +1176,30 @@ func TestADrawingSurvivesARoundTrip(t *testing.T) {
 		t.Errorf("came back as %+v", got)
 	}
 }
+
+// A chord split between two staves keeps each note on the staff it was
+// written on. The notes of a chord were saved with their pitches and none
+// of their own marks, and one chord with a stem through both hands' staves
+// came back with every note on the one staff.
+func TestAChordSplitBetweenStavesSurvivesTheFile(t *testing.T) {
+	s := viewScore()
+	q := model.Duration{Num: 1, Den: 4}
+	high := &model.Note{Pitch: model.Pitch{Step: model.StepC, Octave: 5}, Dur: q,
+		Marks: model.Marks{Cross: model.OnStaffAbove}}
+	low := &model.Note{Pitch: model.Pitch{Step: model.StepC, Octave: 3}, Dur: q}
+	v := s.Parts[0].Measures[0].Voices[0]
+	v.Elements = append(v.Elements, &model.Chord{Notes: []*model.Note{low, high}, Dur: q})
+
+	got := roundTrip(t, s)
+	els := got.Parts[0].Measures[0].Voices[0].Elements
+	back, ok := els[len(els)-1].(*model.Chord)
+	if !ok {
+		t.Fatalf("the chord came back as %T", els[len(els)-1])
+	}
+	if c := back.CrossOf(back.Notes[1]); c != model.OnStaffAbove {
+		t.Errorf("the top note came back written %v, want above", c)
+	}
+	if c := back.CrossOf(back.Notes[0]); c != model.OnOwnStaff {
+		t.Errorf("the bottom note came back written %v, want on its own staff", c)
+	}
+}
