@@ -100,6 +100,7 @@ func TestSavingInAPageWritesEveryFormat(t *testing.T) {
 		{"abc", "X:"},
 		{"musicxml", "<?xml"},
 		{"ly", "\\version"},
+		{"pmw", "@ Written by gscore"},
 	} {
 		h := served(t)
 		res := h.save("?as=" + tc.as)

@@ -114,7 +114,7 @@ test("every menu label still has its French", () => {
     ...[...html.matchAll(/class="menu-title">([^<]+)</g)],
   ].map((m) => m[1]);
   // A file format and a dynamic are the same word in every language.
-  const needsNone = /^(?:[pmf]{1,4}|PDF…|SVG…|MIDI…|ABC…|MusicXML…|MusicXML, compressed…|LilyPond…|GUIDO…)$/;
+  const needsNone = /^(?:[pmf]{1,4}|PDF…|SVG…|MIDI…|ABC…|MusicXML…|MusicXML, compressed…|LilyPond…|GUIDO…|PMW…)$/;
   const missing = [...new Set(labels)]
     .filter((l) => !needsNone.test(l) && !keys.has(l));
   assert.deepEqual(missing, [], "menu labels with no French");

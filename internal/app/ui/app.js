@@ -1640,6 +1640,9 @@ async function action(name) {
     case "save-guido":
       await exportAs("gmn", "text/plain", "GUIDO");
       break;
+    case "save-pmw":
+      await exportAs("pmw", "text/plain", "PMW");
+      break;
     case "save-audio":
       await recordAudio();
       break;

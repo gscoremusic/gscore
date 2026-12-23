@@ -195,7 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     /// from the plist, so the panel offers exactly what will open.
     private static var readableTypes: [UTType] {
         ["gscore", "abc", "mscz", "mscx", "musicxml", "mxl", "xml",
-         "nwc", "nwctxt", "musx", "gmn", "tab", "btab", "txt", "gp3", "gp4", "gp5", "ptb",
+         "nwc", "nwctxt", "musx", "gmn", "tab", "btab", "txt", "gp3", "gp4", "gp5", "ptb", "pmw",
          "maestro", "mid", "midi", "kar", "mei", "krn"].compactMap { UTType(filenameExtension: $0) }
     }
 

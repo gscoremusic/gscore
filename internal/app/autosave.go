@@ -511,7 +511,7 @@ func (s *Server) recover(id, into, password string) (string, error) {
 	app.forgetPDF()
 	app.setBook(scores, note.Filename, err)
 	app.password = password
-	app.adoptSymbols(bytes.NewReader(data), password)
+	app.adoptSymbols("copy.gscore", bytes.NewReader(data), password)
 	// What is on screen is not what is in the file: that is the whole
 	// reason it was kept.
 	app.unsaved = true

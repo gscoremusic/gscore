@@ -369,7 +369,7 @@ func NewBook(scores []*model.Score, filename string) *App {
 	// opened from the command line did not.
 	if filename != "" {
 		if f, err := os.Open(filename); err == nil {
-			app.adoptSymbols(f, "")
+			app.adoptSymbols(filename, f, "")
 			f.Close()
 		}
 	}
@@ -1666,7 +1666,7 @@ func (a *App) handleOpen(w http.ResponseWriter, r *http.Request) {
 		// And the drawings the file carries, for the same reason the
 		// other way in takes them: a score that refers to symbols the
 		// registry has not got is a score with holes in it.
-		a.adoptSymbols(bytesReader(body), password)
+		a.adoptSymbols(name, bytesReader(body), password)
 		// And its versions, which is the only place they are once the
 		// file has been handed over: a page has no disk to read them
 		// back from.

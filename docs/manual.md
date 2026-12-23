@@ -823,7 +823,7 @@ Petaluma with its chords in Petaluma Script.
 Reads: ABC, Finale `.musx` and the older `.mus`, GUIDO, MuseScore
 `.mscz`/`.mscx`, MusicXML (`.musicxml`, `.xml`, `.mxl`), NoteWorthy
 `.nwctxt`/`.nwc`, Guitar Pro (`.gp3`, `.gp4`, `.gp5`, and 7 and 8's `.gp`), Power Tab
-(`.ptb`, from Power Tab Editor 1.7), Sibelius (`.sib`, saved by Sibelius 3,
+(`.ptb`, from Power Tab Editor 1.7), Philip's Music Writer (`.pmw`), Sibelius (`.sib`, saved by Sibelius 3,
 or by Sibelius 8.6 to 2022.5), Maestro (`.maestro`), MEI (`.mei`, MEI 2013 to 5.1,
 every movement), Humdrum `**kern` (`.krn`, as KernScores keeps Bach, Mozart
 and Beethoven), MIDI (`.mid`, `.midi`, `.kar`),
@@ -847,7 +847,7 @@ the slurs and dynamics but at the risk of the parts being folded together.
 Without homr the glyphs are read.
 
 Writes: PDF, SVG, web page, MIDI, MusicXML (compressed or not), ABC,
-LilyPond, GUIDO, and audio as FLAC.
+LilyPond, GUIDO, Philip's Music Writer (`.pmw`), and audio as FLAC.
 
 An import never refuses a file. What it could not read is listed under
 <span class="menu-path">Help → Lines that could not be read</span>, and

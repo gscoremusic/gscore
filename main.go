@@ -59,6 +59,7 @@ import (
 	_ "github.com/stricaud/gscore/internal/format/musescore"
 	_ "github.com/stricaud/gscore/internal/format/musicxml"
 	_ "github.com/stricaud/gscore/internal/format/nwc"
+	_ "github.com/stricaud/gscore/internal/format/pmw"
 	_ "github.com/stricaud/gscore/internal/format/powertab"
 	_ "github.com/stricaud/gscore/internal/format/sibelius"
 	_ "github.com/stricaud/gscore/internal/format/smf"
@@ -781,6 +782,10 @@ func symbolsIn(path string) *symbol.Registry {
 		return nil
 	}
 	defer f.Close()
+	if !strings.EqualFold(filepath.Ext(path), ".gscore") {
+		// A file of another format that draws shapes of its own.
+		return format.SymbolsFor(path, f)
+	}
 	reg, err := gscorefmt.ReadSymbols(f)
 	if err != nil {
 		return nil

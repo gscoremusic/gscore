@@ -166,7 +166,7 @@ func (s *Server) reopenMovements(path string) (int, error) {
 		return 0, err
 	}
 	opened, _ := s.openMovements(path, scores, 1, func(next *App) {
-		next.adoptSymbols(bytes.NewReader(data), "")
+		next.adoptSymbols(path, bytes.NewReader(data), "")
 	})
 	return opened, nil
 }

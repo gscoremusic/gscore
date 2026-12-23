@@ -35,6 +35,7 @@ import (
 	"sync"
 
 	"github.com/stricaud/gscore/internal/model"
+	"github.com/stricaud/gscore/internal/symbol"
 )
 
 // Importer reads a score in some format.
@@ -45,6 +46,32 @@ type Importer interface {
 	Extensions() []string
 	// Import parses one score.
 	Import(r io.Reader) (*model.Score, error)
+}
+
+// SymbolReader is an importer whose files carry drawings of their own, the
+// way a .gscore carries its symbols: shapes the file defines and puts on
+// the music. They are read apart from the music, as a .gscore's are, into a
+// registry for the score to be drawn with and for the symbols list.
+type SymbolReader interface {
+	ReadSymbols(r io.Reader) (*symbol.Registry, error)
+}
+
+// SymbolsFor is the drawings a file carries, where its format has any:
+// nil for a format that has none, or a file with none in it.
+func SymbolsFor(filename string, r io.Reader) *symbol.Registry {
+	imp, err := ImporterFor(filename)
+	if err != nil {
+		return nil
+	}
+	sr, ok := imp.(SymbolReader)
+	if !ok {
+		return nil
+	}
+	reg, err := sr.ReadSymbols(r)
+	if err != nil || reg == nil || reg.Len() == 0 {
+		return nil
+	}
+	return reg
 }
 
 // Exporter writes a score in some format.

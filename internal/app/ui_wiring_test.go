@@ -743,7 +743,7 @@ func leaveInEnglish(s string) bool {
 	switch s {
 	case "Gscore", "pppp", "ppp", "pp", "p", "mp", "mf", "f", "ff", "fff",
 		"ffff", "sf", "PDF…", "SVG…", "MIDI…", "MusicXML…", "ABC…",
-		"LilyPond…", "GUIDO…", "Tab", "Common", "Marcato", "Staccato", "Tenuto",
+		"LilyPond…", "GUIDO…", "PMW…", "Tab", "Common", "Marcato", "Staccato", "Tenuto",
 		"Accent", "Crescendo", "Diminuendo", "Tremolo", "Coda", "Segno":
 		return true
 	}

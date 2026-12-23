@@ -272,6 +272,17 @@ type SymbolMark struct {
 	// somebody decided — "half again as big" — rather than what that came
 	// to on the day.
 	Scale float64 `json:",omitempty"`
+
+	// Pinned measures the offsets from the note itself — from the middle
+	// of its head across and from the staff's bottom line up and down —
+	// instead of from where the marks over or under it are stacked.
+	//
+	// For a drawing made to go with one note: a box round it, a bracket
+	// beside it, a dot level with its head. Stacked with the marks it would
+	// rise and fall with the stem and with every staccato put on, and land
+	// somewhere other than round the note it was drawn for. Files that draw
+	// on the music measure their drawings this way; PMW is one.
+	Pinned bool `json:",omitempty"`
 }
 
 // ScaleOr1 is how much larger this placement is drawn than the symbol was

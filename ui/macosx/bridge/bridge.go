@@ -59,6 +59,7 @@ import (
 	_ "github.com/stricaud/gscore/internal/format/musescore"
 	_ "github.com/stricaud/gscore/internal/format/musicxml"
 	_ "github.com/stricaud/gscore/internal/format/nwc"
+	_ "github.com/stricaud/gscore/internal/format/pmw"
 	_ "github.com/stricaud/gscore/internal/format/powertab"
 	_ "github.com/stricaud/gscore/internal/format/sibelius"
 	_ "github.com/stricaud/gscore/internal/format/smf"

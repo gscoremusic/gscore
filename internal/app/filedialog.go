@@ -429,7 +429,7 @@ func (a *App) openPathWith(path, password, reader string) error {
 	// And the drawings the file carries. Opening read the music and left
 	// the artwork in the zip: a symbol placed, sized and saved was gone
 	// the moment the score was opened again.
-	a.adoptSymbols(bytes.NewReader(data), password)
+	a.adoptSymbols(path, bytes.NewReader(data), password)
 	if isGscoreName(path) {
 		a.adoptVersions(data, password)
 	}

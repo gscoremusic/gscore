@@ -29,6 +29,7 @@ import (
 	_ "github.com/stricaud/gscore/internal/format/musescore"
 	_ "github.com/stricaud/gscore/internal/format/musicxml"
 	_ "github.com/stricaud/gscore/internal/format/nwc"
+	_ "github.com/stricaud/gscore/internal/format/pmw"
 )
 
 // The published API and the routes that answer it have to be the same list.

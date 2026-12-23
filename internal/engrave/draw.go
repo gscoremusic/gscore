@@ -5347,6 +5347,16 @@ func (e *engraver) drawArticulations(m *model.Marks, x float64, lo, hi int, stem
 		}
 	}
 	for _, sm := range m.Symbols {
+		if sm.Pinned {
+			// Measured from the note and the bottom line, and left out
+			// of the stack: a drawing made for this note. See
+			// model.SymbolMark.
+			e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
+				Name: sm.Name, X: x + sm.OffsetX, Y: e.y + e.staffH() + sm.OffsetY, Ref: ref,
+				Scale: sm.ScaleOr1(),
+			})
+			continue
+		}
 		// A nudge moves the symbol from where it would otherwise land. It
 		// carries the ref of the note it belongs to so that it can be
 		// selected, highlighted and dragged like anything else drawn.

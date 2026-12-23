@@ -55,6 +55,7 @@
         <string>nwc</string><string>nwctxt</string><string>tab</string><string>btab</string><string>txt</string>
         <string>gp3</string><string>gp4</string><string>gp5</string>
         <string>ptb</string>
+        <string>pmw</string>
         <string>dorico</string>
       </array>
     </dict>

@@ -29,6 +29,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/stricaud/gscore/internal/format"
 	gscorefmt "github.com/stricaud/gscore/internal/format/gscore"
 	"github.com/stricaud/gscore/internal/model"
 	"github.com/stricaud/gscore/internal/symbol"
@@ -689,10 +690,22 @@ func (a *App) handleImportSymbols(w http.ResponseWriter, r *http.Request) {
 // a symbol of the same name that happens to be in the registry from some
 // other score is a different drawing, and preferring it would redraw
 // somebody's music with a stranger's artwork.
-func (a *App) adoptSymbols(src io.Reader, password string) int {
-	incoming, err := gscorefmt.ReadSymbolsWithPassword(src, password)
-	if err != nil || incoming == nil {
-		return 0 // not a .gscore, or one with no drawings in it
+//
+// The same goes for a file in another format that draws shapes of its own,
+// as a PMW file does: name is what tells which reader to ask.
+func (a *App) adoptSymbols(name string, src io.Reader, password string) int {
+	var incoming *symbol.Registry
+	if isGscoreName(name) {
+		reg, err := gscorefmt.ReadSymbolsWithPassword(src, password)
+		if err != nil {
+			return 0
+		}
+		incoming = reg
+	} else {
+		incoming = format.SymbolsFor(name, src)
+	}
+	if incoming == nil {
+		return 0 // no drawings in it
 	}
 	n := 0
 	for _, name := range incoming.Names() {
