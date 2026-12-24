@@ -786,7 +786,8 @@ footer p { max-width: var(--wide); margin: 0 auto 6px; }
    Given a frame and a shadow because the editor's own background is nearly
    the colour of this page's: without an edge, a picture of a dark interface
    on a dark site reads as a hole rather than as a thing. */
-.sheet figure.shot {
+.sheet figure.shot,
+.sheet figure.music {
   margin: 1.8em 0;
 }
 .sheet figure.shot img {
@@ -797,10 +798,40 @@ footer p { max-width: var(--wide); margin: 0 auto 6px; }
   border-radius: 8px;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
 }
-.sheet figure.shot figcaption {
+.sheet figure.shot figcaption,
+.sheet figure.music figcaption {
   margin-top: 0.6em;
   font-size: 0.9rem;
   color: #5b6069;
   max-width: 72ch;
 }
-.sheet figure.shot figcaption b { color: #3b3f48; }
+.sheet figure.shot figcaption b,
+.sheet figure.music figcaption b { color: #3b3f48; }
+
+/* A few bars of music, or a diagram, rather than a screenshot. Drawn at
+   the width its img says, half its pixels, so that every example's staff
+   is the size of every other's and an example of four bars is not
+   stretched across the column with staves three lines of text high. On
+   white with a hairline, as paper; no shadow, since it is not a window. */
+.sheet figure.music img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  background: #fff;
+  border: 1px solid #e4e0d6;
+  border-radius: 4px;
+}
+/* Two examples to be compared, side by side while there is room, each
+   with a word over it saying which is which. */
+.sheet figure.music .pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1em 2em;
+  align-items: flex-end;
+}
+.sheet figure.music .pair > div > b {
+  display: block;
+  font-size: 0.85rem;
+  color: #3b3f48;
+  margin-bottom: 0.3em;
+}

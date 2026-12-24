@@ -329,6 +329,7 @@ const MESSAGES = {
   "Lines that could not be read": "Lignes qui n’ont pas pu être lues",
   "Lyrics": "Paroles",
   "Lyrics…": "Paroles…",
+  "Made with Gscore": "Fait avec Gscore",
   "Marcato": "Marcato",
   "Marcato down": "Marcato vers le bas",
   "Marcato up": "Marcato vers le haut",

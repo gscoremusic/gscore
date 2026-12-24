@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 372" width="760" height="372" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <title>How a score is built: a score holds parts, a part holds measures, a measure holds voices, and a voice holds notes, chords and rests. A pitch is a step, an octave and an alteration.</title>
+  <rect width="760" height="372" fill="#fff"/>
+  <g fill="none" stroke-width="1.5">
+    <!-- score -->
+    <rect x="10" y="10" width="740" height="252" rx="10" fill="#f4f1ea" stroke="#b9b2a3"/>
+    <!-- parts -->
+    <rect x="28" y="40" width="704" height="160" rx="8" fill="#fbfaf7" stroke="#c9c2b3"/>
+    <rect x="28" y="210" width="704" height="38" rx="8" fill="#fbfaf7" stroke="#c9c2b3"/>
+    <!-- measures -->
+    <rect x="46" y="70" width="470" height="118" rx="7" fill="#fff" stroke="#d6cfbf"/>
+    <rect x="528" y="70" width="190" height="118" rx="7" fill="#fff" stroke="#d6cfbf"/>
+    <!-- voices -->
+    <rect x="62" y="98" width="440" height="40" rx="6" fill="#fff8e6" stroke="#e2c98a"/>
+    <rect x="62" y="144" width="440" height="34" rx="6" fill="#fff8e6" stroke="#e2c98a"/>
+  </g>
+  <g fill="#2b2f36">
+    <text x="24" y="31" font-weight="bold">Score</text>
+    <text x="74" y="31" fill="#6d6862">— the whole piece: title, tempo, the parts in it</text>
+    <text x="42" y="61" font-weight="bold">Part</text>
+    <text x="80" y="61" fill="#6d6862">— one player: Flute</text>
+    <text x="42" y="234" font-weight="bold">Part</text>
+    <text x="80" y="234" fill="#6d6862">— Piano, and so on</text>
+    <text x="60" y="90" font-weight="bold">Measure 1</text>
+    <text x="542" y="90" font-weight="bold">Measure 2</text>
+    <text x="542" y="125" fill="#6d6862">and so on, one bar</text>
+    <text x="542" y="144" fill="#6d6862">after another</text>
+    <text x="74" y="123" font-weight="bold">Voice 1</text>
+    <text x="74" y="166" font-weight="bold">Voice 2</text>
+  </g>
+  <!-- elements -->
+  <g font-size="13" text-anchor="middle">
+    <g fill="#fff" stroke="#9a6b00" stroke-width="1.2">
+      <rect x="146" y="105" width="76" height="26" rx="13"/>
+      <rect x="230" y="105" width="76" height="26" rx="13"/>
+      <rect x="314" y="105" width="76" height="26" rx="13"/>
+      <rect x="398" y="105" width="76" height="26" rx="13"/>
+      <rect x="146" y="149" width="160" height="24" rx="12"/>
+      <rect x="314" y="149" width="160" height="24" rx="12"/>
+    </g>
+    <g fill="#7a5500">
+      <text x="184" y="123">note</text>
+      <text x="268" y="123">chord</text>
+      <text x="352" y="123">rest</text>
+      <text x="436" y="123">note</text>
+      <text x="226" y="166">note</text>
+      <text x="394" y="166">rest</text>
+    </g>
+  </g>
+  <!-- pitch -->
+  <g>
+    <text x="10" y="296" font-weight="bold" fill="#2b2f36">A pitch</text>
+    <text x="72" y="296" fill="#6d6862">is not a place on the staff, it is three things:</text>
+    <g fill="#fff" stroke="#9a6b00" stroke-width="1.2">
+      <rect x="10" y="312" width="150" height="46" rx="8"/>
+      <rect x="196" y="312" width="150" height="46" rx="8"/>
+      <rect x="382" y="312" width="150" height="46" rx="8"/>
+      <rect x="568" y="312" width="150" height="46" rx="8" fill="#2b2f36" stroke="#2b2f36"/>
+    </g>
+    <g text-anchor="middle">
+      <text x="85" y="332" font-size="12" fill="#6d6862">step</text>
+      <text x="85" y="350" font-size="16" font-weight="bold" fill="#2b2f36">E</text>
+      <text x="178" y="341" font-size="20" fill="#9a6b00">+</text>
+      <text x="271" y="332" font-size="12" fill="#6d6862">octave</text>
+      <text x="271" y="350" font-size="16" font-weight="bold" fill="#2b2f36">4</text>
+      <text x="364" y="341" font-size="20" fill="#9a6b00">+</text>
+      <text x="457" y="332" font-size="12" fill="#6d6862">alteration</text>
+      <text x="457" y="350" font-size="16" font-weight="bold" fill="#2b2f36">flat</text>
+      <text x="550" y="341" font-size="20" fill="#9a6b00">=</text>
+      <text x="643" y="332" font-size="12" fill="#d8d4c9">pitch</text>
+      <text x="643" y="350" font-size="16" font-weight="bold" fill="#fff">E♭4</text>
+    </g>
+  </g>
+</svg>

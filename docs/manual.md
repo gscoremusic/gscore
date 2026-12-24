@@ -10,18 +10,49 @@ per cent. This chapter is the other twenty, and it is meant to be dipped into
 rather than read straight through. Musical words are explained in the
 [index of musical terms](glossary.md).
 
+**In this chapter**
+
+- **Finding your way:** [the window](#the-window) ·
+  [the ideas it is built on](#the-ideas-it-is-built-on)
+- **Writing:** [writing music](#writing-music) · [marks](#marks) ·
+  [words, chord symbols, rehearsal marks](#words-chord-symbols-rehearsal-marks) ·
+  [lyrics](#lyrics) · [symbols](#symbols-nobodys-font-has) ·
+  [drawing](#drawing-on-the-score)
+- **Instruments:** [staves and parts](#staves-and-parts) ·
+  [guitar, tab and drums](#guitar-tab-and-drums) · [playing](#playing)
+- **The page:** [how the page is laid out](#how-the-page-is-laid-out) ·
+  [what the score remembers](#what-the-score-remembers-about-how-you-were-reading-it) ·
+  [reading aids](#reading-aids) · [templates](#templates) · [fonts](#fonts)
+- **Files:** [import and export](#import-and-export) ·
+  [several movements](#a-work-in-several-movements) ·
+  [work that was not saved](#work-that-was-not-saved)
+- **Further:** [analysis](#analysis) · [scripting](#scripting) ·
+  [settings and the keyboard](#settings-and-the-keyboard) ·
+  [the whole keyboard](#the-whole-keyboard)
+
 ## The window
 
-<ul class="plain">
+<figure class="shot">
+<img src="images/manual-window.png" alt="The Gscore window with a flute and
+piano score open, six numbered markers on it: 1 on the menu bar, 2 on the
+toolbox down the left, 3 on the music, 4 on the small round button beside the
+flute staff's name, 5 on the inspector down the right, 6 by the play and stop
+buttons and the clock.">
+<figcaption><b>The window.</b> The numbers are the list below.</figcaption>
+</figure>
+
+<ol class="steps">
+<li><b>Top — the menus.</b></li>
 <li><b>Left — the toolbox.</b> What you are about to write, and a zoom slider.</li>
-<li><b>Middle — the music.</b> With a strip of buttons down its left edge, one
-per staff, that jump to the end of that staff. (The score itself opens at the
-beginning, the way a document does; the buttons are for somebody who opened it
-to <i>add</i> to it.)</li>
+<li><b>Middle — the music.</b></li>
+<li><b>Down the music's left edge</b>, a button for each staff that jumps to
+the end of that staff. (The score itself opens at the beginning, the way a
+document does; the buttons are for somebody who opened it to <i>add</i> to
+it.)</li>
 <li><b>Right — the inspector.</b> What this score is, which tune of a book you
 are looking at, the staves, and the fingering for the note you are on.</li>
-<li><b>Top — the menus</b>, a play button and a clock.</li>
-</ul>
+<li><b>Top right — a play button and a clock.</b></li>
+</ol>
 
 Drum staves get a set of input pads, because a drum staff's lines name
 instruments rather than pitches and there is nothing on the page to tell you
@@ -39,6 +70,11 @@ you are writing — see [two voices on one staff](voices.md).
 **A pitch is a step, an octave and an alteration** — not a position on a
 staff. That is why transposing keeps your spelling, and why what *sounds* can
 differ from what is *printed*.
+
+<figure class="music">
+<img src="images/manual-model.svg" width="760" height="372" alt="Nested boxes. A score holds parts, Flute and Piano; a part holds measures, one after another; a measure holds voices, Voice 1 and Voice 2; a voice holds elements, each a note, a chord or a rest. Underneath: a step, E, plus an octave, 4, plus an alteration, flat, make the pitch E flat 4.">
+<figcaption><b>What a score is made of</b>, from the outside in, and what a pitch is made of.</figcaption>
+</figure>
 
 **The engraving holds no geometry.** Laying out a page is a pure function from
 music to shapes, measured in staff spaces rather than pixels. That is what
@@ -84,6 +120,11 @@ Choose a length, choose a pitch, press <kbd>Space</kbd>.
 | <kbd>0</kbd> | thirty-second |
 | <kbd>.</kbd> | dot what is selected — again for two dots, three, then none |
 
+<figure class="music">
+<img src="images/manual-lengths.png" width="678" height="161" alt="Eight notes in a row, from a whole note down to a thirty-second, with the key that writes each under it: 1, 2, 3, 4, 5, 8, 9, 0.">
+<figcaption><b>The lengths on the keys.</b> The digits run from long to short, with the dotted ones in between.</figcaption>
+</figure>
+
 <kbd>↑</kbd> and <kbd>↓</kbd> move the pitch a step; with <kbd>Shift</kbd>, an
 octave. <kbd>Enter</kbd> writes a rest of the current length.
 <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Space</kbd> adds another notehead to the note
@@ -101,6 +142,11 @@ a B flat and the next B in the bar is a B flat too, with nothing in front of
 it. Ask for a natural and you get a natural — once, on the note that needs
 it, not again on the two after it. A reminder you want anyway is what the
 brackets are for.
+
+<figure class="music">
+<img src="images/manual-accidentals.png" width="407" height="164" alt="Two bars. In the first, a B with a flat in front of it, a B with no sign, a B with a natural in front of it and a B with no sign; under them B flat, B flat, B natural, B natural. In the second bar a whole-note B with no sign.">
+<figcaption><b>A sign holds to the barline.</b> The second B is still flat and the fourth is still natural, with nothing printed in front of either. The barline clears them all.</figcaption>
+</figure>
 
 ### By typing
 
@@ -130,12 +176,25 @@ in front of it, because digits straight after a note are its octave. In a run
 flat inside a run is `_`; a note standing alone still takes `bb4`, because
 that is how everybody writes B flat.
 
+<figure class="music">
+<img src="images/manual-typing.png" width="301" height="172" alt="One bar: two quarter notes, C and E, then four eighth notes beamed together, F G A B. Under them what was typed: 4c e 8f g a b.">
+<figcaption><b><code>4ce 8fgab</code></b>, as it comes out. The <code>4</code> holds for the <code>e</code>; the <code>8</code> holds to the end.</figcaption>
+</figure>
+
 A line is read whole before anything is written, so a line with a mistake in
 it writes nothing, says what was wrong, and leaves your line in the box to
 fix. Everything one line writes is one undo.
 
 <span class="menu-path">Help → How to type music</span> is the full reference,
 generated from the parser, so it cannot go stale.
+
+<figure class="shot">
+<img src="images/dialog-typing.png" alt="The How to type music window,
+listing what can be typed for lengths, pitches, chords and marks, each with an
+example.">
+<figcaption><b>Help → How to type music.</b> Everything the typing bar
+understands, on one page.</figcaption>
+</figure>
 
 ### By script
 
@@ -153,6 +212,14 @@ happens when a note will not fit. On — the default — the overflow moves into
 the next bar and the arithmetic stays right, which is what makes typing music
 in feel like typing. Off, bars may be any length, which plenty of old music
 barred by phrase needs and no amount of correction will fix.
+
+<figure class="music">
+<div class="pair">
+<div><b>On</b><img src="images/manual-meter-on.png" width="360" height="106" alt="Two bars of four-four. The first has three quarter notes, C D E, and is short; the half note F begins the second bar, followed by G and A."></div>
+<div><b>Off</b><img src="images/manual-meter-off.png" width="276" height="106" alt="One bar of four-four holding five beats: C D E as quarters and a half note F."></div>
+</div>
+<figcaption><b>C D E, then a half note F, with three beats gone.</b> Kept to the meter, the F does not fit, so it goes into the next bar whole, never cut in two and tied behind your back. Not kept to it, the bar takes all five beats.</figcaption>
+</figure>
 
 A rest — or a note — can be made invisible: select it and choose
 <span class="menu-path">Edit → Invisible</span>. It keeps its room and its
@@ -211,6 +278,11 @@ through a nonuplet; on a selection, those notes become the group.
 stranger. A group that is beamed together gets no bracket, which is the rule
 in Gould and in every published score.
 
+<figure class="music">
+<img src="images/manual-tuplets.png" width="347" height="122" alt="Three triplets in a bar. Two groups of three eighth notes, each beamed, with only a 3 by the beam; then three quarter notes with a bracket and a 3 under them.">
+<figcaption><b>Beamed, a triplet needs only its number;</b> the beam already says which notes are in it. Quarters have no beam, so they get the bracket.</figcaption>
+</figure>
+
 A run that ran over the barline while you were writing it comes home when
 you make it a group. Three eighths take a beat and a half and a triplet of
 them takes one, so the third note — which had nowhere to go but the next bar
@@ -264,6 +336,11 @@ Most have a single key. All are in <span class="menu-path">Edit</span> or
 | Chord symbol | <kbd>c</kbd> |
 | Lyrics | <kbd>l</kbd> |
 
+<figure class="music">
+<img src="images/manual-marks.png" width="713" height="141" alt="Four bars showing a tie, a slur, an accent, a marcato, a staccato, a staccatissimo, a tenuto, a crescendo hairpin and a diminuendo hairpin, each with the key that writes it printed above it: T, S, !, ^, comma, apostrophe, colon, less-than, greater-than.">
+<figcaption><b>The marks with a key of their own</b>, and the key over each.</figcaption>
+</figure>
+
 Also on the menus: dynamics from `pppp` to `fff`; octave lines (8va, 8vb,
 15ma, 15mb); tremolos of one to four slashes, two-note tremolos, and an
 unmeasured buzz roll; first- and second-time repeat endings; barlines single,
@@ -290,6 +367,11 @@ again. Slashes sit on the middle line whatever note they were written as, and
 are not played. They come in from MusicXML, MuseScore and Finale files and go
 out to MusicXML the same way.
 
+<figure class="music">
+<img src="images/manual-slashes.png" width="405" height="138" alt="Two bars. The first has four stemless slashes on the middle line with the chords C and A minor over them; the second has slashes with stems, a dotted quarter, an eighth and a half, under the chords F and G7.">
+<figcaption><b>Fill with slashes</b>, in the first bar: a slash a beat, the chords kept. <b>Rhythmic slashes</b>, in the second: this rhythm, your voicing.</figcaption>
+</figure>
+
 **Noteheads.** <span class="menu-path">Edit → Notehead</span> draws the notes
 picked up — or the one notehead of a chord you clicked — with another shape:
 a cross, a circled cross, a plus, a circle round the notehead, a square, a
@@ -302,6 +384,11 @@ takes them off again; the accidental goes outside the brackets and the dots
 after them. Shapes and brackets come in from and go out to MusicXML, and come
 in from MuseScore.
 
+<figure class="music">
+<img src="images/manual-noteheads.png" width="879" height="368" alt="Thirteen notes on the middle line, each with a different notehead and its name under it: cross, circled cross, plus, circled, square, triangle, triangle down, diamond, struck, back struck, arrow up, arrow down, slash.">
+<figcaption><b>Edit → Notehead</b>, every shape on the menu.</figcaption>
+</figure>
+
 **Endings for any times through.** <span class="menu-path">Insert → Repeat →
 First time</span>, <span class="menu-path">Second time</span> and the rest put
 a bracket over the bars picked up, or over the bars a run of notes lies in.
@@ -309,6 +396,11 @@ a bracket over the bars picked up, or over the bars a run of notes lies in.
 the bracket is played — type 1, 3, 5 for the odd times and give the next
 bracket 2, 4. Click a bracket and press <kbd>Enter</kbd> to change its
 numbers, or <kbd>Backspace</kbd> to take it away.
+
+<figure class="music">
+<img src="images/manual-endings.png" width="494" height="133" alt="A repeated passage. The first bar is played every time; over the second, a bracket marked 1, 3, 5 ends in a repeat sign; over the third, a bracket marked 2, 4.">
+<figcaption><b>1, 3, 5 and 2, 4.</b> The odd times through take the first bracket and go back; the even ones take the second.</figcaption>
+</figure>
 
 **Copying a repeat sign.** A bar drawn as the one- or two-bar repeat sign has
 no notes on the page, so a click on it picks up the bar. Copy it and paste it
@@ -560,6 +652,11 @@ it goes or comes back.
 moves a notehead to the staff above or below while it keeps belonging to the
 line it is part of. The piano writing that needs it is the reason it exists.
 
+<figure class="music">
+<img src="images/manual-crossstaff.png" width="463" height="259" alt="A piano grand staff, two bars. In the first, a run of eighth notes in the left hand starts on the bass staff and climbs onto the treble staff, under one beam between the staves. In the second, two half-note chords whose lower notes are on the bass staff and upper notes on the treble staff, each joined by one stem.">
+<figcaption><b>A left hand that climbs into the right hand's room</b>, in the first bar, and stays one beamed figure. In the second, a chord split between the staves is still one chord, with one stem.</figcaption>
+</figure>
+
 **Parts** are the separate documents the score is printed as, one per stand.
 The menu builds itself from the score; a score with none offers to make them,
 and <span class="menu-path">File → Page setup…</span> has a per-part section
@@ -579,6 +676,11 @@ fingerings onto; **Tab transposition…** handles an instrument that sounds
 somewhere other than where it reads. Notes move between strings with
 <span class="menu-path">Staff → Move note to the string above / below</span>.
 
+<figure class="music">
+<img src="images/manual-tab.png" width="530" height="248" alt="Two bars of eighth notes in G major on a treble staff, and under it a six-line guitar tab staff with the same notes written as fret numbers.">
+<figcaption><b>Tablature below this staff.</b> One line of music, written twice and held once.</figcaption>
+</figure>
+
 <span class="menu-path">Insert → Tab</span> carries the marks: hammer-on,
 pull-off, slide up and down, bends of a semitone or a whole tone, bend and
 release, pre-bend, vibrato and wide vibrato, palm mute, let ring, natural,
@@ -589,6 +691,11 @@ pitches. Each pad shows the notehead its drum is written with — an x for the
 cymbals, a circled x for the open hi-hat, a triangle for the cowbell — and the
 letter that types it: while the cursor is on a drum staff, the letters type
 the kit, the bass drum, snare and hi-hat on the keys under your fingers.
+
+<figure class="music">
+<img src="images/manual-drums.png" width="303" height="171" alt="One bar on a percussion staff. Eight hi-hat notes with x noteheads above the staff, stems up and beamed, with the snare drum on beats two and four in the third space; below, stems down, the bass drum in the bottom space.">
+<figcaption><b>A drum staff.</b> The lines name drums, not pitches: hi-hat over the top line, snare in the third space, bass drum at the bottom. Hands stem up, feet stem down.</figcaption>
+</figure>
 
 | On a drum staff | |
 |---|---|
@@ -700,6 +807,15 @@ distance it sets. Every change redraws the page at once. If you have opinions
 about engraving, this is where they go; if you do not, the defaults are
 Bravura's own and you can leave it alone for ever.
 
+<figure class="shot">
+<img src="images/readme-engraving.png" alt="The Engraving window open on its
+Slurs and ties page: a list of pages down the left, and on the right each
+measurement with its value and a small picture of a slur or tie with the
+distance it sets drawn in red.">
+<figcaption><b>Score → Engraving…</b>, on the page for slurs and ties. The red
+in each picture is the distance the number beside it sets.</figcaption>
+</figure>
+
 What you set there is the score's own and is saved in its file. To use the
 same measurements in other scores, **Save as a profile…** keeps them under a
 name, on your machine: the score then follows the profile, and so does any
@@ -736,6 +852,14 @@ a bar that is not drawn is a bar you cannot click in, and on for the printed
 part, because a player counting fourteen empty bars is a player who loses
 count. The print and export dialogs ask for it separately for that reason.
 
+<figure class="music">
+<div class="pair">
+<div><b>Off</b><img src="images/manual-multirest-off.png" width="854" height="106" alt="Eight bars: a whole note, six bars of whole rests, and a whole note."></div>
+<div><b>On</b><img src="images/manual-multirest-on.png" width="431" height="125" alt="The same music in three bars: a whole note, one wide bar with a thick bar across the middle line and a 6 over it, and a whole note."></div>
+</div>
+<figcaption><b>Six bars of rest, drawn as they are and counted as one.</b></figcaption>
+</figure>
+
 ## What the score remembers about how you were reading it
 
 A `.gscore` file carries the drawing options it was saved with: pages or
@@ -768,6 +892,14 @@ monitor — so it stays with you, as the interface scale does.
 ## Reading aids
 
 These change what *you* see. None of them changes the music.
+
+<figure class="shot">
+<img src="images/colours-and-beats.png" alt="The same score as before with
+every notehead coloured by its note name, and a small blue arrow over every
+beat of every bar.">
+<figcaption><b>Note colours and the metronome marking, both on.</b> The music
+is the same music; only what is drawn over it has changed.</figcaption>
+</figure>
 
 - **Note colours…** — a colour per note name. C sharp takes C's colour; every
   octave matches; it is kept both as your own default and in the score you
@@ -818,9 +950,23 @@ lays the score out again, and the PDF carries the fonts it was set in. The
 choice is saved with the score. The **Lead Sheet** template starts in
 Petaluma with its chords in Petaluma Script.
 
+<figure class="music">
+<div class="pair">
+<div><b>Bravura</b><img src="images/manual-font-bravura.png" width="438" height="138" alt="Two bars of a lead sheet in F with the chords Fmaj7, Dm7, Gm7 and C7, drawn in Bravura: engraved noteheads and clef, chord names in the score's own type."></div>
+<div><b>Petaluma</b><img src="images/manual-font-petaluma.png" width="441" height="139" alt="The same two bars in Petaluma, which looks written with a pen, the chord names in Petaluma Script, a matching hand."></div>
+</div>
+<figcaption><b>The same two bars in each music font.</b> The handwritten one is
+wider, so the bars are spaced again to fit it.</figcaption>
+</figure>
+
 ## Import and export
 
-Reads: ABC, Finale `.musx` and the older `.mus`, GUIDO, MuseScore
+<figure class="music">
+<img src="images/manual-formats.svg" width="760" height="552" alt="What Gscore opens and what it writes. Opens with File, Open: ABC, Dorico, Finale, GUIDO, Guitar Pro, Humdrum, LilyPond, Maestro, MEI, MIDI, MuseScore, MusicXML, NoteWorthy, Philip&rsquo;s Music Writer, Power Tab, Sibelius and ASCII tab. Imports with File, Import: PDF and scans or photographs of pages. Writes with File, Export: PDF, SVG, a web page, MIDI, MusicXML, ABC, LilyPond, GUIDO, Philip&rsquo;s Music Writer and FLAC audio. Its own files are .gscore.">
+<figcaption><b>In and out at a glance.</b> The detail, and what each reader leaves behind, is below.</figcaption>
+</figure>
+
+Reads: ABC, Dorico (`.dorico`), Finale `.musx` and the older `.mus`, GUIDO, LilyPond (`.ly`), MuseScore
 `.mscz`/`.mscx`, MusicXML (`.musicxml`, `.xml`, `.mxl`), NoteWorthy
 `.nwctxt`/`.nwc`, Guitar Pro (`.gp3`, `.gp4`, `.gp5`, and 7 and 8's `.gp`), Power Tab
 (`.ptb`, from Power Tab Editor 1.7), Philip's Music Writer (`.pmw`), Sibelius (`.sib`, saved by Sibelius 3,
@@ -965,6 +1111,14 @@ finds an entry anywhere on the bar and points at it.
 and lets you change any of them: click Change and press the keys you would
 rather use. Only your changes are stored, so the defaults can improve under
 you rather than being frozen to whatever Gscore did the day you first ran it.
+
+<figure class="shot">
+<img src="images/dialog-shortcuts.png" alt="The Keyboard shortcuts window,
+listing the writing commands: Space writes the note the palette is showing,
+Enter a rest of the same length, and so on, each with a Change button.">
+<figcaption><b>Help → Keyboard shortcuts.</b> Every binding, grouped by what
+it is for.</figcaption>
+</figure>
 
 ### The whole keyboard
 

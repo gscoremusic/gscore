@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 552" width="760" height="552" font-family="Helvetica, Arial, sans-serif" font-size="14">
+<title>What Gscore opens and what it writes. It opens seventeen score formats directly, and PDFs and pictures of pages through File, Import. It writes PDF, SVG, a web page, MIDI, MusicXML, ABC, LilyPond, GUIDO, PMW and FLAC audio, and keeps its own work in .gscore.</title>
+<rect width="760" height="552" fill="#fff"/>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9a6b00"/></marker></defs>
+<text x="10" y="30" font-weight="bold" fill="#2b2f36">Opens</text>
+<text x="62" y="30" fill="#6d6862">with File → Open</text>
+<text x="750" y="30" font-weight="bold" fill="#2b2f36" text-anchor="end">Writes</text>
+<text x="750" y="46" fill="#6d6862" font-size="12" text-anchor="end">with File → Export</text>
+<rect x="10" y="56" width="250" height="20" rx="5" fill="#fbfaf7" stroke="#d6cfbf"/>
+<text x="20" y="71" fill="#2b2f36">ABC</text>
+<text x="250" y="71" fill="#8a8478" font-size="12" text-anchor="end">.abc</text>
+<rect x="10" y="80" width="250" height="20" rx="5" fill="#fbfaf7" stroke="#d6cfbf"/>
+<text x="20" y="95" fill="#2b2f36">Dorico</text>
+<text x="250" y="95" fill="#8a8478" font-size="12" text-anchor="end">.dorico</text>
+<rect x="10" y="104" width="250" height="20" rx="5" fill="#fbfaf7" stroke="#d6cfbf"/>
+<text x="20" y="119" fill="#2b2f36">Finale</text>
+<text x="250" y="119" fill="#8a8478" font-size="12" text-anchor="end">.musx .mus</text>
+<rect x="10" y="128" width="250" height="20" rx="5" fill="#fbfaf7" stroke="#d6cfbf"/>
+<text x="20" y="143" fill="#2b2f36">GUIDO</text>
+<text x="250" y="143" fill="#8a8478" font-size="12" text-anchor="end">.gmn</text>
+<rect x="10" y="152" width="250" height="20" rx="5" fill="#fbfaf7" stroke="#d6cfbf"/>
+<text x="20" y="167" fill="#2b2f36">Guitar Pro</text>
+<text x="250" y="167" fill="#8a8478" font-size="12" text-anchor="end">.gp3 .gp4 .gp5 .gp</text>
+<rect x="10" y="176" width="250" height="20" rx="5" fill="#fbfaf7" stroke="#d6cfbf"/>
+<text x="20" y="191" fill="#2b2f36">Humdrum</text>
+<text x="250" y="191" fill="#8a8478" font-size="12" text-anchor="end">.krn</text>
+<rect x="10" y="200" width="250" height="20" rx="5" fill="#fbfaf7" stroke="#d6cfbf"/>
+<text x="20" y="215" fill="#2b2f36">LilyPond</text>
+<text x="250" y="215" fill="#8a8478" font-size="12" text-anchor="end">.ly</text>
+<rect x="10" y="224" width="250" height="20" rx="5" fill="#fbfaf7" stroke="#d6cfbf"/>
+<text x="20" y="239" fill="#2b2f36">Maestro</text>
+<text x="250" y="239" fill="#8a8478" font-size="12" text-anchor="end">.maestro</text>
+<rect x="10" y="248" width="250" height="20" rx="5" fill="#fbfaf7" stroke="#d6cfbf"/>
+<text x="20" y="263" fill="#2b2f36">MEI</text>
+<text x="250" y="263" fill="#8a8478" font-size="12" text-anchor="end">.mei</text>
+<rect x="10" y="272" width="250" height="20" rx="5" fill="#fbfaf7" stroke="#d6cfbf"/>
+<text x="20" y="287" fill="#2b2f36">MIDI</text>
+<text x="250" y="287" fill="#8a8478" font-size="12" text-anchor="end">.mid .kar</text>
+<rect x="10" y="296" width="250" height="20" rx="5" fill="#fbfaf7" stroke="#d6cfbf"/>
+<text x="20" y="311" fill="#2b2f36">MuseScore</text>
+<text x="250" y="311" fill="#8a8478" font-size="12" text-anchor="end">.mscz .mscx</text>
+<rect x="10" y="320" width="250" height="20" rx="5" fill="#fbfaf7" stroke="#d6cfbf"/>
+<text x="20" y="335" fill="#2b2f36">MusicXML</text>
+<text x="250" y="335" fill="#8a8478" font-size="12" text-anchor="end">.musicxml .mxl</text>
+<rect x="10" y="344" width="250" height="20" rx="5" fill="#fbfaf7" stroke="#d6cfbf"/>
+<text x="20" y="359" fill="#2b2f36">NoteWorthy</text>
+<text x="250" y="359" fill="#8a8478" font-size="12" text-anchor="end">.nwc .nwctxt</text>
+<rect x="10" y="368" width="250" height="20" rx="5" fill="#fbfaf7" stroke="#d6cfbf"/>
+<text x="20" y="383" fill="#2b2f36">Philip's Music Writer</text>
+<text x="250" y="383" fill="#8a8478" font-size="12" text-anchor="end">.pmw</text>
+<rect x="10" y="392" width="250" height="20" rx="5" fill="#fbfaf7" stroke="#d6cfbf"/>
+<text x="20" y="407" fill="#2b2f36">Power Tab</text>
+<text x="250" y="407" fill="#8a8478" font-size="12" text-anchor="end">.ptb</text>
+<rect x="10" y="416" width="250" height="20" rx="5" fill="#fbfaf7" stroke="#d6cfbf"/>
+<text x="20" y="431" fill="#2b2f36">Sibelius</text>
+<text x="250" y="431" fill="#8a8478" font-size="12" text-anchor="end">.sib</text>
+<rect x="10" y="440" width="250" height="20" rx="5" fill="#fbfaf7" stroke="#d6cfbf"/>
+<text x="20" y="455" fill="#2b2f36">ASCII tab</text>
+<text x="250" y="455" fill="#8a8478" font-size="12" text-anchor="end">.tab .txt</text>
+<text x="10" y="488" font-weight="bold" fill="#2b2f36">Imports</text>
+<text x="70" y="488" fill="#6d6862">with File → Import</text>
+<rect x="10" y="498" width="250" height="20" rx="5" fill="#fff" stroke="#c9c2b3" stroke-dasharray="4 3"/>
+<text x="20" y="513" fill="#2b2f36">PDF</text>
+<text x="250" y="513" fill="#8a8478" font-size="12" text-anchor="end">.pdf</text>
+<rect x="10" y="522" width="250" height="20" rx="5" fill="#fff" stroke="#c9c2b3" stroke-dasharray="4 3"/>
+<text x="20" y="537" fill="#2b2f36">Scans, photos</text>
+<text x="250" y="537" fill="#8a8478" font-size="12" text-anchor="end">.png .jpg</text>
+<rect x="330" y="210" width="120" height="100" rx="12" fill="#2b2f36"/>
+<text x="390.0" y="254" fill="#fff" font-size="18" font-weight="bold" text-anchor="middle">Gscore</text>
+<text x="390.0" y="276" fill="#d8d4c9" font-size="12" text-anchor="middle">saves as .gscore</text>
+<path d="M266,260.0 L324,260.0" stroke="#9a6b00" stroke-width="2" fill="none" marker-end="url(#arr)"/>
+<path d="M266,520 L378.0,520 Q390.0,520 390.0,508 L390.0,316" stroke="#9a6b00" stroke-width="2" stroke-dasharray="5 4" fill="none" marker-end="url(#arr)"/>
+<rect x="500" y="140" width="250" height="20" rx="5" fill="#fff8e6" stroke="#e2c98a"/>
+<text x="510" y="155" fill="#2b2f36">PDF</text>
+<rect x="500" y="164" width="250" height="20" rx="5" fill="#fff8e6" stroke="#e2c98a"/>
+<text x="510" y="179" fill="#2b2f36">SVG</text>
+<rect x="500" y="188" width="250" height="20" rx="5" fill="#fff8e6" stroke="#e2c98a"/>
+<text x="510" y="203" fill="#2b2f36">Web page</text>
+<rect x="500" y="212" width="250" height="20" rx="5" fill="#fff8e6" stroke="#e2c98a"/>
+<text x="510" y="227" fill="#2b2f36">MIDI</text>
+<rect x="500" y="236" width="250" height="20" rx="5" fill="#fff8e6" stroke="#e2c98a"/>
+<text x="510" y="251" fill="#2b2f36">MusicXML</text>
+<rect x="500" y="260" width="250" height="20" rx="5" fill="#fff8e6" stroke="#e2c98a"/>
+<text x="510" y="275" fill="#2b2f36">ABC</text>
+<rect x="500" y="284" width="250" height="20" rx="5" fill="#fff8e6" stroke="#e2c98a"/>
+<text x="510" y="299" fill="#2b2f36">LilyPond</text>
+<rect x="500" y="308" width="250" height="20" rx="5" fill="#fff8e6" stroke="#e2c98a"/>
+<text x="510" y="323" fill="#2b2f36">GUIDO</text>
+<rect x="500" y="332" width="250" height="20" rx="5" fill="#fff8e6" stroke="#e2c98a"/>
+<text x="510" y="347" fill="#2b2f36">Philip's Music Writer</text>
+<rect x="500" y="356" width="250" height="20" rx="5" fill="#fff8e6" stroke="#e2c98a"/>
+<text x="510" y="371" fill="#2b2f36">Audio</text>
+<text x="740" y="371" fill="#8a8478" font-size="12" text-anchor="end">FLAC</text>
+<path d="M456,260.0 L494,260.0" stroke="#9a6b00" stroke-width="2" fill="none" marker-end="url(#arr)"/>
+</svg>

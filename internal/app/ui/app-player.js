@@ -81,6 +81,11 @@ async function applyPlayerMode(opt) {
   // Nothing writes any more, so a click on the staff is not an edit.
   state.readOnly = true;
 
+  // The link back to gscore.music stays, except on gscore.music's own
+  // front page, where the music is the page and a link to it goes nowhere.
+  // Another site's page cannot be looked into, and keeps it.
+  if (frontPageFrame()) $("#made-with")?.remove();
+
   if (opt.bare) {
     // With no transport to press, the score itself is the button.
     $("#canvas-wrap").addEventListener("click", () => {
@@ -89,6 +94,19 @@ async function applyPlayerMode(opt) {
     $("#canvas-wrap").style.cursor = "pointer";
   }
   if (opt.loop) state.loop = true;
+}
+
+// frontPageFrame says this player is the music on gscore.music's front page:
+// framed by a page of this site, at its root.
+function frontPageFrame(win) {
+  const w = win || window;
+  try {
+    if (w.top === w) return false;
+    const top = w.top.location;
+    return top.host === w.location.host && /^\/(index\.html)?$/.test(top.pathname);
+  } catch (e) {
+    return false; // somebody else's page
+  }
 }
 
 // loadFromURL opens a score named in the address, so a page can point at one.

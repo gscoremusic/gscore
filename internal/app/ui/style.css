@@ -1701,6 +1701,37 @@ body.player .transport { margin: 0 0 0 auto; }
 body.player.bare #menubar { display: none; }
 body.player.bare { grid-template-rows: 1fr; }
 
+/* The link back to gscore.music under music shown on another page. In the
+   player's bar, at the left where the editor's mark was, level with the
+   play button; with no bar, small in the bottom corner, where it is over
+   the margin and not the music. Quiet either way: the page is about the
+   piece, and this only says where it was drawn. */
+#made-with { display: none; }
+body.player #made-with {
+  display: block;
+  position: fixed;
+  top: 7px;
+  left: 10px;
+  z-index: 5;
+  font-size: calc(11px * var(--ui-scale));
+  line-height: 1.45;
+  color: var(--muted);
+  text-decoration: none;
+}
+body.player #made-with:hover { color: var(--ink); text-decoration: underline; }
+/* On the paper, which stays white in the dark theme too. */
+body.player.bare #made-with {
+  color: #6d6862;
+  top: auto;
+  left: auto;
+  bottom: 3px;
+  right: 6px;
+  padding: 0 3px;
+  background: rgba(255, 255, 255, 0.8);
+  border-radius: 2px;
+}
+body.player.bare #made-with:hover { color: #1c1a18; }
+
 /* ---- fingering charts ---- */
 
 /* A covered hole is filled and an open one is not, which is how every chart

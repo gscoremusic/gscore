@@ -40,6 +40,11 @@ bar, and leaves the score and a play button. `player=bare` takes away the play
 button too: the score itself is then the button, and clicking it starts and
 stops the music.
 
+Either way a small "Made with Gscore" sits with the music, in the bar beside
+the play button or, with no bar, in the bottom corner. It goes to
+[gscore.music](https://gscore.music/) in a tab of its own, so a reader who
+wants to know what drew the score can find out and still keep your page.
+
 The difference matters more than it sounds. A disabled menu bar is still a
 menu bar; somebody who came to listen reads it as "this is a program" and
 starts looking for what they are supposed to do. Player mode is a page with
