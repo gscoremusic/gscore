@@ -1143,9 +1143,13 @@ async function listenOnce() {
   playedNote(write, false);
 }
 
-// voiceTick is the mark beside the menu entry.
+// voiceTick is the mark beside the menu entries: Play notes in…, which is
+// on for a keyboard too, and Sing or whistle notes in, which is the
+// microphone alone.
 function voiceTick() {
   playInTick();
+  const el = $("#voice-tick");
+  if (el) el.textContent = voiceIn.on ? "✓" : "";
 }
 
 // setupVoice wires the bar's own controls.

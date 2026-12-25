@@ -795,6 +795,10 @@ microphone or the headphones change. Headphones are best, so that the
 microphone does not hear the click. The window opens on what you chose last,
 and the mark beside the menu entry says something is listening.
 
+<span class="menu-path">Help → Sing or whistle notes in</span> skips the
+window: it starts the microphone one note at a time, with the octave you
+last chose, and choosing it again stops it.
+
 ## How the page is laid out
 
 <span class="menu-path">File → Page setup…</span> sets the paper, and it is

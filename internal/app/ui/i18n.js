@@ -1340,6 +1340,7 @@ const MESSAGES = {
   "Write with the mouse": "Écrire à la souris",
   "Write with the keyboard": "Écrire au clavier",
   "Write your first score…": "Écrire votre première partition…",
+  "Sing or whistle notes in": "Saisir en chantant ou en sifflant",
   "Write your first score": "Écrire votre première partition",
   "This guide walks you through writing the first four bars of <i>Black and Tan Fantasy</i>, by Bub Miley and Duke Ellington, for piano. It takes about ten minutes.": "Ce guide vous fait écrire les quatre premières mesures de <i>Black and Tan Fantasy</i>, de Bub Miley et Duke Ellington, pour piano. Comptez une dizaine de minutes.",
   "You can drag this panel out of the way by its top edge. Made a mistake? {k:undo} takes it back.": "Ce panneau se déplace en le tirant par son bord supérieur. Une erreur ? {k:undo} l’annule.",
