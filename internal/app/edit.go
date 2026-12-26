@@ -27,6 +27,7 @@ import (
 	"github.com/stricaud/gscore/internal/format"
 	"github.com/stricaud/gscore/internal/format/abc"
 	"github.com/stricaud/gscore/internal/model"
+	"github.com/stricaud/gscore/internal/smufl"
 )
 
 // Editing happens on the server, against the model, not in the browser against
@@ -2787,6 +2788,13 @@ func parseMeter(v string) (model.TimeSignature, error) {
 			sym = model.TimeCut
 		}
 	}
+	// A part of a beat over the whole ones, which is printed as the
+	// fraction beside the figure: 4^1/2/4, 4½/4 and 4.5/4 are all four
+	// and a half over four.
+	if t, ok, err := fractionalMeter(v); ok || err != nil {
+		t.Symbol = sym
+		return t, err
+	}
 	n, d, ok := strings.Cut(v, "/")
 	if !ok {
 		return model.TimeSignature{}, editError(
@@ -2799,6 +2807,93 @@ func parseMeter(v string) (model.TimeSignature, error) {
 			`a meter looks like 4/4, or C for common time and C| for cut`)
 	}
 	return model.TimeSignature{Beats: beats, BeatValue: value, Symbol: sym}, nil
+}
+
+// fractionalMeter reads a meter with a part of a beat over its whole ones,
+// and says whether that is what it was.
+//
+// Three ways of typing one, because all three are what somebody looking
+// at a 4½ over a 4 would type: 4^1/2/4, the fraction spelt out; 4½/4, the
+// character; and 4.5/4, the arithmetic. Only the fractions the music fonts
+// have a glyph for — a quarter, a half, three quarters, a third, two
+// thirds — since the point of the meter is the fraction printed beside
+// the figure, and one that cannot be printed is refused rather than
+// turned into something else.
+func fractionalMeter(v string) (model.TimeSignature, bool, error) {
+	bad := func() (model.TimeSignature, bool, error) {
+		return model.TimeSignature{}, true, editError(
+			`a part of a beat is written 4^1/2/4, 4½/4 or 4.5/4, and is a ` +
+				`quarter, a half, three quarters, a third or two thirds`)
+	}
+	glyphs := map[string][2]int{"¼": {1, 4}, "½": {1, 2}, "¾": {3, 4}, "⅓": {1, 3}, "⅔": {2, 3}}
+	decimals := map[string][2]int{"25": {1, 4}, "5": {1, 2}, "75": {3, 4}}
+	var whole string
+	var frac [2]int
+	var value string
+	switch {
+	case strings.Contains(v, "^"):
+		w, rest, _ := strings.Cut(v, "^")
+		parts := strings.Split(rest, "/")
+		if len(parts) != 3 {
+			return bad()
+		}
+		fn, e1 := strconv.Atoi(strings.TrimSpace(parts[0]))
+		fd, e2 := strconv.Atoi(strings.TrimSpace(parts[1]))
+		if e1 != nil || e2 != nil {
+			return bad()
+		}
+		whole, frac, value = w, [2]int{fn, fd}, parts[2]
+	default:
+		n, d, ok := strings.Cut(v, "/")
+		if !ok {
+			return model.TimeSignature{}, false, nil
+		}
+		found := false
+		for g, f := range glyphs {
+			if strings.HasSuffix(n, g) {
+				whole, frac, found = strings.TrimSuffix(n, g), f, true
+			}
+		}
+		if !found {
+			w, dec, ok := strings.Cut(n, ".")
+			if !ok {
+				return model.TimeSignature{}, false, nil
+			}
+			f, known := decimals[strings.TrimRight(dec, "0")]
+			if !known {
+				return bad()
+			}
+			whole, frac = w, f
+		}
+		value = d
+	}
+	// A fraction that is a whole number of the smaller kind is still the
+	// one glyph: 2/4 of a beat is a half.
+	if g := gcdInt(frac[0], frac[1]); g > 1 {
+		frac = [2]int{frac[0] / g, frac[1] / g}
+	}
+	beats := 0
+	if w := strings.TrimSpace(whole); w != "" {
+		var err error
+		if beats, err = strconv.Atoi(w); err != nil || beats < 0 {
+			return bad()
+		}
+	}
+	bv, err := strconv.Atoi(strings.TrimSpace(value))
+	if err != nil || bv <= 0 || smufl.FractionGlyph(frac[0], frac[1]) == "" {
+		return bad()
+	}
+	return model.TimeSignature{Beats: beats, BeatValue: bv, FracNum: frac[0], FracDen: frac[1]}, true, nil
+}
+
+func gcdInt(a, b int) int {
+	for b != 0 {
+		a, b = b, a%b
+	}
+	if a < 0 {
+		return -a
+	}
+	return a
 }
 
 // handleTempo sets the metronome mark.

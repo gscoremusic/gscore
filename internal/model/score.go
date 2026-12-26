@@ -127,7 +127,18 @@ type TimeSignature struct {
 	// that two signatures can still be compared with ==, which is how a
 	// change of meter is noticed.
 	Groups string `json:",omitempty"`
+	// FracNum and FracDen are a part of a beat the bar has over Beats:
+	// the half of 4½/4, a bar of four quarters and an eighth, written with
+	// the ½ beside the 4 because that is how it is counted — four beats
+	// and a short one — and not as the 9/8 of the same length, which is
+	// counted in dotted quarters. Zero for every meter that is a whole
+	// number of beats.
+	FracNum int `json:",omitempty"`
+	FracDen int `json:",omitempty"`
 }
+
+// Fractional says the meter has a part of a beat over its whole ones.
+func (t TimeSignature) Fractional() bool { return t.FracDen > 0 && t.FracNum > 0 }
 
 // GroupSizes is the groups of a composite meter as numbers — 3, 2, 2 — or
 // nil for a meter that is not one.
@@ -177,6 +188,9 @@ func (t TimeSignature) BarDuration() Duration {
 	if t.BeatValue == 0 {
 		return Duration{0, 1}
 	}
+	if t.Fractional() {
+		return Duration{t.Beats*t.FracDen + t.FracNum, t.BeatValue * t.FracDen}.Reduced()
+	}
 	return Duration{t.Beats, t.BeatValue}.Reduced()
 }
 
@@ -202,7 +216,10 @@ func (t TimeSignature) BeatUnit() Duration {
 	if t.BeatValue == 0 {
 		return Duration{Num: 1, Den: 4}
 	}
-	if t.Beats%3 == 0 && t.Beats > 3 {
+	// A bar with a part of a beat over is counted in the beat it names:
+	// 6½/8 is six eighths and a sixteenth, not two dotted quarters and
+	// something left.
+	if t.Beats%3 == 0 && t.Beats > 3 && !t.Fractional() {
 		return Duration{Num: 3, Den: t.BeatValue}.Reduced()
 	}
 	return Duration{Num: 1, Den: t.BeatValue}
@@ -231,6 +248,10 @@ func (t TimeSignature) BeatsPerBar() int {
 func (t TimeSignature) String() string {
 	if t.Groups != "" {
 		return fmt.Sprintf("%s/%d", t.Groups, t.BeatValue)
+	}
+	if t.Fractional() {
+		// Written the way it is typed: 4^1/2/4 is four and a half over four.
+		return fmt.Sprintf("%d^%d/%d/%d", t.Beats, t.FracNum, t.FracDen, t.BeatValue)
 	}
 	return fmt.Sprintf("%d/%d", t.Beats, t.BeatValue)
 }

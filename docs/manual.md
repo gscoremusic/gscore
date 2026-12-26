@@ -243,6 +243,13 @@ real when you write in it, and a score does not pick up a stray empty bar just
 for having been looked at. Neither happens on a printed page, where a short
 bar is short on purpose.
 
+A meter with half a beat over, such as **4½ over 4** (four quarters and an
+eighth), is typed in <span class="menu-path">Insert → Time signature from
+here…</span> → **Type a meter…** as `4^1/2/4`, `4½/4` or `4.5/4`. It is
+printed with the ½ beside the 4 and the bar counted in quarters. A quarter,
+three quarters, a third and two thirds of a beat work the same way (`7^1/4/8`,
+`3^2/3/4`); those are the fractions music fonts have signs for.
+
 <span class="menu-path">Score → Pickup measure…</span> sets an anacrusis: the
 bar is left short and bar *one* becomes the first full bar, so the numbering
 matches a published edition.

@@ -3683,7 +3683,7 @@ func (e *engraver) prefixWidth(p *model.Part, at int) float64 {
 	if sym != "" {
 		w += e.font.Advance(sym)
 	} else {
-		w += math.Max(e.glyphRunWidth(num), e.glyphRunWidth(den))
+		w += e.figuresWidth(shown, num, den)
 	}
 	return w + sp.AfterTimeSignature
 }
@@ -3699,7 +3699,7 @@ func (e *engraver) meterWidth(t model.TimeSignature) float64 {
 	if sym != "" {
 		return e.font.Advance(sym) + sp.AfterTimeSignature
 	}
-	return math.Max(e.glyphRunWidth(num), e.glyphRunWidth(den)) + sp.AfterTimeSignature
+	return e.figuresWidth(t, num, den) + sp.AfterTimeSignature
 }
 
 // meterShown says whether a meter is drawn where it takes effect.
@@ -4322,7 +4322,7 @@ func (e *engraver) signatureAt(p *model.Part, index int) (signatureChange, float
 		if sym != "" {
 			w += e.font.Advance(sym) + sp.AfterTimeSignature
 		} else {
-			w += math.Max(e.glyphRunWidth(num), e.glyphRunWidth(den)) + sp.AfterTimeSignature
+			w += e.figuresWidth(*changeTo, num, den) + sp.AfterTimeSignature
 		}
 	}
 	if w > 0 {
@@ -5676,6 +5676,84 @@ func (e *engraver) drawTimeSignature(p *model.Part, t model.TimeSignature, x flo
 
 // placeTimeSignature draws one meter at x, wherever it is called for: at the
 // head of a system or in the middle of a line where the meter changes.
+// figuresWidth is how wide a meter's two rows of figures are drawn, as
+// placeTimeSignature draws them: centred on each other, or for a meter with
+// a part of a beat over, the beat value under the whole beats and the
+// fraction standing out beside them.
+func (e *engraver) figuresWidth(t model.TimeSignature, num, den []string) float64 {
+	if t.Fractional() && len(num) > 0 {
+		return e.fractionalFigures(t, num, den, 0, 0, false)
+	}
+	return math.Max(e.glyphRunWidth(num), e.glyphRunWidth(den))
+}
+
+// The fraction of a fractional meter, built from the font's own figures
+// drawn small and its fraction slash: the numerator up and to the left,
+// the denominator down and to the right, each clear of the slash. The
+// font's single-glyph halves and quarters set the lower figure hard
+// against the slash, which at the size a meter is printed reads as one
+// blot.
+const (
+	fractionFigureScale = 0.58 // of a meter's own figures
+	fractionSlashScale  = 0.72
+	fractionRise        = 0.48 // how far above the row's middle the numerator sits
+	fractionDrop        = 0.46 // and below it, the denominator
+	fractionTuck        = 0.48 // how far each figure reaches under the slash's box
+	fractionGap         = -0.1 // between the whole beats and the fraction
+)
+
+// fractionalFigures lays out a meter with a part of a beat over: the whole
+// beats, the fraction beside them, and the beat value under the whole
+// beats. It says how wide that is, and draws it when told to.
+func (e *engraver) fractionalFigures(t model.TimeSignature, num, den []string,
+	x, y float64, draw bool) float64 {
+	digits := num[:len(num)-1]
+	dw := e.glyphRunWidth(digits)
+	bw := e.glyphRunWidth(den)
+	// The whole beats over the beat value, centred on each other; with no
+	// whole beats, the beat value under the fraction.
+	at := x + math.Max(0, (bw-dw)/2)
+	put := func(name string, gx, gy, scale float64) float64 {
+		if draw {
+			g := Glyph{Name: name, X: gx, Y: gy}
+			if scale != 1 {
+				g.Size = 4 * scale
+			}
+			e.lay.Glyphs = append(e.lay.Glyphs, g)
+		}
+		return e.font.Advance(name) * scale
+	}
+	top := y + stepY(6)
+	for _, n := range digits {
+		at += put(n, at, top, 1)
+	}
+	if len(digits) > 0 {
+		at += fractionGap
+	}
+	from := at
+	for _, n := range smufl.DigitGlyphs(t.FracNum) {
+		at += put(n, at, top-fractionRise, fractionFigureScale)
+	}
+	at -= fractionTuck
+	at += put("timeSigFractionalSlash", at, top, fractionSlashScale)
+	at -= fractionTuck
+	for _, n := range smufl.DigitGlyphs(t.FracDen) {
+		at += put(n, at, top+fractionDrop, fractionFigureScale)
+	}
+	end := at
+	under := x + math.Max(0, (dw-bw)/2)
+	if len(digits) == 0 {
+		under = from + math.Max(0, (end-from-bw)/2)
+	}
+	if draw {
+		bx := under
+		for _, n := range den {
+			bx += put(n, bx, y+stepY(2), 1)
+		}
+	}
+	return math.Max(end, under+bw) - x
+}
+
 func (e *engraver) placeTimeSignature(t model.TimeSignature, x float64) float64 {
 	if !meterShown(t) {
 		return x
@@ -5685,6 +5763,9 @@ func (e *engraver) placeTimeSignature(t model.TimeSignature, x float64) float64 
 	if sym != "" {
 		e.lay.Glyphs = append(e.lay.Glyphs, Glyph{Name: sym, X: x, Y: e.y + stepY(4)})
 		return x + e.font.Advance(sym) + sp.AfterTimeSignature
+	}
+	if t.Fractional() && len(num) > 0 {
+		return x + e.fractionalFigures(t, num, den, x, e.y, true) + sp.AfterTimeSignature
 	}
 
 	nw, dw := e.glyphRunWidth(num), e.glyphRunWidth(den)

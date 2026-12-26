@@ -666,7 +666,35 @@ func TimeSignatureGlyphs(t model.TimeSignature) (num, den []string, symbol strin
 		}
 		return num, DigitGlyphs(t.BeatValue), ""
 	}
+	if t.Fractional() {
+		// The whole beats and the part of one beside them: 4½ over 4. No
+		// whole beats is the fraction alone.
+		if t.Beats > 0 {
+			num = DigitGlyphs(t.Beats)
+		}
+		return append(num, FractionGlyph(t.FracNum, t.FracDen)), DigitGlyphs(t.BeatValue), ""
+	}
 	return DigitGlyphs(t.Beats), DigitGlyphs(t.BeatValue), ""
+}
+
+// FractionGlyph is the glyph a part of a beat is written with in a time
+// signature, and empty for one the fonts have no glyph for: SMuFL draws a
+// quarter, a half, three quarters, a third and two thirds, and nothing
+// else, which is why those are the only ones a meter can be given.
+func FractionGlyph(num, den int) string {
+	switch [2]int{num, den} {
+	case [2]int{1, 2}:
+		return "timeSigFractionHalf"
+	case [2]int{1, 4}:
+		return "timeSigFractionQuarter"
+	case [2]int{3, 4}:
+		return "timeSigFractionThreeQuarters"
+	case [2]int{1, 3}:
+		return "timeSigFractionOneThird"
+	case [2]int{2, 3}:
+		return "timeSigFractionTwoThirds"
+	}
+	return ""
 }
 
 // DigitGlyphs spells a number in the figures a time signature is set in.

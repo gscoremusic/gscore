@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/stricaud/gscore/internal/model"
 )
@@ -317,6 +318,9 @@ type partDoc struct {
 	TimeSym string `json:"timeSymbol,omitempty"`
 	// TimeGroups is how a composite meter adds up: "3+2+2".
 	TimeGroups string `json:"timeGroups,omitempty"`
+	// TimeFraction is the part of a beat a bar has over its beats: "1/2"
+	// for 4½/4. See model.TimeSignature.FracNum.
+	TimeFraction string `json:"timeFraction,omitempty"`
 	// Transpose is how far below what is printed this staff sounds, written
 	// the way MusicXML writes it so the two agree.
 	Transpose *transposeDoc `json:"transpose,omitempty"`
@@ -344,6 +348,8 @@ type staffMeterDoc struct {
 	Beat       int    `json:"beatValue"`
 	TimeSym    string `json:"timeSymbol,omitempty"`
 	TimeGroups string `json:"timeGroups,omitempty"`
+	// TimeFraction is as for partDoc.
+	TimeFraction string `json:"timeFraction,omitempty"`
 }
 
 type transposeDoc struct {
@@ -375,6 +381,8 @@ type measureDoc struct {
 	// TimeGroups is how a composite meter adds up: "3+2+2". See
 	// model.TimeSignature.Groups.
 	TimeGroups string `json:"timeGroups,omitempty"`
+	// TimeFraction is as for partDoc.
+	TimeFraction string `json:"timeFraction,omitempty"`
 
 	// Tempo is a new speed written over this bar, held until another says
 	// otherwise. Absent means the bar carries on at whatever it was given.
@@ -963,6 +971,7 @@ func encodeScore(s *model.Score) *scoreDoc {
 			Beat:         p.Time.BeatValue,
 			TimeSym:      timeSymNames[p.Time.Symbol],
 			TimeGroups:   p.Time.Groups,
+			TimeFraction: fractionText(p.Time),
 			Abbreviation: p.Abbreviation,
 			StaffLines:   p.StaffLines,
 			Divisi:       p.Divisi,
@@ -972,6 +981,7 @@ func encodeScore(s *model.Score) *scoreDoc {
 			pd.Meters = append(pd.Meters, staffMeterDoc{
 				Bar: sm.Bar + 1, Beats: sm.Time.Beats, Beat: sm.Time.BeatValue,
 				TimeSym: timeSymNames[sm.Time.Symbol], TimeGroups: sm.Time.Groups,
+				TimeFraction: fractionText(sm.Time),
 			})
 		}
 		if !p.Transpose.IsZero() {
@@ -993,6 +1003,7 @@ func encodeScore(s *model.Score) *scoreDoc {
 				md.Beats, md.Beat = m.Time.Beats, m.Time.BeatValue
 				md.TimeSym = timeSymNames[m.Time.Symbol]
 				md.TimeGroups = m.Time.Groups
+				md.TimeFraction = fractionText(*m.Time)
 			}
 			if m.Tempo != nil {
 				md.Tempo = &tempoDoc{
@@ -1479,21 +1490,24 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 			Divisi:       pd.Divisi,
 			ChordStaff:   pd.ChordStaff,
 		}
+		readFraction(&p.Time, pd.TimeFraction)
 		if p.Time.BeatValue == 0 {
 			p.Time = model.TimeSignature{Beats: 4, BeatValue: 4}
 		}
 		for _, sd := range pd.Meters {
-			if sd.Beat <= 0 || sd.Beats <= 0 {
+			if sd.Beat <= 0 || (sd.Beats <= 0 && sd.TimeFraction == "") {
 				continue // a meter of no length counts nothing
 			}
 			bar := sd.Bar - 1
 			if bar < 0 {
 				bar = 0
 			}
-			p.Meters = append(p.Meters, model.StaffMeter{Bar: bar, Time: model.TimeSignature{
+			t := model.TimeSignature{
 				Beats: sd.Beats, BeatValue: sd.Beat,
 				Symbol: timeSymValues[sd.TimeSym], Groups: sd.TimeGroups,
-			}})
+			}
+			readFraction(&t, sd.TimeFraction)
+			p.Meters = append(p.Meters, model.StaffMeter{Bar: bar, Time: t})
 		}
 		sort.SliceStable(p.Meters, func(i, j int) bool { return p.Meters[i].Bar < p.Meters[j].Bar })
 		if t := pd.Transpose; t != nil {
@@ -1518,6 +1532,7 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 					Symbol: timeSymValues[md.TimeSym],
 					Groups: md.TimeGroups,
 				}
+				readFraction(m.Time, md.TimeFraction)
 			}
 			if td := md.Tempo; td != nil {
 				unit := model.Duration{Num: 1, Den: 4}
@@ -2000,4 +2015,29 @@ func (s *slurEnds) UnmarshalJSON(b []byte) error {
 	}
 	*s = slurEnds(n)
 	return nil
+}
+
+// fractionText is the part of a beat a meter has over its beats, written
+// "1/2", and nothing for a meter that has none.
+func fractionText(t model.TimeSignature) string {
+	if !t.Fractional() {
+		return ""
+	}
+	return strconv.Itoa(t.FracNum) + "/" + strconv.Itoa(t.FracDen)
+}
+
+// readFraction puts the part of a beat back on a meter. One that does not
+// read as a fraction is left off, and the meter is its whole beats: a bar
+// a little short is something the file still opens with.
+func readFraction(t *model.TimeSignature, s string) {
+	if s == "" {
+		return
+	}
+	n, d, ok := strings.Cut(s, "/")
+	num, e1 := strconv.Atoi(strings.TrimSpace(n))
+	den, e2 := strconv.Atoi(strings.TrimSpace(d))
+	if !ok || e1 != nil || e2 != nil || num <= 0 || den <= 0 || num >= den {
+		return
+	}
+	t.FracNum, t.FracDen = num, den
 }

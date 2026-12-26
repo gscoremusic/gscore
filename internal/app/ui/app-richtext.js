@@ -831,7 +831,8 @@ async function setTimeDialog(at) {
   if (typed) {
     meter = await ask({
       title: "Time signature", label: "Meter", value: now,
-      note: "Written as 7/8. C is common time and C| is cut time.",
+      note: "Written as 7/8. C is common time and C| is cut time. " +
+            "Four and a half beats is 4^1/2/4 or 4.5/4, printed 4½ over 4.",
     });
     if (meter === null || meter === "") return;
   } else if (result.startsWith("picked:")) {
