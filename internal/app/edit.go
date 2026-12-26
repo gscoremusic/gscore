@@ -6011,6 +6011,9 @@ func parseChordSymbol(s string) *model.ChordSymbol {
 	if i := strings.IndexByte(rest, '/'); i >= 0 {
 		quality, bass = rest[:i], rest[i+1:]
 	}
+	// The triangle of a major seventh has no key of its own, and ^ is how
+	// lead-sheet programs have always had it typed: F^7#11 is FΔ7♯11.
+	quality = strings.ReplaceAll(quality, "^", "Δ")
 	return &model.ChordSymbol{Root: root, Quality: quality, Bass: bass}
 }
 

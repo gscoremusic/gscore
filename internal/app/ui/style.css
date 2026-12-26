@@ -1000,6 +1000,8 @@ body.native #menubar { padding-left: 12px; }
 #chord-image { max-height: 160px; max-width: 100%; }
 #chord-image svg { max-height: 160px; max-width: 100%; display: block; }
 #chord-opts { display: flex; gap: 18px; margin: 4px 0 10px; }
+.chord-signs { display: flex; gap: 4px; margin: 6px 0 2px; }
+.chord-signs button { min-width: calc(28px * var(--ui-scale)); padding: 2px 6px; font-size: calc(15px * var(--ui-scale)); }
 #chord-opts label { display: flex; align-items: center; gap: 6px; }
 #chord-form .small { margin: 4px 0 10px; }
 

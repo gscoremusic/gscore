@@ -1550,6 +1550,18 @@ async function chordSymbolDialog() {
   };
   name.addEventListener("input", later);
   frets.addEventListener("input", draw);
+  // The signs no keyboard has, put in where the cursor is.
+  const signs = $$("#chord-signs [data-sign]");
+  const putSign = (ev) => {
+    const sign = ev.currentTarget.dataset.sign;
+    const at = name.selectionStart ?? name.value.length;
+    const to = name.selectionEnd ?? at;
+    name.value = name.value.slice(0, at) + sign + name.value.slice(to);
+    name.focus();
+    name.setSelectionRange(at + sign.length, at + sign.length);
+    later();
+  };
+  signs.forEach((b) => b.addEventListener("click", putSign));
   // Turning the diagram on with nothing in the field asks for the shape of
   // whatever has been typed.
   const onFrame = async () => {
@@ -1568,6 +1580,7 @@ async function chordSymbolDialog() {
       frets.removeEventListener("input", draw);
       useFrame.removeEventListener("change", onFrame);
       useName.removeEventListener("change", draw);
+      signs.forEach((b) => b.removeEventListener("click", putSign));
       resolve(dlg.returnValue);
     };
     dlg.addEventListener("close", done);

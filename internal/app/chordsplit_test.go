@@ -119,3 +119,16 @@ func TestANaturalIsTypedAsAnEqualsSign(t *testing.T) {
 		}
 	}
 }
+
+func TestACaretIsTheTriangleOfAMajorSeventh(t *testing.T) {
+	c := parseChordSymbol("F^7#11")
+	if c.Root != "F" || c.Quality != "Δ7#11" {
+		t.Errorf("F^7#11 read as %q %q, want F and Δ7#11", c.Root, c.Quality)
+	}
+	// Played as the major seventh it is, not as something unknown.
+	want := qualityTones("maj7")
+	got := qualityTones("Δ7#11")
+	if len(got) < len(want) {
+		t.Errorf("Δ7#11 sounds %v, want at least the major seventh %v", got, want)
+	}
+}

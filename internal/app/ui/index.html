@@ -3495,6 +3495,19 @@
     <label for="chord-name">Chord</label>
     <input type="text" id="chord-name" autocomplete="off" placeholder="Am7"
            spellcheck="false">
+    <!-- The signs a lead sheet writes that no keyboard has. Each button puts
+         its sign where the cursor is in the name. ^ typed is the triangle
+         too, the way lead-sheet programs have always had it typed. -->
+    <div id="chord-signs" class="chord-signs">
+      <button type="button" data-sign="Δ" title="Major seventh (or type ^)">Δ</button>
+      <button type="button" data-sign="-" title="Minor">−</button>
+      <button type="button" data-sign="ø" title="Half-diminished">ø</button>
+      <button type="button" data-sign="°" title="Diminished">°</button>
+      <button type="button" data-sign="♭" title="Flat">♭</button>
+      <button type="button" data-sign="♯" title="Sharp">♯</button>
+      <button type="button" data-sign="(" title="Open bracket">(</button>
+      <button type="button" data-sign=")" title="Close bracket">)</button>
+    </div>
     <!-- The picture is put into the page rather than loaded as an image.
          An image is a document of its own and the page's fonts do not
          reach into it, so the sharp of C#7 — a glyph of the music font —

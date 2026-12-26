@@ -292,7 +292,9 @@ func chordVoicing(c *model.ChordSymbol) []int {
 // qualityTones is the notes of a quality, or of the longest beginning of
 // it that is known; a triad where nothing of it is.
 func qualityTones(q string) []analysis.Tone {
-	q = strings.NewReplacer("♯", "#", "♭", "b", "Δ", "maj7", "ø", "m7b5", "°", "dim").
+	// Δ7 before Δ: the triangle is the major seventh already, and read
+	// sign by sign FΔ7 came out as maj77.
+	q = strings.NewReplacer("♯", "#", "♭", "b", "Δ7", "maj7", "Δ", "maj7", "ø", "m7b5", "°", "dim").
 		Replace(strings.TrimSpace(q))
 	for n := len(q); n > 0; n-- {
 		if t, ok := analysis.ChordTones(q[:n]); ok {
