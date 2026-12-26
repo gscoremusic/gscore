@@ -446,7 +446,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 		e.drawMeasureRepeat(b, start, x)
 		_, right := e.barlineRoom(b.m.RightBarline)
 		x = e.barlineAt(end, right)
-		e.drawBarline(b.m.RightBarline, x)
+		e.drawBarline(e.barStyle(part, b.index, b.m), x)
 		e.lay.Barlines = append(e.lay.Barlines, BarlinePos{
 			Part: e.partIndex, Measure: b.index, X: x,
 			Top: e.y, Bottom: e.y + e.staffH(),
@@ -591,13 +591,20 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 			reach = at
 		}
 	}
+	// In a polymetric score the bar's own meter is nobody's, and the change
+	// somebody can take away is the staff's: see staffMeter.
+	timeChange := b.m.Time != nil
+	if e.score.Polymetric() {
+		_, timeChange = e.staffMeter(part, b.index)
+		timeChange = timeChange && b.index > 0
+	}
 	hit := Hit{
 		Part: e.partIndex, Measure: b.index,
 		XMin: start, XMax: reach, StaffTop: e.y,
 		StaffHeight: e.staffH(),
 		Clef:        e.clef.String(),
 		KeyChange:   b.m.Key != nil,
-		TimeChange:  b.m.Time != nil,
+		TimeChange:  timeChange,
 		Fifths:      part.KeyAt(b.index).Fifths,
 		Beats:       part.TimeAt(b.index).Beats,
 		Full:        barIsFull(part, b),
@@ -710,7 +717,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 	// The bar drawn past the end of the music has no barline: it is not a
 	// bar of the piece until something is written in it.
 	if !b.ahead {
-		e.drawBarline(b.m.RightBarline, x)
+		e.drawBarline(e.barStyle(part, b.index, b.m), x)
 		e.lay.Barlines = append(e.lay.Barlines, BarlinePos{
 			Part: e.partIndex, Measure: b.index, X: x,
 			Top: e.y, Bottom: e.y + e.staffH(),

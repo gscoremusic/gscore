@@ -2511,6 +2511,11 @@
 <dialog id="timesig">
   <h2>Time signature</h2>
   <p class="small" id="timesig-where">Pick the one you want to see on the staff.</p>
+  <!-- A meter for one staff while the others go on in theirs: an alto in
+       5/4 over a bass in 4/4. Ticked already in a score that is like that,
+       since there a meter for everybody is the exception. -->
+  <label class="small" id="timesig-staff-row"><input type="checkbox" id="timesig-staff">
+    <span>Only this staff — the others keep their own meter</span></label>
   <div id="timesig-grid"></div>
   <form method="dialog" class="ask-buttons">
     <button value="cancel" type="submit" formnovalidate>Cancel</button>

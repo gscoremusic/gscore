@@ -241,7 +241,7 @@ func (a *App) handleFret(w http.ResponseWriter, r *http.Request) {
 
 	// It may now be in a later bar than the one written to, so the answer
 	// says where it actually is and the caret follows it there.
-	landed, idx := findElement(p, measIdx, vi, note)
+	landed, idx := a.placed(p, measIdx, vi, note)
 	writeJSON(w, map[string]any{
 		"status": "ok", "measure": landed, "at": idx - 1,
 		"pitch": pitch.String(), "string": str, "fret": fret,

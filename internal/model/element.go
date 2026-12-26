@@ -537,6 +537,20 @@ type Marks struct {
 	// a measure.
 	TieStart, TieStop bool
 
+	// Carried says this element is the rest of the one before it, cut off
+	// where the bar it is in ends and not where the note does.
+	//
+	// It is how a polymetric score holds a note across a barline that is
+	// another staff's: the bars every staff shares are the stretches
+	// between anybody's barlines, so a half note on the alto that runs
+	// over the bass's barline is two quarters tied, and this is the
+	// second. Marked, rather than being a tie like any other, so that
+	// when the barlines move — a staff changes meter and the bars are
+	// cut again — the pieces are put back together first and cut where
+	// the new barlines are. A tie somebody wrote is never undone that
+	// way, because it was never marked.
+	Carried bool `json:",omitempty"`
+
 	// TieDir forces which way the tie leaving this element arcs, where the
 	// engraver's own answer is not the one wanted.
 	//

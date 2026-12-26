@@ -761,14 +761,30 @@ async function setTimeDialog(at) {
        <span>${escapeHTML(m.label)}</span>
      </button>`).join("");
 
+  // For this staff alone, or for every staff. Alone where the score already
+  // has staves in meters of their own: there a meter for everybody is the
+  // rare thing.
+  const alone = $("#timesig-staff");
+  if (alone) alone.checked = !!state.info?.polymetric;
+  const staffName = state.info?.parts?.[part]?.name || `staff ${part + 1}`;
+
   // Say where it takes effect. A meter changed from bar nine looks exactly
   // like a meter that did nothing, if nothing says which bar it was.
   const where = $("#timesig-where");
-  if (where) {
+  const sayWhere = () => {
+    if (!where) return;
+    if (alone?.checked) {
+      where.textContent = measure > 0
+        ? `From the bar of ${staffName} that bar ${barNumberOf(measure)} is in, on that staff alone.`
+        : `For the whole piece, on ${staffName} alone.`;
+      return;
+    }
     where.textContent = measure > 0
       ? `From bar ${barNumberOf(measure)} to the end, on every staff.`
       : "For the whole piece, on every staff.";
-  }
+  };
+  sayWhere();
+  if (alone) alone.onchange = sayWhere;
   const hitHere = state.hits.find(
     (h) => h.part === part && h.measure === measure);
   const removeBtn = $("#timesig-remove");
@@ -793,10 +809,14 @@ async function setTimeDialog(at) {
   });
   $("#timesig-other").onclick = null;
 
+  const onlyHere = !!alone?.checked;
+  if (alone) alone.onchange = null;
+
   if (result === "remove") {
     const q = new URLSearchParams({
       part: String(part), at: String(measure), time: "none",
     });
+    if (onlyHere) q.set("staff", "1");
     const res = await fetch("/api/staff?" + q.toString(), { method: "POST" });
     if (!res.ok) {
       status((await res.text()).trim());
@@ -821,12 +841,19 @@ async function setTimeDialog(at) {
 
   const p = new URLSearchParams({ part: String(part), time: meter });
   if (measure > 0) p.set("at", String(measure));
+  if (onlyHere) p.set("staff", "1");
   const res = await fetch("/api/staff?" + p.toString(), { method: "POST" });
   if (!res.ok) {
     status("Could not set the meter: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
+  if (onlyHere) {
+    status(measure > 0
+      ? `${meter} on ${staffName}, from its bar that bar ${barNumberOf(measure)} is in`
+      : `${meter} on ${staffName}`);
+    return;
+  }
   status(measure > 0
     ? `${meter} from bar ${barNumberOf(measure)}, on every staff`
     : `${meter}, on every staff`);

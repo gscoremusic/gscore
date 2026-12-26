@@ -131,6 +131,9 @@ func (p *Part) Clone() *Part {
 		return nil
 	}
 	out := *p
+	// Its own: a meter changed on the staff must not change it in the copy
+	// that undo is holding.
+	out.Meters = append([]StaffMeter(nil), p.Meters...)
 	out.Measures = make([]*Measure, len(p.Measures))
 	for i, m := range p.Measures {
 		out.Measures[i] = m.Clone()

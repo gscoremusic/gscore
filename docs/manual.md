@@ -671,6 +671,20 @@ line it is part of. The piano writing that needs it is the reason it exists.
 <figcaption><b>A left hand that climbs into the right hand's room</b>, in the first bar, and stays one beamed figure. In the second, a chord split between the staves is still one chord, with one stem.</figcaption>
 </figure>
 
+**Staves in different meters**: an alto in 5/4 over a second saxophone in
+7/4 and a bass in 4/4, all on the same quarter note. Put the cursor on a
+staff, choose <span class="menu-path">Insert → Time signature from here…</span>
+(or click the staff's meter), tick **Only this staff** and pick the meter.
+That staff then counts its own bars and the others keep theirs. Each staff
+draws its own barlines solid, and where another staff's bar ends a dashed line
+runs through it, so you can see where the others are. Each staff numbers its
+own bars above itself. A change of meter on one staff, such as the bass going
+into 2/4 for a bar, moves only that staff's barlines. A note held over a dashed
+line is drawn as two notes tied across it, as such scores are written by hand.
+If the barlines move later, the two halves are joined again and cut where the
+new line falls. Once one staff has a meter of its own, the time signature
+window opens with **Only this staff** already ticked.
+
 **Parts** are the separate documents the score is printed as, one per stand.
 The menu builds itself from the score; a score with none offers to make them,
 and <span class="menu-path">File → Page setup…</span> has a per-part section

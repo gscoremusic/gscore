@@ -1303,6 +1303,7 @@ const MESSAGES = {
   "Two notes — two beams": "Deux notes — deux barres",
   "Two slashes": "Deux barres",
   "Type a meter…": "Saisir une mesure…",
+  "Only this staff — the others keep their own meter": "Cette portée seulement — les autres gardent leur propre mesure",
   "Type music here": "Saisissez la musique ici",
   "Type the music": "Saisir la musique",
   "Type the music in, at the cursor": "Saisir la musique, au curseur",

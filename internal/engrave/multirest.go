@@ -163,7 +163,14 @@ func followsMultiRest(parts []*model.Part, at int) bool {
 // end of the bar it is written at, and a bar that ends a movement is where
 // the page starts again. None of the three survives being counted instead
 // of drawn, so none of them is ever part of a run.
+//
+// Nor does any bar of a staff in a meter of its own. Its bars are not the
+// score's, so a run of the score's bars would begin and end in the middle
+// of the staff's own and the count over it would be of nobody's.
 func barKeepsItsPlace(p *model.Part, at int) bool {
+	if len(p.Meters) > 0 {
+		return false
+	}
 	if at >= len(p.Measures) {
 		return true
 	}

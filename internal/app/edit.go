@@ -405,7 +405,7 @@ func (a *App) handleInsert(w http.ResponseWriter, r *http.Request) {
 		if v.Duration().Cmp(was) > 0 {
 			spill(p, measIdx)
 		}
-		part, idx := findElement(p, measIdx, vi, el)
+		part, idx := a.placed(p, measIdx, vi, el)
 		out := map[string]any{
 			"status": "ok", "measure": part, "at": idx, "index": idx,
 			"replaced": true,
@@ -438,13 +438,68 @@ func (a *App) handleInsert(w http.ResponseWriter, r *http.Request) {
 
 	// The element may now be in a later measure than the one written to, so
 	// the answer says where it actually is and the cursor follows it there.
-	part, idx := findElement(p, measIdx, vi, el)
+	part, idx := a.placed(p, measIdx, vi, el)
 	out := map[string]any{
 		"status": "ok", "measure": part, "at": idx, "index": idx,
 		"voice": vi,
 	}
 	addSounding(out, p, el)
 	writeJSON(w, out)
+}
+
+// staffMeter sets or takes away a meter on a staff of a polymetric score,
+// or makes a score polymetric by giving one staff a meter of its own.
+//
+// Asked with staff=1 it is that staff alone: the alto in 5/4 while the bass
+// goes on in 4/4. Asked without, in a score that is polymetric already, it
+// is every staff, each from its own bar that the bar asked about falls in —
+// which is what a meter for everybody means once nobody's bars line up.
+//
+// The bar asked about is one of the score's, as everywhere else; the meter
+// starts at the beginning of the staff's own bar that it is in, since a
+// meter cannot start in the middle of a bar.
+func (a *App) staffMeter(p *model.Part, q url.Values) error {
+	at, _ := strconv.Atoi(q.Get("at"))
+	if at < 0 {
+		at = 0
+	}
+	parts := []*model.Part{p}
+	if q.Get("staff") != "1" {
+		parts = a.score.Parts
+	}
+	var t model.TimeSignature
+	if q.Get("time") != "none" {
+		var err error
+		if t, err = parseMeter(q.Get("time")); err != nil {
+			return err
+		}
+	}
+	// Every staff counting in its own bars before any is counted: until
+	// then a staff's bars are the score's, whatever its meter did.
+	a.score.StartPolymeter()
+	if q.Get("time") == "none" {
+		removed := false
+		for _, part := range parts {
+			if a.score.ClearStaffMeter(part, a.score.StaffBarAt(part, at)) {
+				removed = true
+			}
+		}
+		if !removed {
+			return errors.New("there is no meter change at that bar")
+		}
+		return nil
+	}
+	// Where each staff's own bar begins, asked before any of them changes:
+	// once the first has moved its barlines the score's bars are not the
+	// ones the question was asked about.
+	bars := make([]int, len(parts))
+	for i, part := range parts {
+		bars[i] = a.score.StaffBarAt(part, at)
+	}
+	for i, part := range parts {
+		a.score.SetStaffMeter(part, bars[i], t)
+	}
+	return nil
 }
 
 // writeOverMember writes a note over one member of a tuplet, keeping it a
@@ -694,7 +749,10 @@ func spill(p *model.Part, from int) { spillVoice(p, from, 0) }
 // line of music played at the same time, and are no more pushed along by
 // this one than the bar below it is.
 func spillVoice(p *model.Part, from, voice int) {
-	if !TrackBarlines() {
+	// A staff of a polymetric score is never pushed along whole notes at a
+	// time: what runs over a barline there is cut at it and tied, by the
+	// score's Regrid, which every edit ends with. See placed.
+	if !TrackBarlines() || len(p.Meters) > 0 {
 		return
 	}
 	bar := p.Time.BarDuration()
@@ -747,7 +805,13 @@ func carryOn(p *model.Part, m *model.Measure, index, at, voice int) (*model.Meas
 	if at != len(v.Elements) || !TrackBarlines() {
 		return m, index, at
 	}
-	if v.Duration().Cmp(p.Time.BarDuration()) < 0 {
+	bar := p.Time.BarDuration()
+	if len(p.Meters) > 0 {
+		// The bars of a polymetric score are each as long as the stretch
+		// between two barlines, and not as the staff's first.
+		bar = p.TimeAt(index).BarDuration()
+	}
+	if v.Duration().Cmp(bar) < 0 {
 		return m, index, at
 	}
 	index++
@@ -787,6 +851,66 @@ func openEmptyBar(p *model.Part, m *model.Measure, index, at, voice int) int {
 	}
 	v.Elements = v.Elements[:0]
 	return 0
+}
+
+// placed says where an element ended up after an edit, and puts the cursor
+// after it: findElement, for a score that may be polymetric.
+//
+// A polymetric score is laid out again before the question is asked,
+// because that is where a note written over another staff's barline is cut
+// and tied, and the answer has to be where the note is now. And the cursor
+// goes after the whole of it — after the piece tied on in the next bar, and
+// not between the two, where the next note typed would be written into the
+// middle of the one before it.
+func (a *App) placed(p *model.Part, from, voice int, el model.Element) (measure, at int) {
+	measure, at = a.found(p, from, voice, el)
+	if !a.score.Polymetric() {
+		return measure, at
+	}
+	for measure < len(p.Measures) {
+		els := lineOf(p.Measures[measure], voice).Elements
+		if at < len(els) {
+			if !carried(els[at]) {
+				break
+			}
+			at++
+			continue
+		}
+		if measure+1 >= len(p.Measures) {
+			break
+		}
+		next := lineOf(p.Measures[measure+1], voice).Elements
+		if len(next) == 0 || !carried(next[0]) {
+			break
+		}
+		measure, at = measure+1, 1
+	}
+	return measure, at
+}
+
+// found is findElement after a polymetric score has been laid out again:
+// where the element itself is, for keeping it selected. See placed, which
+// is where the cursor goes after it.
+func (a *App) found(p *model.Part, from, voice int, el model.Element) (measure, at int) {
+	if a.score.Polymetric() {
+		a.score.Regrid()
+		from = 0
+	}
+	return findElement(p, from, voice, el)
+}
+
+// carried says an element is the tied-on rest of the one before it. See
+// model.Marks.Carried.
+func carried(el model.Element) bool {
+	switch e := el.(type) {
+	case *model.Note:
+		return e.Carried
+	case *model.Chord:
+		return e.Carried
+	case *model.Rest:
+		return e.Carried
+	}
+	return false
 }
 
 // findElement says where an element ended up after a spill: which measure
@@ -2387,7 +2511,15 @@ func (a *App) handleStaff(w http.ResponseWriter, r *http.Request) {
 		}
 		changed = append(changed, "clef")
 	}
-	if v := q.Get("time"); v == "none" {
+	if v := q.Get("time"); v != "" && (q.Get("staff") == "1" || a.score.Polymetric()) {
+		// A meter for one staff, where the others count in theirs: see
+		// staffMeter.
+		if err := a.staffMeter(p, q); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		changed = append(changed, "time")
+	} else if v := q.Get("time"); v == "none" {
 		// Taking a meter change away, the same way a key change can be.
 		at, err := strconv.Atoi(q.Get("at"))
 		if err != nil || at <= 0 {
@@ -3858,7 +3990,7 @@ func (a *App) handleShift(w http.ResponseWriter, r *http.Request) {
 	// Where the notes ended up, so that what was selected still is.
 	now := make([]string, 0, len(moving))
 	for _, m := range moving {
-		measure, at := findElement(p, start, first.voice, m)
+		measure, at := a.found(p, start, first.voice, m)
 		if at <= 0 {
 			continue
 		}
@@ -4414,7 +4546,7 @@ func (a *App) handlePaste(w http.ResponseWriter, r *http.Request) {
 	}
 	measure, idx := lastBar, 0
 	if last != nil {
-		measure, idx = findElement(lastPart, lastBar, lastVoice, last)
+		measure, idx = a.placed(lastPart, lastBar, lastVoice, last)
 	}
 	out := map[string]any{
 		"pasted": pasted, "measure": measure, "at": idx,
@@ -7902,7 +8034,7 @@ func (a *App) handleDot(w http.ResponseWriter, r *http.Request) {
 
 	// What no longer fits the bar moves into the next one, as when writing.
 	spill(p, measIdx)
-	measure, idx := findElement(p, measIdx, vi, el)
+	measure, idx := a.placed(p, measIdx, vi, el)
 	writeJSON(w, map[string]any{
 		// The written length, not the played one: it is the note on the
 		// page that has just gained a dot, and inside a tuplet the two are
@@ -8107,7 +8239,7 @@ func (a *App) handleDuration(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			continue
 		}
-		measure, after := findElement(p, d.from, d.voice, d.el)
+		measure, after := a.found(p, d.from, d.voice, d.el)
 		if after <= 0 {
 			continue
 		}
@@ -9045,12 +9177,12 @@ func (a *App) handleABC(w http.ResponseWriter, r *http.Request) {
 	// in. A line on the last note of the fragment closes the bar it ended
 	// in, which is where somebody writing "|:" meant it to go.
 	for _, c := range closers {
-		if i, _ := findElement(p, measIdx, vi, c.after); i >= 0 {
+		if i, _ := a.found(p, measIdx, vi, c.after); i >= 0 {
 			p.Measures[i].RightBarline = c.style
 		}
 	}
 
-	measure, idx := findElement(p, measIdx, vi, add[len(add)-1])
+	measure, idx := a.placed(p, measIdx, vi, add[len(add)-1])
 	writeJSON(w, map[string]any{
 		"wrote": len(add), "measure": measure, "at": idx,
 		// What the reader could not read, if anything. An ABC line with one

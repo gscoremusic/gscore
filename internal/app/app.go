@@ -1176,6 +1176,10 @@ type info struct {
 	AIAssistant bool       `json:"aiAssistant,omitempty"`
 	Tempo       int        `json:"tempo"`
 	Parts       []partInfo `json:"parts"`
+	// Polymetric says some staff counts its bars in a meter of its own,
+	// so a meter chosen in the editor is for one staff unless it says
+	// otherwise. See model.Part.Meters.
+	Polymetric bool `json:"polymetric,omitempty"`
 	// Groups are the runs of staves drawn as belonging together, which is
 	// how the editor can tell a grand staff from two staves that happen to
 	// be next to each other. A piano is one player on two staves joined by
@@ -1359,6 +1363,7 @@ func (a *App) handleInfo(w http.ResponseWriter, r *http.Request) {
 		Reference:      a.score.Reference,
 		AIAssistant:    assistantOn,
 		Tempo:          a.score.Tempo.BPM,
+		Polymetric:     a.score.Polymetric(),
 	}
 	for _, sec := range a.score.Sections() {
 		out.Movements = append(out.Movements, movementInfo{
@@ -1469,11 +1474,17 @@ func (a *App) handleInfo(w http.ResponseWriter, r *http.Request) {
 		if a.concert {
 			key = p.Transpose.Sounding(key)
 		}
+		// The meter the staff is written in. In a polymetric score the
+		// one it counts its bars in is nobody's, and is never shown.
+		meter := p.Time
+		if len(p.Meters) > 0 {
+			meter = p.Meters[0].Time
+		}
 		out.Parts = append(out.Parts, partInfo{
 			Name: name, Instrument: instrument, Sound: p.Sound,
 			Family: family,
 			Clef:   p.Clef.String(), Key: keyText(key),
-			Time: p.Time.String(), Measures: len(p.Measures), Notes: notes,
+			Time: meter.String(), Measures: len(p.Measures), Notes: notes,
 			TransposeSemitones: p.Transpose.Semitones(),
 			Hidden:             p.Hidden,
 			ChordStaff:         p.ChordStaff,

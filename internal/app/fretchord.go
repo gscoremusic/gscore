@@ -239,7 +239,7 @@ func (a *App) handleFretChord(w http.ResponseWriter, r *http.Request) {
 	v.Elements[at] = chord
 	spill(p, measIdx)
 
-	landed, idx := findElement(p, measIdx, vi, chord)
+	landed, idx := a.placed(p, measIdx, vi, chord)
 	answer["measure"] = landed
 	answer["at"] = idx - 1
 	writeJSON(w, answer)

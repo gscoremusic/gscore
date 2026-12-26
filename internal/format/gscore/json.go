@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strconv"
 
 	"github.com/stricaud/gscore/internal/model"
@@ -327,8 +328,22 @@ type partDoc struct {
 	Divisi bool `json:"divisi,omitempty"`
 	// ChordStaff says the chord symbols on this staff are the piece's,
 	// printed in every part. See model.Part.ChordStaff.
-	ChordStaff bool         `json:"chordStaff,omitempty"`
-	Measures   []measureDoc `json:"measures"`
+	ChordStaff bool `json:"chordStaff,omitempty"`
+	// Meters is the staff's own meter in a polymetric score, each from one
+	// of its own bars on. See model.Part.Meters. The bars below are then
+	// the score's, each counted in a hidden meter as long as it is.
+	Meters   []staffMeterDoc `json:"meters,omitempty"`
+	Measures []measureDoc    `json:"measures"`
+}
+
+// staffMeterDoc is one entry of partDoc.Meters: from which of the staff's
+// own bars, counted from one, and in what.
+type staffMeterDoc struct {
+	Bar        int    `json:"bar"`
+	Beats      int    `json:"beats"`
+	Beat       int    `json:"beatValue"`
+	TimeSym    string `json:"timeSymbol,omitempty"`
+	TimeGroups string `json:"timeGroups,omitempty"`
 }
 
 type transposeDoc struct {
@@ -488,6 +503,9 @@ type marksDoc struct {
 	Symbols           []symbolRef `json:"symbols,omitempty"`
 	TieStart          bool        `json:"tieStart,omitempty"`
 	TieStop           bool        `json:"tieStop,omitempty"`
+	// Carried says this is the tied-on rest of the element before it, cut
+	// at another staff's barline. See model.Marks.Carried.
+	Carried bool `json:"carried,omitempty"`
 	// TieDir is which way the tie leaving this element was told to arc.
 	// Only ever set alongside tieStart, which is the note it belongs to.
 	TieDir string `json:"tieDir,omitempty"`
@@ -710,6 +728,7 @@ var barNames = map[model.BarlineStyle]string{
 	model.BarHeavyLight:  "heavy-light",
 	model.BarRepeatStart: "repeat-start", model.BarRepeatEnd: "repeat-end",
 	model.BarRepeatBoth: "repeat-both", model.BarNone: "none",
+	model.BarDashed: "dashed",
 }
 var barValues = invert(barNames)
 
@@ -949,6 +968,12 @@ func encodeScore(s *model.Score) *scoreDoc {
 			Divisi:       p.Divisi,
 			ChordStaff:   p.ChordStaff,
 		}
+		for _, sm := range p.Meters {
+			pd.Meters = append(pd.Meters, staffMeterDoc{
+				Bar: sm.Bar + 1, Beats: sm.Time.Beats, Beat: sm.Time.BeatValue,
+				TimeSym: timeSymNames[sm.Time.Symbol], TimeGroups: sm.Time.Groups,
+			})
+		}
 		if !p.Transpose.IsZero() {
 			pd.Transpose = &transposeDoc{
 				Diatonic: p.Transpose.Diatonic, Chromatic: p.Transpose.Chromatic,
@@ -1112,7 +1137,7 @@ func encodeMarks(m *model.Marks) *marksDoc {
 	if len(m.Articulations) == 0 && len(m.Techniques) == 0 &&
 		m.Cross == model.OnOwnStaff &&
 		len(m.Symbols) == 0 && m.Tuplet == nil &&
-		!m.TieStart && !m.TieStop && m.SlurStart == 0 && m.SlurStop == 0 &&
+		!m.TieStart && !m.TieStop && !m.Carried && m.SlurStart == 0 && m.SlurStop == 0 &&
 		m.Stem == model.StemAuto && m.Dynamic == model.DynamicNone &&
 		m.Hairpin == nil && m.Octave == nil && len(m.Lyrics) == 0 &&
 		len(m.Figures) == 0 &&
@@ -1126,7 +1151,7 @@ func encodeMarks(m *model.Marks) *marksDoc {
 		return nil
 	}
 	out := &marksDoc{
-		TieStart: m.TieStart, TieStop: m.TieStop,
+		TieStart: m.TieStart, TieStop: m.TieStop, Carried: m.Carried,
 		TieDir:    stemNames[m.TieDir],
 		SlurStart: slurEnds(m.SlurStart), SlurStop: slurEnds(m.SlurStop),
 		Stem:        stemNames[m.Stem],
@@ -1457,6 +1482,20 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 		if p.Time.BeatValue == 0 {
 			p.Time = model.TimeSignature{Beats: 4, BeatValue: 4}
 		}
+		for _, sd := range pd.Meters {
+			if sd.Beat <= 0 || sd.Beats <= 0 {
+				continue // a meter of no length counts nothing
+			}
+			bar := sd.Bar - 1
+			if bar < 0 {
+				bar = 0
+			}
+			p.Meters = append(p.Meters, model.StaffMeter{Bar: bar, Time: model.TimeSignature{
+				Beats: sd.Beats, BeatValue: sd.Beat,
+				Symbol: timeSymValues[sd.TimeSym], Groups: sd.TimeGroups,
+			}})
+		}
+		sort.SliceStable(p.Meters, func(i, j int) bool { return p.Meters[i].Bar < p.Meters[j].Bar })
 		if t := pd.Transpose; t != nil {
 			p.Transpose = model.Transposition{
 				Diatonic: t.Diatonic, Chromatic: t.Chromatic,
@@ -1638,6 +1677,7 @@ func decodeMarks(md *marksDoc, m *model.Marks) {
 		return
 	}
 	m.TieStart, m.TieStop = md.TieStart, md.TieStop
+	m.Carried = md.Carried
 	m.TieDir = stemValues[md.TieDir]
 	m.SlurStart, m.SlurStop = int(md.SlurStart), int(md.SlurStop)
 	if md.Clef != "" {

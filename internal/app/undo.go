@@ -117,6 +117,14 @@ func (a *App) recordEdit(before snapshot) {
 	// It is cheap, it reads the music and writes nothing but the
 	// signs, and running it twice says the same thing, so there is
 	// nothing to be gained by being clever about when.
+	//
+	// And before that, a polymetric score's music laid out again in its
+	// bars, for the same reason: any edit can push a note over a barline
+	// that is another staff's, and what is cut and tied there has to be
+	// spelt like anything else. See model.Score.Regrid; it changes nothing
+	// where nothing has moved, and nothing at all in a score whose staves
+	// all count together.
+	a.score.Regrid()
 	a.score.SpellAccidentals()
 	// Inside a script, every edit belongs to the one the person asked
 	// for and is taken back with it.

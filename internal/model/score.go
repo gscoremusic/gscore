@@ -255,11 +255,16 @@ const (
 	// names it heavy-light, and NoteWorthy and ABC both have it: a score
 	// read from either had its openings drawn as ordinary double bars.
 	BarHeavyLight
+	// BarDashed is a barline drawn broken. A polymetric score draws one on
+	// a staff wherever another staff's bar ends and this one's does not:
+	// the line says where the others are without saying this staff's bar
+	// is over.
+	BarDashed
 )
 
 var barlineNames = [...]string{
 	"single", "double", "final", "repeat-start", "repeat-end", "repeat-both", "none",
-	"heavy-light",
+	"heavy-light", "dashed",
 }
 
 func (b BarlineStyle) String() string {
@@ -926,6 +931,21 @@ type Part struct {
 	// them to solo over. Without it they either crowd every staff of the
 	// score or are missing from every part.
 	ChordStaff bool `json:",omitempty"`
+
+	// Meters is what this staff counts in where it does not count with
+	// the others: the alto in 5/4 over a second saxophone in 7/4 and a
+	// bass in 4/4, all three on the same quarter note, the barlines
+	// meeting again only every hundred and forty beats. Each entry holds
+	// from one of the staff's own bars on — counted in its own bars and
+	// not the score's, because that is where somebody writing it says
+	// "the bass goes into 2/4 in its third bar".
+	//
+	// Empty in every score that is not polymetric, which is nearly all of
+	// them. In one that is, every staff has its own, and the score's bars
+	// are not anybody's: they are the stretches between one barline and
+	// the next on any staff, each counted in a meter nobody sees. See
+	// Score.Regrid.
+	Meters []StaffMeter `json:",omitempty"`
 
 	Measures []*Measure
 }

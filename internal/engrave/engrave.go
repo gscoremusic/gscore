@@ -1620,6 +1620,10 @@ type engraver struct {
 	// BarNumbers, which is the one place the rule lives.
 	numbers []int
 
+	// polyBars is what the score's bars are to each staff of a
+	// polymetric score, worked out once. See staffBars.
+	polyBars map[*model.Part][]model.StaffBar
+
 	// columns is how far left of the usual place each staff group's
 	// symbol stands, so that a brace inside a bracket sits inside it
 	// rather than across it. Worked out once. See groupColumns.
@@ -3663,11 +3667,19 @@ func (e *engraver) prefixWidth(p *model.Part, at int) float64 {
 		w = sp.ClefBefore + e.font.Advance(clef) + sp.ClefAfter
 		w += e.keyWidth(p, at)
 	}
-	if e.opt.HideTimeSignature || !meterAt(p, at) ||
+	shown := p.TimeAt(at)
+	if e.score.Polymetric() {
+		// The staff's own meter, where its own bar begins in one.
+		t, ok := e.staffMeter(p, at)
+		if !ok {
+			return w
+		}
+		shown = t
+	} else if e.opt.HideTimeSignature || !meterAt(p, at) ||
 		!meterShown(p.TimeAt(at)) {
 		return w
 	}
-	num, den, sym := smufl.TimeSignatureGlyphs(p.TimeAt(at))
+	num, den, sym := smufl.TimeSignatureGlyphs(shown)
 	if sym != "" {
 		w += e.font.Advance(sym)
 	} else {
@@ -4296,10 +4308,17 @@ func (e *engraver) signatureAt(p *model.Part, index int) (signatureChange, float
 	}
 	// A change of meter partway through, and not on a tab for the reason
 	// meterAt gives.
-	if m.Time != nil && !e.opt.HideTimeSignature && p.Tab == nil &&
-		meterShown(*m.Time) {
-		ch.time, ch.hasTime = m.Time, true
-		num, den, sym := smufl.TimeSignatureGlyphs(*m.Time)
+	changeTo := m.Time
+	if e.score.Polymetric() {
+		changeTo = nil
+		if t, ok := e.staffMeter(p, index); ok {
+			changeTo = &t
+		}
+	}
+	if changeTo != nil && !e.opt.HideTimeSignature && p.Tab == nil &&
+		meterShown(*changeTo) {
+		ch.time, ch.hasTime = changeTo, true
+		num, den, sym := smufl.TimeSignatureGlyphs(*changeTo)
 		if sym != "" {
 			w += e.font.Advance(sym) + sp.AfterTimeSignature
 		} else {
@@ -4916,7 +4935,11 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 	// goes outside a staff and placed when that staff is finished. They are
 	// queued here, before any of it is drawn, because the order they are
 	// placed in is their rank and not the order they were met in.
-	e.drawMeasureNumbers(columns, start, end)
+	if !e.score.Polymetric() {
+		// A polymetric score numbers each staff's bars over that staff:
+		// see drawStaffBarNumbers.
+		e.drawMeasureNumbers(columns, start, end)
+	}
 	e.drawVoltas(parts, columns, start, end)
 	e.drawMarkers(parts, columns, start, end)
 	_ = above
@@ -5176,16 +5199,20 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 			px = e.drawKeySignature(p, p.KeyAt(start), px)
 			header("key", was, px-sp.AfterKeySignature/2)
 		}
-		if meterAt(p, start) {
+		headMeter, writes := p.TimeAt(start), meterAt(p, start)
+		if e.score.Polymetric() {
+			headMeter, writes = e.staffMeter(p, start)
+		}
+		if writes {
 			// Against the right edge of the column, whatever the clef and
 			// key in front of it took.
 			if !e.opt.HideTimeSignature {
-				if at := column - e.meterWidth(p.TimeAt(start)); at > px {
+				if at := column - e.meterWidth(headMeter); at > px {
 					px = at
 				}
 			}
 			was = px
-			px = e.drawTimeSignature(p, p.TimeAt(start), px)
+			px = e.drawTimeSignature(p, headMeter, px)
 			header("time", was, px-sp.AfterTimeSignature/2)
 		}
 
@@ -5300,6 +5327,9 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 		// beats were met, because it is one row across the whole system and
 		// only the finished staff says how high that row has to be.
 		e.drawBeatMarks(left, right)
+		if e.score.Polymetric() {
+			e.drawStaffBarNumbers(p, columns, start, end)
+		}
 		e.placeWaiting(home)
 		if home != sky {
 			// And the marks just placed into the whole outline, which is
@@ -5412,6 +5442,10 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 				_, right := e.barlineRoom(style)
 				x = e.barlineAt(columns[i], right)
 			}
+		}
+		if e.score.Polymetric() && i > 0 {
+			e.polyGapBarlines(parts, x, staffTops, start+i-1)
+			continue
 		}
 		e.drawGroupBarlines(parts, x, staffTops, style, i == 0)
 	}
@@ -5674,6 +5708,13 @@ func (e *engraver) drawBarline(style model.BarlineStyle, x float64) {
 	}
 	d := e.opt.Defaults
 	top, bottom := e.y, e.y+e.staffH()
+	if style == model.BarDashed {
+		e.lay.Lines = append(e.lay.Lines, Line{
+			X1: x, Y1: top, X2: x, Y2: bottom,
+			Thickness: d.ThinBarlineThickness, Dash: polyDash,
+		})
+		return
+	}
 
 	for _, s := range barlineStrokes(d, style) {
 		e.lay.Lines = append(e.lay.Lines, Line{
