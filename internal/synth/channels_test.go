@@ -131,3 +131,51 @@ func TestTheChannelsInOneShareAreAllDifferent(t *testing.T) {
 		}
 	}
 }
+
+// A pitch wheel bends the whole channel, so a quarter tone is played on a
+// channel of its own, kept bent, with the staff's instrument: a B half flat
+// in a chord does not drag the rest of the chord down with it.
+func TestAQuarterToneIsPlayedOnABentChannelOfItsOwn(t *testing.T) {
+	notes := []midi.Note{
+		{Part: 0, MIDI: 67, Dur: 1, Velocity: 80},
+		{Part: 0, MIDI: 71, Cents: -50, Dur: 1, Velocity: 80},
+		{Part: 0, MIDI: 74, Cents: 50, Dur: 1, Velocity: 80},
+		{Part: 1, MIDI: 60, Dur: 1, Velocity: 80},
+	}
+	channels := channelsFor(notes)
+	bent := bentChannels(notes, channels)
+	down, up := bent[[2]int{0, -50}], bent[[2]int{0, 50}]
+	seen := map[int]bool{channels[0]: true, channels[1]: true}
+	for _, ch := range []int{down, up} {
+		if ch == 9 || seen[ch] {
+			t.Errorf("a bent channel is %d, already in use or the drums'", ch)
+		}
+		seen[ch] = true
+	}
+	if len(bent) != 2 {
+		t.Errorf("%d bent channels, want 2", len(bent))
+	}
+	if lsb, msb := bendBy(-50); int(lsb)|int(msb)<<7 != 6144 {
+		t.Errorf("a quarter tone down is the wheel at %d, want 6144", int(lsb)|int(msb)<<7)
+	}
+	if lsb, msb := bendBy(50); int(lsb)|int(msb)<<7 != 10240 {
+		t.Errorf("a quarter tone up is the wheel at %d, want 10240", int(lsb)|int(msb)<<7)
+	}
+}
+
+// A staff with quarter tones takes more channels than one, and the
+// synthesizers are divided so that none is asked for more than it has.
+func TestQuarterTonesAreCountedWhenTheStavesAreShared(t *testing.T) {
+	notes := orchestra(15)
+	notes = append(notes, midi.Note{Part: 3, MIDI: 61, Cents: -50, Dur: 1, Velocity: 80})
+	shares := splitForChannels(notes)
+	if len(shares) != 2 {
+		t.Fatalf("%d synthesizers, want 2: fifteen staves and a bent channel are sixteen", len(shares))
+	}
+	for _, share := range shares {
+		need := melodicPartsIn(share) + len(bentChannels(share, channelsFor(share)))
+		if need > melodicChannels {
+			t.Errorf("one synthesizer is asked for %d channels", need)
+		}
+	}
+}

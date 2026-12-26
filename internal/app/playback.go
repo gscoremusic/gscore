@@ -55,6 +55,11 @@ type Event struct {
 	// engraver numbers its glyphs. That shared numbering is what lets the
 	// editor light up the notehead that is sounding.
 	Ref int `json:"ref"`
+	// Cents moves the note off MIDI by a quarter tone, 50 up or 50 down,
+	// for a note written with a quarter-tone sign: see model.Note.Quarter.
+	// MIDI counts in semitones and has no key for a B a quarter tone flat,
+	// so the note is the B and this is how far below it to play.
+	Cents int `json:"cents,omitempty"`
 
 	// Gate is how much of Dur the note actually sounds, as a fraction.
 	//
@@ -500,7 +505,7 @@ func buildPlayback(s *model.Score) Playback {
 							// as the note it is written on rather than as
 							// nothing at all.
 							addNote(&out, open, &n.Marks, sounding(p, n.Pitch, heard),
-								vt+gd, d-gd, pi, ref, p.Instrument, loud, n.Percussion,
+								n.Quarter, vt+gd, d-gd, pi, ref, p.Instrument, loud, n.Percussion,
 								slurring && n.SlurStop == 0)
 						} else if n.Tremolo != nil {
 							addTremolo(&out, n.Tremolo,
@@ -520,7 +525,7 @@ func buildPlayback(s *model.Score) Playback {
 								p.KeyAt(mi), vt+gd, d-gd, pi, ref, p.Instrument, loud)
 						} else {
 							addNote(&out, open, &n.Marks, sounding(p, n.Pitch, heard),
-								vt+gd, d-gd, pi, ref, p.Instrument, loud, n.Percussion,
+								n.Quarter, vt+gd, d-gd, pi, ref, p.Instrument, loud, n.Percussion,
 								slurring && n.SlurStop == 0)
 						}
 					case *model.Chord:
@@ -567,7 +572,7 @@ func buildPlayback(s *model.Score) Playback {
 								continue
 							}
 							addNote(&out, open, &n.Marks, sounding(p, cn.Pitch, heard),
-								vt+gd, d-gd, pi, ref, p.Instrument, loud, cn.Percussion,
+								cn.Quarter, vt+gd, d-gd, pi, ref, p.Instrument, loud, cn.Percussion,
 								slurring && n.SlurStop == 0)
 						}
 					}
@@ -734,16 +739,22 @@ func addGrace(out *Playback, g *model.GraceGroup, part *model.Part, shift int,
 		// Slurred to what follows: a grace note is played into the note it
 		// leans on, never detached from it.
 		addNote(out, map[int]int{}, &model.Marks{}, sounding(part, gn.Pitch, shift),
-			at, each, pi, 0, part.Instrument, loud, gn.Percussion, true)
+			gn.Quarter, at, each, pi, 0, part.Instrument, loud, gn.Percussion, true)
 		at += each
 	}
 	return each * n
 }
 
+// quarter is the quarter tone the note is moved by beyond p: see
+// model.Note.Quarter.
 func addNote(out *Playback, open map[int]int, m *model.Marks, p model.Pitch,
-	start, dur float64, part, ref int, inst model.Instrument, loud model.Dynamic,
-	drum int, slurred bool) {
+	quarter int, start, dur float64, part, ref int, inst model.Instrument,
+	loud model.Dynamic, drum int, slurred bool) {
 	midi := p.MIDI()
+	cents := 50 * quarter
+	// What a tie is matched by: the pitch to the quarter tone, so that a
+	// B tied to a B a quarter tone flat is two sounds and not one.
+	held := 2*midi + quarter
 
 	// A drum is a hit, not a note: it does not sustain, it is not tied, and
 	// what sounds is named by the staff position rather than by the pitch.
@@ -764,22 +775,22 @@ func addNote(out *Playback, open map[int]int, m *model.Marks, p model.Pitch,
 	}
 
 	if m.TieStop {
-		if idx, ok := open[midi]; ok {
+		if idx, ok := open[held]; ok {
 			// A tie is one sound, not two, so extend what is already running.
 			out.Events[idx].Dur += dur
 			if !m.TieStart {
-				delete(open, midi)
+				delete(open, held)
 			}
 			return
 		}
 	}
 	out.Events = append(out.Events, Event{
-		MIDI: midi, Start: start, Dur: dur, Part: part, Ref: ref,
+		MIDI: midi, Cents: cents, Start: start, Dur: dur, Part: part, Ref: ref,
 		Program: int(inst), Family: inst.Family().String(),
 		Velocity: velocityOf(m, loud), Gate: breath(gateOf(m, slurred), dur),
 	})
 	if m.TieStart {
-		open[midi] = len(out.Events) - 1
+		open[held] = len(out.Events) - 1
 	}
 }
 
@@ -994,7 +1005,7 @@ func PageSound(s *model.Score, lay *engrave.Layout, scale float64) *ghtml.Sound 
 	}
 	for _, e := range pb.Events {
 		out.Notes = append(out.Notes, ghtml.Note{
-			Start: e.Start, Dur: e.Dur, MIDI: e.MIDI, Gate: e.Gate,
+			Start: e.Start, Dur: e.Dur, MIDI: e.MIDI, Cents: e.Cents, Gate: e.Gate,
 			Velocity: e.Velocity, Family: e.Family, Ref: e.Ref,
 		})
 	}
@@ -1263,7 +1274,7 @@ func Song(s *model.Score) midi.Song {
 	for _, e := range pb.Events {
 		song.Notes = append(song.Notes, midi.Note{
 			Start: e.Start, Dur: e.Dur, Gate: e.Gate, MIDI: e.MIDI,
-			Velocity: e.Velocity, Part: e.Part, Program: e.Program,
+			Cents: e.Cents, Velocity: e.Velocity, Part: e.Part, Program: e.Program,
 			Drum: e.Drum,
 		})
 	}

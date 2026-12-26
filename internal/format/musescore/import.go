@@ -1431,7 +1431,9 @@ func (r *reader) measure(doc *document, st *msStaff) error {
 				prev.RightBarline = model.BarRepeatStart
 			}
 		} else {
-			r.report("a repeat opening on the first bar is not drawn")
+			// The first bar's own: there is no bar before it to close
+			// with one. See model.Measure.OpenRepeat.
+			m.OpenRepeat = true
 		}
 	}
 	st.measures = append(st.measures, m)

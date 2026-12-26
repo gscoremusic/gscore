@@ -1796,6 +1796,8 @@ async function action(name) {
     case "acc-natural": await setAccidental("natural", "Natural"); break;
     case "acc-dsharp": await setAccidental("double sharp", "Double sharp"); break;
     case "acc-dflat": await setAccidental("double flat", "Double flat"); break;
+    case "acc-qsharp": await setAccidental("quarter sharp", "Half sharp"); break;
+    case "acc-qflat": await setAccidental("quarter flat", "Half flat"); break;
     case "acc-parens": await bracketAccidental(); break;
     case "head-brackets": await bracketNotehead(); break;
     case "head-normal":

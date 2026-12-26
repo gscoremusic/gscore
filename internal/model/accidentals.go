@@ -279,14 +279,14 @@ func (sp *speller) alteredUnisons(ch *Chord) {
 	for i, a := range ch.Notes {
 		for _, b := range ch.Notes[i+1:] {
 			if a.Pitch.Step != b.Pitch.Step || a.Pitch.Octave != b.Pitch.Octave ||
-				a.Pitch.Alter == b.Pitch.Alter {
+				a.QuarterTones() == b.QuarterTones() {
 				continue
 			}
 			for _, n := range []*Note{a, b} {
 				if n.Parens {
 					continue
 				}
-				if sign := AccidentalFor(n.Pitch.Alter); sign != NoAccidental {
+				if sign := AccidentalForQuarterTones(n.QuarterTones()); sign != NoAccidental {
 					n.Accidental = sign
 				}
 			}
@@ -314,12 +314,18 @@ func (sp *speller) grace(g *GraceGroup) {
 }
 
 // spell is the rule, and the only place Note.Accidental is written.
+//
+// Counted in quarter tones rather than semitones, so that a B a quarter tone
+// flat is one thing to remember and a B flat another: each is announced, each
+// holds to the barline as any accidental does, and a plain B after either of
+// them is told it is natural again. In semitones the quarter-flat B and the B
+// are the same note, and the sign that says they are not was rubbed out.
 func (sp *speller) spell(n *Note) {
 	if n == nil {
 		return
 	}
 	at := [2]int{int(n.Pitch.Step), n.Pitch.Octave}
-	want := n.Pitch.Alter
+	want := n.QuarterTones()
 
 	// A tied-to note is the same note still sounding, so it is not
 	// announced again — unless it has been written down differently on
@@ -346,7 +352,7 @@ func (sp *speller) spell(n *Note) {
 			// tied to an F. The curve tells the reader the sharp is still
 			// sounding, so the note has to say it is not, whatever the bar
 			// has or has not done to the letter so far.
-			if sign := AccidentalFor(want); sign != NoAccidental {
+			if sign := AccidentalForQuarterTones(want); sign != NoAccidental {
 				n.Accidental = sign
 				sp.remember(n, at, want)
 				return
@@ -364,7 +370,7 @@ func (sp *speller) spell(n *Note) {
 
 	have, seen := sp.state[at]
 	if !seen {
-		have = sp.base.AlterFor(n.Pitch.Step)
+		have = 2 * sp.base.AlterFor(n.Pitch.Step)
 	}
 
 	if want == have {
@@ -373,7 +379,7 @@ func (sp *speller) spell(n *Note) {
 		return
 	}
 
-	sign := AccidentalFor(want)
+	sign := AccidentalForQuarterTones(want)
 	if sign == NoAccidental && want != 0 {
 		// Altered further than any accidental gscore can draw. The sign
 		// that is there is left alone rather than rubbed out, since
@@ -387,6 +393,7 @@ func (sp *speller) spell(n *Note) {
 }
 
 // remember records what this note did to its letter, and keeps the ties.
+// alter is in quarter tones: see spell.
 func (sp *speller) remember(n *Note, at [2]int, alter int) {
 	if sp.state == nil {
 		sp.state = map[[2]int]int{}
@@ -435,6 +442,29 @@ func AccidentalFor(alter int) Accidental {
 	return NoAccidental
 }
 
+// AccidentalForQuarterTones is the sign that says a note is altered q
+// quarter tones from its letter: AccidentalFor where q is a whole number of
+// semitones, and the quarter-tone signs between them. NoAccidental where
+// gscore has no sign for it.
+func AccidentalForQuarterTones(q int) Accidental {
+	alter, quarter := SplitQuarterTones(q)
+	if quarter == 0 {
+		return AccidentalFor(alter)
+	}
+	a, _ := QuarterToneAccidental(alter, quarter)
+	return a
+}
+
+// SplitQuarterTones is q quarter tones as gscore keeps them: the whole
+// semitones that go on the pitch, and the quarter tone left over that goes
+// on the note (see Note.Quarter). Rounded towards nought, so the quarter is
+// on the same side as the semitones: three quarters sharp is a sharp and a
+// quarter up, one quarter flat is no semitone and a quarter down.
+func SplitQuarterTones(q int) (alter, quarter int) {
+	alter = q / 2
+	return alter, q - 2*alter
+}
+
 // AlterInForce is what a note written at a point in a bar is altered by when
 // nobody has said otherwise: whatever the bar has already done to that letter
 // in that octave, and the key signature where it has done nothing.
@@ -454,7 +484,18 @@ func AccidentalFor(alter int) Accidental {
 //
 // voice is which line of music on the staff, and at is where in that line the
 // note is going. Everything that starts before it is read first.
+//
+// In whole semitones: a quarter tone in force is rounded towards nought, as
+// SplitQuarterTones does. QuarterTonesInForce has it whole.
 func (p *Part) AlterInForce(bar, voice, at int, pitch Pitch) int {
+	alter, _ := SplitQuarterTones(p.QuarterTonesInForce(bar, voice, at, pitch))
+	return alter
+}
+
+// QuarterTonesInForce is AlterInForce counted in quarter tones, so that a B
+// written after a B a quarter tone flat is a quarter tone flat too, as a B
+// after a B flat is a B flat. See Note.QuarterTones.
+func (p *Part) QuarterTonesInForce(bar, voice, at int, pitch Pitch) int {
 	if p == nil {
 		return 0
 	}
@@ -464,7 +505,7 @@ func (p *Part) AlterInForce(bar, voice, at int, pitch Pitch) int {
 	if !spellsAccidentals(p) {
 		return 0
 	}
-	plain := key.AlterFor(pitch.Step)
+	plain := 2 * key.AlterFor(pitch.Step)
 	if bar < 0 || bar >= len(p.Measures) || p.Measures[bar] == nil {
 		return plain
 	}
@@ -497,7 +538,7 @@ func (p *Part) AlterInForce(bar, voice, at int, pitch Pitch) int {
 			return
 		}
 		if [2]int{int(n.Pitch.Step), n.Pitch.Octave} == want {
-			alter = n.Pitch.Alter
+			alter = n.QuarterTones()
 		}
 	}
 	readGrace := func(g *GraceGroup) {

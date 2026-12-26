@@ -146,6 +146,10 @@ func splitForChannels(notes []midi.Note) [][]midi.Note {
 	}
 	sort.Ints(order)
 
+	// A staff that plays quarter tones takes a channel more for each way
+	// it bends: see bentChannels.
+	bends := bendsOf(notes)
+
 	group := map[int]int{}
 	at, used := 0, 0
 	for _, p := range order {
@@ -155,12 +159,13 @@ func splitForChannels(notes []midi.Note) [][]midi.Note {
 			group[p] = at
 			continue
 		}
-		if used == melodicChannels {
+		need := 1 + len(bends[p])
+		if used > 0 && used+need > melodicChannels {
 			at++
 			used = 0
 		}
 		group[p] = at
-		used++
+		used += need
 	}
 	if at == 0 {
 		return [][]midi.Note{notes}
@@ -188,6 +193,7 @@ func newGroup(f *Font, notes []midi.Note, opt Options, from float64) (*voiceGrou
 	}
 
 	channels := channelsFor(notes)
+	bent := bentChannels(notes, channels)
 	for part, ch := range channels {
 		program, drum := 0, false
 		for _, n := range notes {
@@ -210,6 +216,17 @@ func newGroup(f *Font, notes []midi.Note, opt Options, from float64) (*voiceGrou
 			sy.ProcessMidiMessage(int32(ch), 0xB0, 0, int32(bank))
 		}
 		sy.ProcessMidiMessage(int32(ch), 0xC0, int32(program), 0)
+		// The same instrument on the staff's bent channels, bent once and
+		// left so.
+		for key, bch := range bent {
+			if key[0] != part {
+				continue
+			}
+			sy.ProcessMidiMessage(int32(bch), 0xB0, 0, int32(bank))
+			sy.ProcessMidiMessage(int32(bch), 0xC0, int32(program), 0)
+			lsb, msb := bendBy(key[1])
+			sy.ProcessMidiMessage(int32(bch), 0xE0, lsb, msb)
+		}
 	}
 
 	g := &voiceGroup{sy: sy}
@@ -229,6 +246,9 @@ func newGroup(f *Font, notes []midi.Note, opt Options, from float64) (*voiceGrou
 			key = n.Drum
 		}
 		ch := channels[n.Part]
+		if bch, ok := bent[[2]int{n.Part, n.Cents}]; ok && n.Drum == 0 {
+			ch = bch
+		}
 		vel := n.Velocity
 		if vel <= 0 {
 			vel = 80

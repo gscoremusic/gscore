@@ -94,6 +94,12 @@ func (a Accidental) Quarters() int {
 	return 0
 }
 
+// QuarterTones is how far the sign moves its note, in quarter tones: two
+// for a sharp, one for a quarter-tone sharp, nought for a natural.
+func (a Accidental) QuarterTones() int {
+	return 2*a.Semitones() + a.Quarters()
+}
+
 // QuarterToneAccidental is the sign written for a note moved by alter
 // semitones and quarter quarter tones, where the quarter tone is not nought.
 func QuarterToneAccidental(alter, quarter int) (Accidental, bool) {
@@ -1450,6 +1456,21 @@ type Note struct {
 // included: 0.5 for a quarter-tone sharp.
 func (n *Note) Semitones() float64 {
 	return float64(n.Pitch.Alter) + float64(n.Quarter)/2
+}
+
+// QuarterTones is how far the note is moved from its step, counted in
+// quarter tones: twice its alteration, and its quarter tone. A B flat is -2
+// and a B a quarter tone flat -1, which in semitones are -1 and -1 and look
+// like one note.
+func (n *Note) QuarterTones() int {
+	return 2*n.Pitch.Alter + n.Quarter
+}
+
+// SetQuarterTones moves the note to q quarter tones from its step: the whole
+// semitones on the pitch and the quarter on the note, as SplitQuarterTones
+// divides them.
+func (n *Note) SetQuarterTones(q int) {
+	n.Pitch.Alter, n.Quarter = SplitQuarterTones(q)
 }
 
 // Duration implements Element.

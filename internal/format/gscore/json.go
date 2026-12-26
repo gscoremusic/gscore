@@ -340,6 +340,10 @@ type transposeDoc struct {
 type measureDoc struct {
 	Barline string      `json:"barline,omitempty"`
 	Voices  [][]elemDoc `json:"voices"`
+	// OpenRepeat is an open repeat in front of the bar's music: the first
+	// bar's, which has no barline before it to be one. See
+	// model.Measure.OpenRepeat.
+	OpenRepeat bool `json:"openRepeat,omitempty"`
 
 	// A key or meter written here changes it from this bar on; absent means
 	// no change, which is not the same as a change to C major.
@@ -952,7 +956,7 @@ func encodeScore(s *model.Score) *scoreDoc {
 			}
 		}
 		for _, m := range p.Measures {
-			md := measureDoc{Barline: barNames[m.RightBarline]}
+			md := measureDoc{Barline: barNames[m.RightBarline], OpenRepeat: m.OpenRepeat}
 			if m.Key != nil {
 				f := m.Key.Fifths
 				md.Fifths, md.Mode = &f, modeNames[m.Key.Mode]
@@ -1460,7 +1464,7 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 			}
 		}
 		for _, md := range pd.Measures {
-			m := &model.Measure{RightBarline: barValues[md.Barline]}
+			m := &model.Measure{RightBarline: barValues[md.Barline], OpenRepeat: md.OpenRepeat}
 			if md.Fifths != nil {
 				m.Key = &model.KeySignature{Fifths: *md.Fifths, Mode: modeValues[md.Mode]}
 			}

@@ -1499,6 +1499,8 @@ const MENU_ICONS = {
   "acc-natural": "\ue261",         // accidentalNatural
   "acc-dsharp": "\ue263",          // accidentalDoubleSharp
   "acc-dflat": "\ue264",           // accidentalDoubleFlat
+  "acc-qsharp": "\ue282",          // accidentalQuarterToneSharpStein
+  "acc-qflat": "\ue284",           // accidentalNarrowReversedFlat, as the page draws it
   "acc-parens": "\ue26a",          // accidentalParensLeft
 
   // Noteheads, each drawn as itself.

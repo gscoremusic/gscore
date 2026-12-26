@@ -522,12 +522,12 @@ func convert(doc *scorePartwise, lg *log) (*model.Score, error) {
 			// two are one mark, written between them.
 			//
 			// A repeat opening the very first bar has no bar before it to be
-			// written on. Nothing is lost by letting it go — a passage that
-			// repeats from the beginning repeats from the beginning whether
-			// or not anything says so.
+			// written on, and is the bar's own: see model.Measure.OpenRepeat.
+			openFirst := false
 			if open := convertBarline(opening); open != model.BarSingle {
 				for _, p := range parts {
 					if len(p.Measures) == 0 {
+						openFirst = open == model.BarRepeatStart || open == model.BarRepeatBoth
 						continue
 					}
 					prev := p.Measures[len(p.Measures)-1]
@@ -541,6 +541,7 @@ func convert(doc *scorePartwise, lg *log) (*model.Score, error) {
 			from := numberedFrom(xm, len(parts[0].Measures), &counted)
 			for i, p := range parts {
 				ms[i].RightBarline = convertBarline(barline)
+				ms[i].OpenRepeat = openFirst
 				ms[i].Ending = endingOf(opening, barline)
 				if from != nil {
 					n := *from

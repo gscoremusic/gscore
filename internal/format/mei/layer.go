@@ -103,6 +103,13 @@ func (b *builder) measure(m *node) {
 		}
 	}
 	b.leftRepeat = false
+	// The first bar's own open repeat, which has no bar before it to close
+	// with one. See model.Measure.OpenRepeat.
+	if m.attr("left") == "rptstart" && mi == 0 {
+		for _, st := range b.staves {
+			st.part.Measures[0].OpenRepeat = true
+		}
+	}
 	if m.attr("left") == "rptstart" && mi > 0 {
 		for _, st := range b.staves {
 			prev := &st.part.Measures[mi-1].RightBarline

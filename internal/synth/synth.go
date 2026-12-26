@@ -311,6 +311,77 @@ func channelsFor(notes []midi.Note) map[int]int {
 	return out
 }
 
+// bendsOf is the quarter tones each staff plays, as the cents they are
+// bent by, in order: [-50 50] for a staff with notes a quarter tone either
+// side of the keys, nothing for one that keeps to the keys. A drum is not
+// bent.
+func bendsOf(notes []midi.Note) map[int][]int {
+	seen := map[[2]int]bool{}
+	out := map[int][]int{}
+	for _, n := range notes {
+		if n.Cents == 0 || n.Drum > 0 || seen[[2]int{n.Part, n.Cents}] {
+			continue
+		}
+		seen[[2]int{n.Part, n.Cents}] = true
+		out[n.Part] = append(out[n.Part], n.Cents)
+	}
+	for _, c := range out {
+		sort.Ints(c)
+	}
+	return out
+}
+
+// bentChannels gives every staff that plays quarter tones a channel for each
+// way it bends, beside the one channels gave it: by part and cents.
+//
+// A bend is the whole channel's and not one note's. Bending the staff's own
+// channel for a quarter-flat B would drag every note sounding with it a
+// quarter tone down too — the rest of the chord, the held note in the other
+// voice — and straightening it again cuts the B's own tail. So a channel is
+// kept bent for each, with the staff's instrument on it, and the notes that
+// want it are played there. Channels the staves have left over are used;
+// where there are none, a quarter tone is played on the staff's own channel,
+// unbent, as the nearest key, which is how it sounded before any of this.
+func bentChannels(notes []midi.Note, channels map[int]int) map[[2]int]int {
+	bends := bendsOf(notes)
+	if len(bends) == 0 {
+		return nil
+	}
+	used := map[int]bool{9: true}
+	for _, ch := range channels {
+		used[ch] = true
+	}
+	var parts []int
+	for p := range bends {
+		parts = append(parts, p)
+	}
+	sort.Ints(parts)
+	out := map[[2]int]int{}
+	next := 0
+	for _, p := range parts {
+		for _, c := range bends[p] {
+			for next < 16 && used[next] {
+				next++
+			}
+			if next >= 16 {
+				return out
+			}
+			out[[2]int{p, c}] = next
+			used[next] = true
+		}
+	}
+	return out
+}
+
+// bendBy is the pitch wheel's two bytes for a bend of cents, at the range a
+// channel starts with, two semitones either way: 8192 is the middle, and
+// 8192 more is two hundred cents.
+func bendBy(cents int) (lsb, msb int32) {
+	v := 8192 + cents*8192/200
+	v = max(0, min(16383, v))
+	return int32(v & 0x7F), int32(v >> 7)
+}
+
 // fullScale is where the loudest moment of a recording is put: a hair under
 // the top, which is where anything else you would play after it sits.
 const fullScale = 0.89

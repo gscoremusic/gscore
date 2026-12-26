@@ -143,7 +143,7 @@ suite/45f-Repeats-InvalidEndings.musicxml d02ccc5b232334f1 63
 suite/45g-Repeats-NotEnded.musicxml 4ef5cb5c7c368095 15
 suite/45h-Repeats-Partial.musicxml bb45417ff4c176a4 27
 suite/45i-Repeats-Nested.musicxml fb59879452777832 44
-suite/45j-SimpleRepeat-Start.musicxml e46651b6667c3485 15
+suite/45j-SimpleRepeat-Start.musicxml 8696449d446fd608 19
 suite/45k-Repeats-Chords-FiguredBass.musicxml 59626c357a7b26d5 28
 suite/46a-Barlines.musicxml f72c362766406f72 35
 suite/46b-MidmeasureBarline.musicxml 67a921b2089b8f7d 17

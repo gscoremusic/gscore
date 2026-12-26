@@ -368,6 +368,10 @@ type parser struct {
 	// measure after that barline rather than the one it closed, which is why
 	// it waits here.
 	pendingEnding *model.Ending
+	// pendingOpen is a "|:" read before the first bar of a line of music,
+	// which has no bar before it to close: the open repeat is the first
+	// bar's own. See model.Measure.OpenRepeat.
+	pendingOpen bool
 	// endingOpen is the volta bracket now open, so the barline that ends it
 	// can close it instead of the bracket being guessed at a bar later.
 	endingOpen *model.Ending
@@ -1155,6 +1159,10 @@ func (p *parser) ensureMeasure() {
 			p.endingOpen = p.pendingEnding
 			p.pendingEnding = nil
 		}
+		if p.pendingOpen {
+			p.meas.OpenRepeat = len(p.cur.Measures) == 0
+			p.pendingOpen = false
+		}
 	}
 }
 
@@ -1162,6 +1170,12 @@ func (p *parser) ensureMeasure() {
 // closes nothing, which is what lets a leading or doubled barline be harmless.
 func (p *parser) closeMeasure(style model.BarlineStyle) {
 	if p.meas == nil {
+		// Except an open repeat in front of the first bar, which is that
+		// bar's to draw.
+		if (style == model.BarRepeatStart || style == model.BarRepeatBoth) &&
+			(p.cur == nil || len(p.cur.Measures) == 0) {
+			p.pendingOpen = true
+		}
 		return
 	}
 	p.meas.RightBarline = style

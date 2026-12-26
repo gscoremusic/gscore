@@ -913,6 +913,10 @@ type BarlinePos struct {
 	Top     float64 `json:"top"`
 	Bottom  float64 `json:"bottom"`
 	Style   string  `json:"style"`
+	// Before says the line stands in front of Measure rather than closing
+	// it: the open repeat at the head of the first bar. See
+	// model.Measure.OpenRepeat.
+	Before bool `json:"before,omitempty"`
 }
 
 type ElementPos struct {
@@ -4202,6 +4206,12 @@ func (e *engraver) measureBox(p *model.Part, m *model.Measure, index int) measur
 	left, right := e.barlineRoom(m.RightBarline)
 	box.ideal += sp.BetweenMeasures + sp.AfterBarline + left + right
 	box.minimum += sp.BetweenMeasures + sp.AfterBarline + left + right
+	// And an open repeat in front of the music, where the bar has one of
+	// its own: see openRepeatRoom.
+	if m.OpenRepeat {
+		box.ideal += e.openRepeatRoom()
+		box.minimum += e.openRepeatRoom()
+	}
 
 	// The bar's last chord symbol ends inside its bar. The symbols before
 	// it were measured against the next name; the last is measured against
@@ -5405,6 +5415,13 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 		}
 		e.drawGroupBarlines(parts, x, staffTops, style, i == 0)
 	}
+	// An open repeat at the head of the line's first bar, joined through
+	// the gaps like any other barline: see drawOpenRepeat, which put it a
+	// thick line's half-weight into the bar's own column on every staff.
+	if start < len(parts[0].Measures) && parts[0].Measures[start].OpenRepeat {
+		e.drawGroupBarlines(parts, columns[0]+e.opt.Defaults.ThickBarlineThickness/2,
+			staffTops, model.BarRepeatStart, false)
+	}
 
 	// Back to the top of the system, then down past all of it.
 	e.y = top
@@ -5756,6 +5773,32 @@ func (e *engraver) barlineRoom(style model.BarlineStyle) (left, right float64) {
 			d.BarlineSeparation + d.ThickBarlineThickness/2 + dots
 	}
 	return 0, 0
+}
+
+// openRepeatRoom is how far an open repeat standing in front of a bar's
+// music pushes the music along: the thick line, the thin one, the dots, and
+// the air after them that any barline is given before the first note.
+func (e *engraver) openRepeatRoom() float64 {
+	d := e.opt.Defaults
+	_, dots := e.barlineRoom(model.BarRepeatStart)
+	return d.ThickBarlineThickness/2 + dots + e.opt.Spacings.AfterBarline
+}
+
+// drawOpenRepeat draws the open repeat a bar carries in front of its music
+// (see model.Measure.OpenRepeat) at x, where the music would otherwise have
+// begun, and says where the music begins now.
+//
+// The thick line is measured from its middle, so it is drawn half its
+// weight in, to stand clear of the meter in front of it.
+func (e *engraver) drawOpenRepeat(x float64) float64 {
+	at := x + e.opt.Defaults.ThickBarlineThickness/2
+	e.drawBarline(model.BarRepeatStart, at)
+	e.lay.Barlines = append(e.lay.Barlines, BarlinePos{
+		Part: e.partIndex, Measure: e.barIndex, X: at,
+		Top: e.y, Bottom: e.y + e.staffH(),
+		Style: model.BarRepeatStart.String(), Before: true,
+	})
+	return x + e.openRepeatRoom()
 }
 
 func (e *engraver) repeatDots(x float64) {

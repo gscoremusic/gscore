@@ -46,8 +46,12 @@ type Note struct {
 	// Gate is how much of Dur the note is actually held for. Below one it
 	// is detached from what follows; above one it runs into it, which is
 	// what a slur asks for.
-	Gate     float64
-	MIDI     int
+	Gate float64
+	MIDI int
+	// Cents is how far off MIDI the note sounds: 50 or -50 for a quarter
+	// tone, nought for every other note. MIDI has no key between two
+	// keys, so it is played by bending the key.
+	Cents    int
 	Velocity int
 	// Part is which staff played it, and Program its General MIDI
 	// instrument. Drum, when set, is a percussion key and the note goes to

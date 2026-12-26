@@ -617,6 +617,18 @@ type Measure struct {
 	// closing barline of the one before it, so only one is stored.
 	RightBarline BarlineStyle
 
+	// OpenRepeat draws an open repeat in front of the bar's music, after the
+	// clef, key and meter at the head of the line.
+	//
+	// For the first bar, which has no bar before it whose closing line could
+	// be one. Every other bar's open repeat is the closing barline of the bar
+	// before it (see RightBarline), and this is not set there. Played, it
+	// changes nothing: a close repeat with no open repeat before it goes back
+	// to the beginning anyway, which is where this one stands. It is for the
+	// reader, who is told where the repeat goes back to rather than left to
+	// know it.
+	OpenRepeat bool
+
 	// Key and Time, when set, change the signature from this measure on. Music
 	// changes key and meter in the middle of a piece, and a signature that
 	// lived only on the part could not say so. Both are pointers because the

@@ -459,6 +459,12 @@ func buildPart(s *model.Score, fp filePart, index, divisions int,
 		}
 		xm := xmlMeasure{Number: number, Implicit: pickup && mi == 0}
 
+		// The first bar's own open repeat, which there is no bar before it
+		// to have opened. See model.Measure.OpenRepeat.
+		if mi == 0 && m.OpenRepeat {
+			opening = openingBarline(model.BarRepeatStart)
+		}
+
 		// A new line of music, where somebody asked for one.
 		if mi > 0 && m.SystemBreak {
 			xm.add(measureItem{Print: &printElem{NewSystem: "yes"}})

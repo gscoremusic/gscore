@@ -1025,6 +1025,32 @@ async function instrumentKeyDialog() {
 
 // openBarlinePicker asks what the clicked barline should be.
 async function openBarlinePicker(bar) {
+  // The open repeat in front of the first bar, which is the bar's own and
+  // not a barline between two bars: it can be there or not, and nothing
+  // else. See model.Measure.OpenRepeat.
+  if (bar.before) {
+    const keep = await ask({
+      title: `Before bar ${barNumberOf(bar.measure)}`,
+      label: "Draw it as",
+      value: "repeat-start",
+      options: [
+        { value: "repeat-start", label: "Open repeat" },
+        { value: "single", label: "Nothing — take the repeat away" },
+      ],
+    });
+    if (keep === null || keep === "repeat-start") return;
+    const p = new URLSearchParams({
+      part: String(bar.part), measure: String(bar.measure), style: keep, before: "1",
+    });
+    const res = await fetch("/api/barline?" + p.toString(), { method: "POST" });
+    if (!res.ok) {
+      status("Could not change it: " + (await res.text()).trim());
+      return;
+    }
+    await refreshScore();
+    status("Open repeat taken away");
+    return;
+  }
   const v = await ask({
     title: `Barline after bar ${barNumberOf(bar.measure)}`,
     label: "Draw it as",

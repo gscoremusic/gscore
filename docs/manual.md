@@ -135,6 +135,13 @@ Accidentals: <kbd>+</kbd> sharpens (again for a double sharp, again for none),
 set sharp, flat and natural outright — and <kbd>=</kbd> with nothing selected
 ties instead, because that is what the key is free for.
 
+The **half sharp** and the **half flat** — a quarter tone up or down, drawn as
+a sharp with one stroke and a flat turned round — are in the toolbox's
+Accidentals and in <span class="menu-path">Edit → Accidental</span>. They
+hold to the barline as any sign does, they are played a quarter tone off the
+note, through the soundfont and without one, and they are kept in the
+`.gscore` file and in MusicXML.
+
 A sign is printed where it tells the reader something they do not already
 know, and nowhere else. An accidental holds to the end of its bar, so a note
 written on a line something has already altered takes that alteration: write
@@ -388,6 +395,13 @@ in from MuseScore.
 <img src="images/manual-noteheads.png" width="879" height="368" alt="Thirteen notes on the middle line, each with a different notehead and its name under it: cross, circled cross, plus, circled, square, triangle, triangle down, diamond, struck, back struck, arrow up, arrow down, slash.">
 <figcaption><b>Edit → Notehead</b>, every shape on the menu.</figcaption>
 </figure>
+
+**Repeats.** <span class="menu-path">Insert → Repeat → Open a repeat before
+this bar</span> and <span class="menu-path">Close a repeat after this
+bar</span> put the signs on the barlines either side of the bar picked up. On
+the first bar the open repeat goes after the clef, key and meter, since
+there is no barline in front of it; click it to take it away. A close
+repeat with no open repeat before it goes back to the beginning either way.
 
 **Endings for any times through.** <span class="menu-path">Insert → Repeat →
 First time</span>, <span class="menu-path">Second time</span> and the rest put

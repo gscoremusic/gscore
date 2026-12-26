@@ -614,8 +614,8 @@ function soundAsWritten(wrote) {
     const dur = entrySeconds;
     const at = audio.currentTime + 0.005;
     sound({
-      midi: drum || midi, dur, gate: 0.9, velocity: 96,
-      family: wrote.family || "", drum,
+      midi: drum || midi, cents: drum ? 0 : Number(wrote.cents) || 0,
+      dur, gate: 0.9, velocity: 96, family: wrote.family || "", drum,
     }, at, master);
     // The gain is let go once the note is over, rather than left hanging
     // off the destination for as long as the window is open.
@@ -650,7 +650,8 @@ function sound(ev, start, master) {
   // an organ — was the old answer, and a score that said nothing about its
   // instrument came out droning; plucked was the next one, and it buzzed.
   const v = VOICES[ev.family] || VOICES.piano;
-  const hz = midiToHz(ev.midi);
+  // A quarter tone is the key bent by its cents: MIDI has no key for it.
+  const hz = midiToHz(ev.midi + (Number(ev.cents) || 0) / 100);
 
   // How much of its written length a note actually sounds is the marks on
   // it: staccato is short, tenuto is held to the end, a slurred note runs

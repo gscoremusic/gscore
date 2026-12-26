@@ -227,7 +227,7 @@ const playerJS = `
 
   function sound1(n, when) {
     var v = voiceFor(n.f);
-    var hz = 440 * Math.pow(2, (n.m - 69) / 12);
+    var hz = 440 * Math.pow(2, (n.m + (n.c || 0) / 100 - 69) / 12);
     // n.g is how much of the written length sounds: the staccato dots and
     // slurs, worked out when the page was made.
     var gap = n.d * (1 - (n.g > 0 ? n.g : 0.88));
@@ -720,7 +720,7 @@ const playerJS = `
     for (var i = 0; i < next; i++) {
       var n = notes[i];
       if (n.t + n.d <= from) continue;
-      sound1({ m: n.m, d: n.t + n.d - from, v: n.v, f: n.f }, startedAt);
+      sound1({ m: n.m, c: n.c, d: n.t + n.d - from, v: n.v, f: n.f }, startedAt);
     }
 
     playing = true;

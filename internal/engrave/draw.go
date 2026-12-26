@@ -261,6 +261,12 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 	if b.prefix > 0 {
 		x = e.drawSignatureChange(part, b, x)
 	}
+	// An open repeat the bar carries in front of its music, after the
+	// clef, key and meter: the first bar's, which has no bar before it to
+	// close with one.
+	if b.m.OpenRepeat {
+		x = e.drawOpenRepeat(x)
+	}
 
 	// Where the bar's own music begins, after any key or meter change written
 	// at its head: the first beat belongs over the first note, not over the

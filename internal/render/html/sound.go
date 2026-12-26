@@ -30,6 +30,10 @@ type Note struct {
 	Start float64 `json:"t"`
 	Dur   float64 `json:"d"`
 	MIDI  int     `json:"m"`
+	// Cents moves it off that key by a quarter tone, 50 up or 50 down, for
+	// a note written with a quarter-tone sign. Nought, and left out, for
+	// every other note.
+	Cents int `json:"c,omitempty"`
 	// Velocity is how loud, 0 to 127, from the dynamic in force.
 	Velocity int `json:"v,omitempty"`
 	// Gate is how much of Dur is sounded, as a fraction: short under a

@@ -128,6 +128,11 @@ var accidentalByName = map[string]model.Accidental{
 	"flat":         model.Flat,
 	"double sharp": model.DoubleSharp,
 	"double flat":  model.DoubleFlat,
+	// A quarter tone either way, in Stein's signs: the sharp with one
+	// stroke and the flat turned round. Written as the half sharp and the
+	// half flat by people who think of them that way.
+	"quarter sharp": model.QuarterSharp,
+	"quarter flat":  model.QuarterFlat,
 }
 
 // clefByStringName reads a clef's word as the page sends it: "treble",
@@ -310,12 +315,15 @@ func (a *App) handleInsert(w http.ResponseWriter, r *http.Request) {
 		// computed one would put a note beyond the reach of every later
 		// edit to the bar in front of it.
 		chosen := acc != model.NoAccidental
+		// The quarter tone the note is moved by beyond its pitch: see
+		// model.Note.Quarter.
+		quarter := 0
 		switch {
 		case chosen:
 			// Chosen from the palette: the sign decides how the note
 			// sounds. Whether it is printed is another question, and not
 			// this one's — see below.
-			pitch.Alter = acc.Semitones()
+			pitch.Alter, quarter = acc.Semitones(), acc.Quarters()
 		case spelled || (named && hasAccidental(q.Get("pitch"))):
 			// Spelled already — as it was typed, or as the key spells the
 			// note that was played — so the pitch stands as it is.
@@ -331,11 +339,15 @@ func (a *App) handleInsert(w http.ResponseWriter, r *http.Request) {
 			// printed a natural in front of it to say so: a sign nobody
 			// asked for, on a note nobody altered, with nothing to take it
 			// off but flattening a note that was flat already.
+			//
+			// A quarter tone too: a B after a B a quarter tone flat is a
+			// quarter tone flat.
 			before := at
 			if before < 0 || before > len(v.Elements) {
 				before = len(v.Elements)
 			}
-			pitch.Alter = p.AlterInForce(measIdx, 0, before, pitch)
+			pitch.Alter, quarter = model.SplitQuarterTones(
+				p.QuarterTonesInForce(measIdx, 0, before, pitch))
 		}
 		// A sign is printed when it tells the reader something they do not
 		// already know, and that is all. Asking for a natural on a note
@@ -349,7 +361,7 @@ func (a *App) handleInsert(w http.ResponseWriter, r *http.Request) {
 		// sharp, and the two after it print nothing, because by then the
 		// bar has said it. A sign that is wanted anyway — a reminder in a
 		// later bar — is what the brackets are for.
-		el = &model.Note{Pitch: pitch, Dur: dur, Accidental: acc}
+		el = &model.Note{Pitch: pitch, Quarter: quarter, Dur: dur, Accidental: acc}
 	}
 
 	if at < 0 || at > len(v.Elements) {
@@ -549,6 +561,10 @@ func addSounding(out map[string]any, p *model.Part, el model.Element) {
 		return
 	}
 	out["midi"] = p.Transpose.Apply(n.Pitch).MIDI()
+	// A quarter tone off that key: see Event.Cents.
+	if n.Quarter != 0 {
+		out["cents"] = 50 * n.Quarter
+	}
 	out["family"] = p.Instrument.Family().String()
 }
 
@@ -886,8 +902,8 @@ func (a *App) handleAddPitch(w http.ResponseWriter, r *http.Request) {
 	default:
 		pitch.Alter = key.AlterFor(pitch.Step)
 	}
-	add := &model.Note{Pitch: pitch, Dur: v.Elements[index].Duration(),
-		Accidental: acc, Forced: chosen}
+	add := &model.Note{Pitch: pitch, Quarter: acc.Quarters(),
+		Dur: v.Elements[index].Duration(), Accidental: acc, Forced: chosen}
 	// A drum, on a drum staff: the instrument named, on its own line with
 	// its own notehead, the way a pad writes one on its own. Added by its
 	// position it was a pitch on a line of the kit — a plain notehead,
@@ -1060,6 +1076,35 @@ func (a *App) handleBarline(w http.ResponseWriter, r *http.Request) {
 	if _, _, err := a.locate(partIdx, measIdx); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
+	}
+	// The line in front of a bar rather than the one closing it. In front
+	// of any bar but the first that is the closing line of the bar before,
+	// and it is changed there. In front of the first there is no such line:
+	// an open repeat is all that can stand there, and it is the bar's own.
+	// See model.Measure.OpenRepeat.
+	if q.Get("before") == "1" {
+		if measIdx > 0 {
+			measIdx--
+		} else {
+			var open bool
+			switch style {
+			case model.BarRepeatStart:
+				open = true
+			case model.BarSingle, model.BarNone:
+				open = false
+			default:
+				http.Error(w, "only an open repeat can stand in front of the first bar",
+					http.StatusBadRequest)
+				return
+			}
+			for _, p := range a.score.Parts {
+				if len(p.Measures) > 0 {
+					p.Measures[0].OpenRepeat = open
+				}
+			}
+			writeJSON(w, map[string]string{"status": "ok"})
+			return
+		}
 	}
 	// A repeat asked for on a line that already carries the other half of
 	// one is the sign that does both: a close repeat on a line that opens
@@ -1492,7 +1537,7 @@ func (a *App) handleAccidental(w http.ResponseWriter, r *http.Request) {
 		// It is the only case where a sign is drawn against the rules of
 		// notation, and it is deliberate on somebody's part every time.
 		if cycle == "" && acc != model.NoAccidental &&
-			acc.Semitones() == n.Pitch.Alter && n.Pitch.Alter == inForce {
+			acc.QuarterTones() == n.QuarterTones() && n.QuarterTones() == inForce {
 			n.Forced = !n.Forced
 			if n.Forced {
 				n.Accidental = acc
@@ -1516,7 +1561,11 @@ func (a *App) handleAccidental(w http.ResponseWriter, r *http.Request) {
 			// F sharp a tie lands on — and stepping from the printed sign
 			// stepped from nothing every time: + wrote a sharp the rules
 			// took straight back off, and the note never moved.
-			n.Accidental = cycleFrom(n.Pitch.Alter, inForce, cycle == "up")
+			//
+			// In semitones: a quarter tone is gone after a step either
+			// way, a quarter-flat B stepping up to a B or down to a B flat.
+			alter, _ := model.SplitQuarterTones(inForce)
+			n.Accidental = cycleFrom(n.Pitch.Alter, alter, cycle == "up")
 		case n.Accidental == acc:
 			// Asking for the accidental a note already has is asking for it
 			// to go. Anything else means the sharp button has to be read as
@@ -1549,16 +1598,16 @@ func (a *App) handleAccidental(w http.ResponseWriter, r *http.Request) {
 		// whatever an accidental earlier in it has already made of this
 		// letter.
 		if n.Accidental == model.NoAccidental {
-			n.Pitch.Alter = inForce
+			n.SetQuarterTones(inForce)
 		} else {
-			n.Pitch.Alter = n.Accidental.Semitones()
+			n.SetQuarterTones(n.Accidental.QuarterTones())
 		}
 		// A sign clicked is a sign wanted. Where it lands on what the bar or
 		// a tie already says — the F natural under a tie from an F sharp,
 		// made sharp — the rules would take it straight back off, and the
 		// one thing the click visibly did was nothing.
 		if cycle == "" && acc != model.NoAccidental && n.Accidental == acc &&
-			n.Pitch.Alter == inForce {
+			n.QuarterTones() == inForce {
 			n.Forced = true
 			forced++
 		}
@@ -1593,19 +1642,20 @@ type keyedNote struct {
 
 // inForce is what this note's letter is altered by where it stands, when
 // nobody has said otherwise: the key signature, and whatever an accidental
-// earlier in the bar has made of it.
+// earlier in the bar has made of it. In quarter tones: see
+// model.Note.QuarterTones.
 //
 // A note a tie lands on is the note the tie left, still sounding, so what is
 // in force there is whatever that note was: an F sharp tied over the barline
 // is an F sharp on the other side, though the new bar has said nothing yet.
 func (n keyedNote) inForce() int {
 	if n.part == nil {
-		return n.key.AlterFor(n.Pitch.Step)
+		return 2 * n.key.AlterFor(n.Pitch.Step)
 	}
 	if from := n.part.HeldFrom(n.measure, n.voice, n.index, n.Note); from != nil {
-		return from.Pitch.Alter
+		return from.QuarterTones()
 	}
-	return n.part.AlterInForce(n.measure, n.voice, n.index, n.Pitch)
+	return n.part.QuarterTonesInForce(n.measure, n.voice, n.index, n.Pitch)
 }
 
 // holdAlong carries this note's alteration on along any tie from it. A tie
@@ -1616,17 +1666,20 @@ func (n keyedNote) holdAlong() {
 	if n.part == nil {
 		return
 	}
-	holdAlong(n.part.HeldInto(n.measure, n.voice, n.index, n.Note), n.Pitch.Alter)
+	holdAlong(n.part.HeldInto(n.measure, n.voice, n.index, n.Note), n.QuarterTones())
 }
 
 // holdAlong gives held notes the alteration they are held at. A sign one of
 // them carried was about the pitch it had, so it goes with it.
+//
+// alter is in quarter tones (see model.Note.QuarterTones), so a quarter tone
+// is carried as a semitone is.
 func holdAlong(held []*model.Note, alter int) {
 	for _, h := range held {
-		if h.Pitch.Alter == alter {
+		if h.QuarterTones() == alter {
 			continue
 		}
-		h.Pitch.Alter = alter
+		h.SetQuarterTones(alter)
 		h.Accidental = model.NoAccidental
 		h.Forced, h.Parens = false, false
 	}
@@ -6318,7 +6371,7 @@ func (a *App) handleTie(w http.ResponseWriter, r *http.Request) {
 	// was a curve from an F sharp to an F natural with nothing to say so.
 	for _, t := range targets[:len(targets)-1] {
 		for _, n := range headsOf(t.el) {
-			holdAlong(t.part.HeldInto(t.measure, t.voice, t.index, n), n.Pitch.Alter)
+			holdAlong(t.part.HeldInto(t.measure, t.voice, t.index, n), n.QuarterTones())
 		}
 	}
 	writeJSON(w, map[string]int{"changed": len(targets) + len(crossings)})

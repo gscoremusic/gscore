@@ -274,6 +274,11 @@ func (e *exporter) part(p *model.Part) {
 		if mi > 0 && m.Tempo != nil {
 			line.WriteString("[Q:" + tempoText(*m.Tempo) + "] ")
 		}
+		// The first bar's own open repeat, which no bar before it closed
+		// with: see model.Measure.OpenRepeat.
+		if mi == 0 && m.OpenRepeat {
+			line.WriteString("|: ")
+		}
 		line.WriteString(e.measure(p, m))
 		line.WriteString(barlineText(m.RightBarline))
 		line.WriteByte(' ')

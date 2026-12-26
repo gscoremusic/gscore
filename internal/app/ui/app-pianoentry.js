@@ -3171,19 +3171,21 @@ async function setRepeatBarline(which) {
   const lines = [];
   if (which !== "close") {
     // The line in front of the first bar is the one closing the bar before
-    // it. In front of bar one there is no line: the piece begins there, and
-    // a repeat goes back to the beginning without being told.
-    if (first > 0) lines.push({ measure: first - 1, style: "repeat-start" });
+    // it. In front of bar one there is no bar before it, so the sign is bar
+    // one's own, drawn after the clef and the meter. A repeat goes back to
+    // the beginning without one, but a reader is told where it goes back
+    // to, and asking for it here was answered with a status line and
+    // nothing on the page.
+    lines.push(first > 0
+      ? { measure: first - 1, style: "repeat-start" }
+      : { measure: 0, style: "repeat-start", before: true });
   }
   if (which !== "open") lines.push({ measure: last, style: "repeat-end" });
-  if (lines.length === 0) {
-    status("The piece begins here — a repeat goes back to the start without an open repeat");
-    return;
-  }
   for (const line of lines) {
     const p = new URLSearchParams({
       part: String(sel.part), measure: String(line.measure), style: line.style, join: "1",
     });
+    if (line.before) p.set("before", "1");
     const res = await fetch("/api/barline?" + p.toString(), { method: "POST" });
     if (!res.ok) {
       status("Could not write it: " + (await res.text()).trim());

@@ -65,6 +65,11 @@ const PALETTE = [
       { g: "", label: "Flat", tool: "acc", acc: "flat" },
       { g: "", label: "Double sharp", tool: "acc", acc: "double sharp" },
       { g: "", label: "Double flat", tool: "acc", acc: "double flat" },
+      // A quarter tone either way, in Stein's signs: the sharp with one
+      // stroke and the flat turned round. The half sharp and half flat of
+      // a jazz chart, and how they are played as well as drawn.
+      { g: "\uE282", label: "Half sharp", tool: "acc", acc: "quarter sharp" },
+      { g: "\uE284", label: "Half flat", tool: "acc", acc: "quarter flat" },
       // Brackets round whatever sign is already there. A bracketed
       // accidental is a reminder rather than an instruction — the note
       // sounds the same either way — so this says nothing about which
