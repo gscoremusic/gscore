@@ -570,6 +570,57 @@ func chordRun(c *model.ChordSymbol) []*model.ChordSymbol {
 	return out
 }
 
+// bracketedChord reads a symbol written as a chord and a second one in
+// brackets after it, "Gm7[Am7]" or "Gm7[Eb7/Ab]", and gives the two; or nil
+// when the symbol is not written that way.
+//
+// A chart writes the second chord in brackets to say something about the
+// first — the notes to add to it, the chord it may be swapped for — and
+// sets it full size, root and all. Read as the first chord's quality it
+// came out as small raised type, the second root lost in it.
+func bracketedChord(c *model.ChordSymbol) (head, inner *model.ChordSymbol) {
+	if c.Text != "" || c.Frame != nil {
+		return nil, nil
+	}
+	whole := c.Root + c.Quality
+	if c.Bass != "" {
+		whole += "/" + c.Bass
+	}
+	whole = strings.TrimSpace(whole)
+	open := strings.IndexByte(whole, '[')
+	if open <= 0 || !strings.HasSuffix(whole, "]") || strings.Count(whole, "[") != 1 {
+		return nil, nil
+	}
+	r, q, b := splitChordName(strings.TrimSpace(whole[:open]))
+	ir, iq, ib := splitChordName(strings.TrimSpace(whole[open+1 : len(whole)-1]))
+	if r == "" || ir == "" {
+		return nil, nil
+	}
+	return &model.ChordSymbol{Root: r, Quality: q, Bass: b},
+		&model.ChordSymbol{Root: ir, Quality: iq, Bass: ib}
+}
+
+// chordBracketGap is the air before the opening bracket of a second chord,
+// as a fraction of the root's type size.
+const chordBracketGap = 0.25
+
+// bracketedPieces sets a chord, then a second one in brackets after it.
+func bracketedPieces(f *smufl.Font, face *smufl.TextFace, head, inner *model.ChordSymbol) ([]chordPiece, float64) {
+	out, x := chordPiecesIn(f, face, head)
+	x += chordBracketGap * chordSize
+	out = append(out, chordPiece{text: "[", x: x, size: chordSize})
+	x += chordTextWidthIn(face, "[", chordSize) + chordPieceGap*chordSize
+	pieces, w := chordPiecesIn(f, face, inner)
+	for _, p := range pieces {
+		p.x += x
+		out = append(out, p)
+	}
+	x += w + chordPieceGap*chordSize
+	out = append(out, chordPiece{text: "]", x: x, size: chordSize})
+	x += chordTextWidthIn(face, "]", chordSize)
+	return out, x
+}
+
 // splitChordName reads one chord as it is typed: the root with its sign,
 // the quality, and the bass after a slash. The root is empty where the
 // name does not start with a chord letter.
@@ -601,6 +652,9 @@ func chordPiecesIn(f *smufl.Font, face *smufl.TextFace, c *model.ChordSymbol) ([
 	if c.Text != "" {
 		w := chordTextWidthIn(face, c.Text, chordSize)
 		return []chordPiece{{text: c.Text, size: chordSize}}, w
+	}
+	if head, inner := bracketedChord(c); head != nil {
+		return bracketedPieces(f, face, head, inner)
 	}
 	// Several chords in one symbol: each is set as the chord it is, one
 	// after another along the row.

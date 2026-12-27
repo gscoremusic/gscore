@@ -6008,7 +6008,10 @@ func parseChordSymbol(s string) *model.ChordSymbol {
 	}
 
 	quality, bass := rest, ""
-	if i := strings.IndexByte(rest, '/'); i >= 0 {
+	// A second chord in brackets, "Gm7[Eb7/Ab]", is part of the quality,
+	// slash and all: the bass of the first chord is only one written
+	// before the bracket.
+	if i := strings.IndexByte(rest, '/'); i >= 0 && !strings.Contains(rest[:i], "[") {
 		quality, bass = rest[:i], rest[i+1:]
 	}
 	// The triangle of a major seventh has no key of its own, and ^ is how

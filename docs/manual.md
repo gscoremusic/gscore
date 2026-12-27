@@ -452,7 +452,8 @@ identical without you formatting anything.
 **Chord symbols** (<kbd>c</kbd>) show you what Gscore made of what you typed
 before you commit, which is the only way to find out what it thinks `C7#9` is
 without writing it in first. You can have the name, a fretboard diagram, or
-both.
+both. A second chord in brackets after the first, `Gm7[Eb7/Ab]`, is set as a
+chord of its own, full size and in brackets; it is played as the first.
 
 **Rehearsal marks** are stored as a place in a sequence rather than as a
 letter, so inserting one in the middle renumbers the rest. On a large score

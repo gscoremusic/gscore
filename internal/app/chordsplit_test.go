@@ -132,3 +132,15 @@ func TestACaretIsTheTriangleOfAMajorSeventh(t *testing.T) {
 		t.Errorf("Δ7#11 sounds %v, want at least the major seventh %v", got, want)
 	}
 }
+
+// A second chord in brackets keeps its slash: the bass is the bracketed
+// chord's and not the first one's.
+func TestTheSlashOfABracketedChordStaysInIt(t *testing.T) {
+	c := parseChordSymbol("Gm7[Eb7/Ab]")
+	if c.Root != "G" || c.Quality != "m7[Eb7/Ab]" || c.Bass != "" {
+		t.Errorf("Gm7[Eb7/Ab] read as %q %q /%q", c.Root, c.Quality, c.Bass)
+	}
+	if c := parseChordSymbol("C7/E"); c.Quality != "7" || c.Bass != "E" {
+		t.Errorf("C7/E read as %q /%q", c.Quality, c.Bass)
+	}
+}
