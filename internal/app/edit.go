@@ -2582,6 +2582,15 @@ func (a *App) handleStaff(w http.ResponseWriter, r *http.Request) {
 			changed = append(changed, "time")
 		}
 	}
+	// keep=written says the music on the staff is already written for the
+	// instrument it is being given: a part copied out for alto saxophone
+	// that came in as a piano staff. The instrument's transposition is
+	// taken on, so it plays back at the pitch an alto would sound, and
+	// nothing printed moves — not the notes, not the key signature.
+	// Without it the notes are rewritten so that what is heard stays the
+	// same, which for that part puts every note a sixth away from where
+	// the copyist wrote it.
+	keepWritten := q.Get("keep") == "written"
 	// A sound names the instrument itself — "bass clarinet", not "a
 	// clarinet program" — and is what the catalogue offers.
 	if v := q.Get("sound"); v != "" {
@@ -2609,7 +2618,9 @@ func (a *App) handleStaff(w http.ResponseWriter, r *http.Request) {
 		if q.Get("transpose") != "0" {
 			want, _ := model.SoundTransposition(v)
 			if want != p.Transpose {
-				retranspose(p, p.Transpose, want)
+				if !keepWritten {
+					retranspose(p, p.Transpose, want)
+				}
 				p.Transpose = want
 				if !want.IsZero() {
 					changed = append(changed, "transposition")
@@ -2643,7 +2654,9 @@ func (a *App) handleStaff(w http.ResponseWriter, r *http.Request) {
 		if q.Get("transpose") != "0" {
 			want := model.TranspositionFor(inst)
 			if want != p.Transpose {
-				retranspose(p, p.Transpose, want)
+				if !keepWritten {
+					retranspose(p, p.Transpose, want)
+				}
 				p.Transpose = want
 				if !want.IsZero() {
 					changed = append(changed, "transposition")
@@ -3253,6 +3266,10 @@ func (a *App) handleInstruments(w http.ResponseWriter, r *http.Request) {
 		// instruments are listed, where two staves of cello are two
 		// players and two entries.
 		Grand bool `json:"grand,omitempty"`
+		// Semitones is how far below what is written the instrument
+		// sounds, as a staff's transposeSemitones says it: the editor
+		// asks whether to move the music only when this changes.
+		Semitones int `json:"semitones,omitempty"`
 	}
 	out := make([]item, 0, 320)
 	for _, c := range model.Catalogue() {
@@ -3263,6 +3280,9 @@ func (a *App) handleInstruments(w http.ResponseWriter, r *http.Request) {
 			Written: c.Written, Tuning: c.Tuning,
 			Grand: model.GrandStaff(c.Sound),
 		})
+		if t, ok := model.SoundTransposition(c.Sound); ok {
+			out[len(out)-1].Semitones = t.Semitones()
+		}
 	}
 	writeJSON(w, struct {
 		Groups      []string `json:"groups"`

@@ -882,6 +882,32 @@ async function instrumentOptions() {
   }));
 }
 
+// keepOrMove asks what becomes of the music on the staves when they are
+// given an instrument that reads in another key: moved, so that it sounds
+// as it does now, or kept as it is written, because it was written for the
+// new instrument all along — an alto part that arrived on a piano staff.
+// "move", "keep", or null for neither. Nothing is asked where there is no
+// music to move or the key it is read in stays the same.
+async function keepOrMove(staves, sound) {
+  await instrumentOptions();
+  const to = instrumentCatalogue.find((x) => x.sound === sound);
+  const parts = state.info?.parts || [];
+  const differs = staves.some((n) => parts[n] && parts[n].notes > 0 &&
+    (parts[n].transposeSemitones || 0) !== (to?.semitones || 0));
+  if (!differs) return "move";
+  return ask({
+    title: t("Instrument"),
+    label: t("The notes already on the staff"),
+    note: (to?.name || instrumentNamed(sound)) + " — " +
+      t("reads in another key. Moving the notes keeps the music sounding as it does; keeping them says it is already written for this instrument, and only how it plays back changes."),
+    value: "move",
+    options: [
+      { value: "move", label: t("Transpose them, so the music sounds the same") },
+      { value: "keep", label: t("Keep them as written, key signature and all") },
+    ],
+  });
+}
+
 async function setInstrumentDialog() {
   const options = await instrumentOptions();
   const part = state.selection?.part ?? 0;
@@ -896,9 +922,12 @@ async function setInstrumentDialog() {
     options,
   });
   if (v === null) return;
+  const how = await keepOrMove([part], soundChosen(v).sound);
+  if (how === null) return;
   // Changing what a staff is, which is not the same question as how it
   // is written: that is Staff ▸ Write as tablature, on the staff itself.
-  await setStaffProperty("sound", soundChosen(v).sound);
+  await setStaffProperty("sound", soundChosen(v).sound, false,
+    how === "keep" ? { keep: "written" } : null);
 }
 
 // INSTRUMENT_KEYS are the keys an instrument can be in: what is sent for

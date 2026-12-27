@@ -139,7 +139,7 @@ test("the picker sends the sound id, not the name", () => {
   assert.match(add, /new URLSearchParams\(chosen\)/);
 
   const set = src.match(/async function setInstrumentDialog\(\)[\s\S]*?\n\}/)[0];
-  assert.match(set, /setStaffProperty\("sound", soundChosen\(v\)\.sound\)/);
+  assert.match(set, /setStaffProperty\("sound", soundChosen\(v\)\.sound,/);
 });
 
 test("the way it is written is split back off the choice", () => {

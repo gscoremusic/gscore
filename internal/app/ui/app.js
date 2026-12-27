@@ -999,14 +999,15 @@ function useAccidental() {
 
 // setStaffProperty changes something about the staff itself, rather than
 // about a note on it.
-async function setStaffProperty(what, value, atBar) {
+async function setStaffProperty(what, value, atBar, extra) {
   const sel = state.selection;
   const part = sel ? sel.part : 0;
   // A clef is the one of these that can change partway down a staff, and
   // the bar the cursor is in is where it changes.
   const at = atBar && sel && sel.measure > 0 ? `&at=${sel.measure}` : "";
+  const more = extra ? "&" + new URLSearchParams(extra) : "";
   const res = await fetch(
-    `/api/staff?part=${part}&${what}=${encodeURIComponent(value)}${at}`,
+    `/api/staff?part=${part}&${what}=${encodeURIComponent(value)}${at}${more}`,
     { method: "POST" });
   if (!res.ok) {
     status("Could not change the staff: " + (await res.text()).trim());

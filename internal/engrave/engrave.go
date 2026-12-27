@@ -1623,6 +1623,8 @@ type engraver struct {
 	// polyBars is what the score's bars are to each staff of a
 	// polymetric score, worked out once. See staffBars.
 	polyBars map[*model.Part][]model.StaffBar
+	// polyEdges is where each of those bars begins. See staffBeat.
+	polyEdges []model.Duration
 
 	// columns is how far left of the usual place each staff group's
 	// symbol stands, so that a brace inside a bracket sits inside it

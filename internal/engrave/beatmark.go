@@ -94,6 +94,13 @@ func (e *engraver) noteBeats(part *model.Part, b measureBox, anchors []beatAncho
 		return
 	}
 	unit := part.TimeAt(b.index).BeatUnit()
+	// Where the staff's own beats fall from, counted back from the start
+	// of this bar: nothing, except in a polymetric score, where this bar
+	// can begin partway through one of the staff's own.
+	into := model.Duration{Num: 0, Den: 1}
+	if t, off, ok := e.staffBeat(part, b.index); ok {
+		unit, into = t.BeatUnit(), off
+	}
 	if unit.IsZero() {
 		return
 	}
@@ -118,7 +125,10 @@ func (e *engraver) noteBeats(part *model.Part, b measureBox, anchors []beatAncho
 	points = append(points, beatAnchor{at: filled, x: end})
 
 	for n := 0; ; n++ {
-		at := unit.Scale(n, 1)
+		at := unit.Scale(n, 1).Sub(into)
+		if at.Num < 0 {
+			continue // a beat of the staff's bar before this one began
+		}
 		if at.Cmp(filled) >= 0 {
 			break
 		}

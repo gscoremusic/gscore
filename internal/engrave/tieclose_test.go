@@ -446,3 +446,23 @@ func TestTurningOneOfAChordsTiesLeavesTheRest(t *testing.T) {
 		}
 	}
 }
+
+// Three notes tied in a row are two ties, when only their starts are marked.
+//
+// The middle note is tied to and ties on. The tie arriving at it was still
+// open when it opened its own, so its own was not opened, and the first was
+// closed on it: E5~E5~E5 in Vasco showed one curve and a note let go.
+func TestAChainOfTiesMarkedOnlyWhereTheyStartDrawsEveryTie(t *testing.T) {
+	a, b := tiedTestNote(model.StepE, 5), tiedTestNote(model.StepE, 5)
+	a.TieStart, b.TieStart = true, true
+	score := tieTestBar(a, b, tiedTestNote(model.StepE, 5), tiedTestNote(model.StepF, 5))
+
+	lay := Engrave(score, DefaultOptions())
+	if len(lay.Curves) != 2 {
+		t.Fatalf("%d curves drawn, want two ties", len(lay.Curves))
+	}
+	if lay.Curves[0].X2 > lay.Curves[1].X1 {
+		t.Errorf("the first tie runs to %.2f, past where the second leaves at %.2f",
+			lay.Curves[0].X2, lay.Curves[1].X1)
+	}
+}

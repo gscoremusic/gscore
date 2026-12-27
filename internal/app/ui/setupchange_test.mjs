@@ -38,7 +38,7 @@ function grab(name) {
 
 // A dialog over a score, with the requests it makes written down rather
 // than sent.
-function dialog({ parts, picked, answer, live }) {
+function dialog({ parts, picked, answer, live, how = "move" }) {
   const sent = [];
   const scope = {
     state: { info: { parts } },
@@ -51,6 +51,8 @@ function dialog({ parts, picked, answer, live }) {
     said: [],
     $: () => null,
     ask: async () => answer,
+    // What becomes of the notes already there: see keepOrMove.
+    keepOrMove: async () => how,
     instrumentOptions: async () => [],
     busy: () => {},
     idle: () => {},
@@ -84,6 +86,27 @@ test("a staff changed over a live score is changed in the score", async () => {
   // the page reads it back.
   assert.ok(d.scope.said.includes("reloaded"),
     "the score was changed and the page was not read back");
+});
+
+// Music already written for the new instrument stays where it is written.
+test("notes kept as written are said to be", async () => {
+  const d = dialog({
+    parts: [{ sound: "keyboard.piano" }],
+    picked: [0], answer: "wind.reed.saxophone.alto", live: true, how: "keep",
+  });
+  await d.run();
+  assert.deepEqual(d.sent,
+    ["/api/staff?part=0&sound=wind.reed.saxophone.alto&keep=written"]);
+});
+
+// And asked to say neither, nothing is changed.
+test("no answer about the notes changes nothing", async () => {
+  const d = dialog({
+    parts: [{ sound: "keyboard.piano" }],
+    picked: [0], answer: "wind.reed.saxophone.alto", live: true, how: null,
+  });
+  await d.run();
+  assert.deepEqual(d.sent, []);
 });
 
 test("and it says which staff it was, in the singular", async () => {
@@ -152,4 +175,33 @@ test("nothing is sent when the question is answered with nothing", async () => {
   });
   await d.run();
   assert.deepEqual(d.sent, []);
+});
+
+// The question about the notes is asked only where it means something:
+// there is music on the staff and the new instrument reads it in another key.
+test("the notes are asked about only when they would move", async () => {
+  const run = (parts, sound) => {
+    let asked = 0;
+    const scope = {
+      state: { info: { parts } },
+      instrumentOptions: async () => [],
+      instrumentCatalogue: [
+        { sound: "wind.reed.saxophone.alto", name: "Alto saxophone", semitones: -9 },
+        { sound: "wind.flutes.flute", name: "Flute" },
+      ],
+      instrumentNamed: (s) => s,
+      t: (s) => s,
+      ask: async () => { asked++; return "keep"; },
+    };
+    const f = new Function("scope",
+      "with (scope) { " + grab("keepOrMove") + "\nreturn keepOrMove; }")(scope);
+    return f([0], sound).then((how) => ({ how, asked }));
+  };
+  const written = { notes: 12, transposeSemitones: 0 };
+  assert.deepEqual(await run([written], "wind.reed.saxophone.alto"), { how: "keep", asked: 1 });
+  assert.deepEqual(await run([written], "wind.flutes.flute"), { how: "move", asked: 0 });
+  assert.deepEqual(await run([{ notes: 0, transposeSemitones: 0 }], "wind.reed.saxophone.alto"),
+    { how: "move", asked: 0 });
+  assert.deepEqual(await run([{ notes: 12, transposeSemitones: -9 }], "wind.reed.saxophone.alto"),
+    { how: "move", asked: 0 });
 });

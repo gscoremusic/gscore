@@ -482,3 +482,35 @@ func (h *harness) partInfo(t *testing.T, part int) partInfo {
 	}
 	return out.Parts[part]
 }
+
+// A part already written for alto saxophone that came in on a piano staff
+// is given the alto with its notes left where the copyist put them: the
+// transposition is taken on, for playback, and nothing printed moves.
+// Without keep=written the same change rewrites it a sixth up in three
+// sharps, so that it goes on sounding as the piano did.
+func TestAnInstrumentCanBeGivenWithoutMovingTheNotes(t *testing.T) {
+	for _, keep := range []bool{true, false} {
+		h := newHarness(t)
+		p := h.app.score.Parts[0]
+		d5 := &model.Note{Pitch: model.Pitch{Step: model.StepD, Octave: 5}, Dur: model.Duration{Num: 1, Den: 4}}
+		p.Measures[0].Voices[0].Elements = []model.Element{d5}
+
+		path := "/api/staff?part=0&sound=wind.reed.saxophone.alto"
+		if keep {
+			path += "&keep=written"
+		}
+		h.post(path)
+
+		p = h.app.score.Parts[0]
+		if p.Transpose.Chromatic != -9 {
+			t.Errorf("keep=%v: the alto transposes %+v, want a major sixth down", keep, p.Transpose)
+		}
+		n := p.Measures[0].Voices[0].Elements[0].(*model.Note)
+		switch {
+		case keep && (n.Pitch != (model.Pitch{Step: model.StepD, Octave: 5}) || p.Key.Fifths != 0):
+			t.Errorf("kept as written, it came out %v in %d fifths", n.Pitch, p.Key.Fifths)
+		case !keep && (n.Pitch.Step != model.StepB || p.Key.Fifths != 3):
+			t.Errorf("transposed, it came out %v in %d fifths, want B in three sharps", n.Pitch, p.Key.Fifths)
+		}
+	}
+}

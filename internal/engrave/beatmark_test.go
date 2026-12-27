@@ -227,3 +227,43 @@ func TestTheBeatMarksAreDrawnOverTheTopStaffOnly(t *testing.T) {
 		t.Fatalf("%d beat marks over a two-staff system, want 4", len(got))
 	}
 }
+
+// In a polymetric score every staff is beaten in its own meter.
+//
+// The score's bars there are the stretches between any staff's barlines,
+// each counted in a meter made to its length, and the beats were counted in
+// those: a bar of 7/4 cut at the sixth quarter by a bass in 6/4 was marked
+// as two dotted halves and a quarter, three arrows where seven were due.
+func TestAPolymetricStaffIsBeatenInItsOwnMeter(t *testing.T) {
+	q := model.Duration{Num: 1, Den: 4}
+	staff := func(beats, bars int) *model.Part {
+		ts := model.TimeSignature{Beats: beats, BeatValue: 4}
+		var els []model.Element
+		for i := 0; i < beats*bars; i++ {
+			els = append(els, &model.Note{Pitch: model.Pitch{Step: model.StepG, Octave: 4}, Dur: q})
+		}
+		return &model.Part{Clef: model.Treble, Time: ts,
+			Meters:   []model.StaffMeter{{Bar: 0, Time: ts}},
+			Measures: []*model.Measure{{Voices: []*model.Voice{{Elements: els}}}}}
+	}
+	s := &model.Score{
+		Tempo: model.Tempo{BPM: 120, Unit: q},
+		Parts: []*model.Part{staff(7, 6), staff(6, 7)},
+	}
+	s.Regrid()
+
+	marks := beatMarksOf(Engrave(s, beatOptions()))
+	// Over the top staff, which is the 7/4: one arrow a quarter.
+	if len(marks) != 42 {
+		t.Fatalf("%d beat marks over six bars of 7/4, want 42", len(marks))
+	}
+	// And never two on one beat: each arrow at an x of its own on its row.
+	seen := map[[2]int]bool{}
+	for _, g := range marks {
+		k := [2]int{int(math.Round(g.X * 4)), int(math.Round(g.Y * 4))}
+		if seen[k] {
+			t.Errorf("two arrows at x=%.2f y=%.2f", g.X, g.Y)
+		}
+		seen[k] = true
+	}
+}

@@ -1262,6 +1262,19 @@ func (e *engraver) slurAt(part *model.Part, m *model.Marks, p *placed, measure i
 			if tied.ties == nil {
 				tied.ties = map[int]*openSpan{}
 			}
+			// Held into this note and on out of it, with nothing to say
+			// that the first tie stops here: the one arriving is closed
+			// before the one leaving is opened. Left open, it stood for
+			// both and was closed here, and the second curve was never
+			// drawn — the middle of three tied notes came out held and
+			// then let go. A file that marks only where ties start, as
+			// most do, has that in every chain.
+			if t, open := tied.ties[key]; open && t.voice == p.voice && t.x >= 0 &&
+				(t.ref != p.index || t.measure != measure) {
+				t.toRef = p.index
+				e.closeTie(t, arrives, e.y+t.rel)
+				delete(tied.ties, key)
+			}
 			if _, already := tied.ties[key]; !already {
 				tied.ties[key] = &openSpan{
 					x: leaves, y: e.y + rel(h.step),

@@ -884,10 +884,13 @@ async function setupChange() {
   // same as the rest.
   if (setupLive() && staves.length) {
     const sound = soundChosen(v).sound;
+    const how = await keepOrMove(staves, sound);
+    if (how === null) return;
     busy("Setting the instrument…");
     try {
       for (const n of staves) {
         const p = new URLSearchParams({ part: String(n), sound });
+        if (how === "keep") p.set("keep", "written");
         const res = await fetch("/api/staff?" + p, { method: "POST" });
         if (!res.ok) {
           status("Could not set staff " + (n + 1) + ": " +

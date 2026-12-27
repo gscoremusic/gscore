@@ -99,7 +99,7 @@ suite/33e-Spanners-OctaveShifts-InvalidSize.musicxml 1e0a3c483ff45a4c 30
 suite/33f-Trill-EndingOnGraceNote.musicxml 7121ef5116485b11 48
 suite/33g-Slur-ChordedNotes.musicxml f98bd4771732d856 23
 suite/33h-Spanners-Glissando.musicxml 0bd43f5cb5d6f74c 133
-suite/33i-Ties-NotEnded.musicxml 0ceea4669d4c4908 25
+suite/33i-Ties-NotEnded.musicxml fa98db0d24531653 26
 suite/33j-Beams-Tremolos.musicxml 046c14d4a3124984 67
 suite/33k-Tie-Types.musicxml dd95c9882548e542 61
 suite/34a-Print-Object-Spanners.musicxml b8050d87dcb3beaf 162

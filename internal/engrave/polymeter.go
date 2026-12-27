@@ -42,6 +42,30 @@ func (e *engraver) staffBars(p *model.Part) []model.StaffBar {
 	return bars
 }
 
+// staffBeat is what a staff of a polymetric score beats in through one of
+// the score's bars: the meter of its own bar there, and how far into that
+// bar of its own the score's bar begins. ok is false in any other score.
+//
+// The score's bar is the stretch between any two staves' barlines, and its
+// meter is a hidden one made to that length; the pulse is the staff's own.
+// Beaten in the hidden one, a bar of 7/4 cut at the sixth beat by a bass
+// in 6/4 was marked in two dotted halves and then one quarter.
+func (e *engraver) staffBeat(p *model.Part, index int) (t model.TimeSignature, into model.Duration, ok bool) {
+	bars := e.staffBars(p)
+	if index < 0 || index >= len(bars) {
+		return t, into, false
+	}
+	if e.polyEdges == nil {
+		e.polyEdges = e.score.ColumnEdges(len(bars))
+	}
+	start := index
+	for start > 0 && bars[start].Number == 0 {
+		start--
+	}
+	return p.MeterOfBar(bars[start].Number - 1),
+		e.polyEdges[index].Sub(e.polyEdges[start]), true
+}
+
 // barStyle is the barline a staff draws at the end of a bar: the one the
 // bar says, unless the staff is in the middle of a bar of its own there,
 // when it is another staff's barline and drawn dashed.
