@@ -313,7 +313,7 @@ func buildPlayback(s *model.Score) Playback {
 		}
 		// A tie means the two notes sound as one, so a tied-to note extends
 		// the event already running rather than starting another.
-		open := map[int]int{} // midi -> index in out.Events
+		open := &held{}
 		// A dynamic holds until another replaces it.
 		loud := model.MF
 		// An octave line shifts everything under it; it opens at one note and
@@ -383,6 +383,7 @@ func buildPlayback(s *model.Score) Playback {
 			}
 			for vi := range voices {
 				v := voices[vi]
+				open.voice = vi
 				// Each voice of the bar begins at the volume the bar
 				// began at, not at whatever the voice before it ended on.
 				loud := loud
@@ -504,7 +505,7 @@ func buildPlayback(s *model.Score) Playback {
 							// A mark with no partner is half a mark. It sounds
 							// as the note it is written on rather than as
 							// nothing at all.
-							addNote(&out, open, &n.Marks, sounding(p, n.Pitch, heard),
+							addNote(&out, open, &n.Marks, tieOf(nil, n), sounding(p, n.Pitch, heard),
 								n.Quarter, vt+gd, d-gd, pi, ref, p.Instrument, loud, n.Percussion,
 								slurring && n.SlurStop == 0)
 						} else if n.Tremolo != nil {
@@ -524,7 +525,7 @@ func buildPlayback(s *model.Score) Playback {
 							addOrnament(&out, orn, sounding(p, n.Pitch, heard),
 								p.KeyAt(mi), vt+gd, d-gd, pi, ref, p.Instrument, loud)
 						} else {
-							addNote(&out, open, &n.Marks, sounding(p, n.Pitch, heard),
+							addNote(&out, open, &n.Marks, tieOf(nil, n), sounding(p, n.Pitch, heard),
 								n.Quarter, vt+gd, d-gd, pi, ref, p.Instrument, loud, n.Percussion,
 								slurring && n.SlurStop == 0)
 						}
@@ -571,11 +572,12 @@ func buildPlayback(s *model.Score) Playback {
 									vt+gd, d-gd, pi, ref, p.Instrument, loud)
 								continue
 							}
-							addNote(&out, open, &n.Marks, sounding(p, cn.Pitch, heard),
+							addNote(&out, open, &n.Marks, tieOf(n, cn), sounding(p, cn.Pitch, heard),
 								cn.Quarter, vt+gd, d-gd, pi, ref, p.Instrument, loud, cn.Percussion,
 								slurring && n.SlurStop == 0)
 						}
 					}
+					open.passed(el)
 					if mk != nil {
 						if h := mk.Hairpin; h != nil {
 							if h.Start && swell == nil {
@@ -738,23 +740,91 @@ func addGrace(out *Playback, g *model.GraceGroup, part *model.Part, shift int,
 		// notehead for the editor to light up. Zero says so.
 		// Slurred to what follows: a grace note is played into the note it
 		// leans on, never detached from it.
-		addNote(out, map[int]int{}, &model.Marks{}, sounding(part, gn.Pitch, shift),
+		addNote(out, &held{}, &model.Marks{}, tie{}, sounding(part, gn.Pitch, shift),
 			gn.Quarter, at, each, pi, 0, part.Instrument, loud, gn.Percussion, true)
 		at += each
 	}
 	return each * n
 }
 
+// held is the notes of one staff that ties are holding.
+//
+// A tie is read here the way the engraver draws it, because a curve on the
+// page over a note struck twice is the page saying one thing and the sound
+// another. And the engraver needs only one end marked: a tie that leaves a
+// note runs to the note after it in the same line, whether that note says a
+// tie arrives or not — which is all that most files say, and all that is
+// left when the note a tie ran to is written over. Asked for both marks, a
+// sixteenth tied to a quarter of which only the sixteenth was marked played
+// as two notes under one curve.
+type held struct {
+	// notes is each note being held, by its pitch: see addNote.
+	notes map[int]*holding
+	// voice is the line of music being walked.
+	voice int
+	// turn counts the elements walked, so that a tie can tell the note it
+	// left from the one after.
+	turn int
+}
+
+// holding is one note a tie has left.
+type holding struct {
+	// event is the sound it is, in Playback.Events.
+	event int
+	// voice and turn are the line it was written in and the element there.
+	voice, turn int
+	// gate is how it is let go, before the breath is measured: see breath,
+	// which is of the whole held note and not of its first written piece.
+	gate float64
+	// next says no note has followed it in its own line yet, so the one
+	// that does is the one it runs to. Once one has, only a note marked as
+	// the end of a tie takes it up: a note held into the other voice is
+	// written that way, and is walked after the rest of this one's bar.
+	next bool
+}
+
+// passed says the line being walked has got past el: whatever was held into
+// it and is not held out of it again has had the note after it, and a rest
+// is the end of anything held, since nothing is held through a silence.
+func (h *held) passed(el model.Element) {
+	defer func() { h.turn++ }()
+	switch el.(type) {
+	case *model.Note, *model.Chord, *model.Rest:
+	default:
+		return
+	}
+	for _, n := range h.notes {
+		if n.voice == h.voice && n.turn != h.turn {
+			n.next = false
+		}
+	}
+}
+
+// tie is what is written about holding one notehead: on into the note after
+// it, and from the note before.
+type tie struct{ on, from bool }
+
+// tieOf reads the ties of a note, or of one notehead of a chord. A mark on
+// the chord is every notehead of it, and a notehead's own is that one alone,
+// which is how the top of a chord is held while the rest of it moves.
+func tieOf(ch *model.Chord, n *model.Note) tie {
+	t := tie{on: n.TieStart, from: n.TieStop}
+	if ch != nil {
+		t.on, t.from = t.on || ch.TieStart, t.from || ch.TieStop
+	}
+	return t
+}
+
 // quarter is the quarter tone the note is moved by beyond p: see
 // model.Note.Quarter.
-func addNote(out *Playback, open map[int]int, m *model.Marks, p model.Pitch,
+func addNote(out *Playback, open *held, m *model.Marks, tied tie, p model.Pitch,
 	quarter int, start, dur float64, part, ref int, inst model.Instrument,
 	loud model.Dynamic, drum int, slurred bool) {
 	midi := p.MIDI()
 	cents := 50 * quarter
 	// What a tie is matched by: the pitch to the quarter tone, so that a
 	// B tied to a B a quarter tone flat is two sounds and not one.
-	held := 2*midi + quarter
+	pitch := 2*midi + quarter
 
 	// A drum is a hit, not a note: it does not sustain, it is not tied, and
 	// what sounds is named by the staff position rather than by the pitch.
@@ -774,23 +844,38 @@ func addNote(out *Playback, open map[int]int, m *model.Marks, p model.Pitch,
 		return
 	}
 
-	if m.TieStop {
-		if idx, ok := open[held]; ok {
-			// A tie is one sound, not two, so extend what is already running.
-			out.Events[idx].Dur += dur
-			if !m.TieStart {
-				delete(open, held)
-			}
-			return
+	// Held from the note before: said on this note, or said on that one
+	// alone and this the next in its line.
+	n, ok := open.notes[pitch]
+	if ok && (tied.from || n.next && n.voice == open.voice && n.turn != open.turn) {
+		// A tie is one sound, not two, so extend what is already running.
+		e := &out.Events[n.event]
+		e.Dur += dur
+		// The breath after it is a breath, however long it was held. Left
+		// as the fraction its first piece was given, a sixteenth tied to a
+		// whole note was let go an eighth of the whole early.
+		e.Gate = breath(n.gate, e.Dur)
+		if tied.on {
+			n.voice, n.turn, n.next = open.voice, open.turn, true
+		} else {
+			delete(open.notes, pitch)
 		}
+		return
 	}
+	gate := gateOf(m, slurred)
 	out.Events = append(out.Events, Event{
 		MIDI: midi, Cents: cents, Start: start, Dur: dur, Part: part, Ref: ref,
 		Program: int(inst), Family: inst.Family().String(),
-		Velocity: velocityOf(m, loud), Gate: breath(gateOf(m, slurred), dur),
+		Velocity: velocityOf(m, loud), Gate: breath(gate, dur),
 	})
-	if m.TieStart {
-		open[held] = len(out.Events) - 1
+	if tied.on {
+		if open.notes == nil {
+			open.notes = map[int]*holding{}
+		}
+		open.notes[pitch] = &holding{
+			event: len(out.Events) - 1, voice: open.voice, turn: open.turn,
+			gate: gate, next: true,
+		}
 	}
 }
 
