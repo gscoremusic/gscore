@@ -208,6 +208,34 @@ func TestTheInstrumentSoundSurvivesARoundTrip(t *testing.T) {
 	}
 }
 
+// A staff put away is still put away when the file is opened again.
+//
+// Hiding staves is how one line of a score is worked on with the rest out
+// of the way, and the file did not say which were hidden: a score saved
+// showing one staff of seven opened showing all seven.
+func TestHiddenStavesSurviveARoundTrip(t *testing.T) {
+	s := model.NewScore()
+	s.Parts = append(s.Parts, s.Parts[0].Clone(), s.Parts[0].Clone())
+	s.Parts[1].Hidden = true
+
+	var b bytes.Buffer
+	if err := Write(&b, s, nil); err != nil {
+		t.Fatalf("writing: %v", err)
+	}
+	back, _, err := Read(bytes.NewReader(b.Bytes()))
+	if err != nil {
+		t.Fatalf("reading: %v", err)
+	}
+	if len(back.Parts) != 3 {
+		t.Fatalf("%d staves came back, want 3", len(back.Parts))
+	}
+	for i, want := range []bool{false, true, false} {
+		if got := back.Parts[i].Hidden; got != want {
+			t.Errorf("staff %d came back hidden=%v, want %v", i, got, want)
+		}
+	}
+}
+
 // A script somebody wrote to make the music travels with it.
 //
 // A piece built from a process is not fully written down by its notes: the

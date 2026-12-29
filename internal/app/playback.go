@@ -776,6 +776,8 @@ type holding struct {
 	// gate is how it is let go, before the breath is measured: see breath,
 	// which is of the whole held note and not of its first written piece.
 	gate float64
+	// line is the line or space it is written on. See tie.
+	line [2]int
 	// next says no note has followed it in its own line yet, so the one
 	// that does is the one it runs to. Once one has, only a note marked as
 	// the end of a tie takes it up: a note held into the other voice is
@@ -802,13 +804,47 @@ func (h *held) passed(el model.Element) {
 
 // tie is what is written about holding one notehead: on into the note after
 // it, and from the note before.
-type tie struct{ on, from bool }
+type tie struct {
+	on, from bool
+	// line is the line or space the notehead is written on, its letter and
+	// its octave, and plain says nothing is printed in front of it: no
+	// sharp, no flat, no natural.
+	//
+	// A tie arriving at a plain notehead on the line it left holds the note
+	// it left, whatever the notehead would be on its own. That is how it is
+	// read: a B flat tied over the barline to a B with no sign on it is a B
+	// flat still sounding, and the flat is not printed again because the
+	// tie says it. Written that way and matched by pitch alone, the B after
+	// the barline was struck, and struck natural.
+	line  [2]int
+	plain bool
+}
+
+// onLine is the note held on a line or space, with what it is kept under.
+// The lowest of them if there are two, so that the answer is the same every
+// time.
+func (h *held) onLine(line [2]int) (int, *holding, bool) {
+	at, found := 0, false
+	for pitch, n := range h.notes {
+		if n.line == line && (!found || pitch < at) {
+			at, found = pitch, true
+		}
+	}
+	if !found {
+		return 0, nil, false
+	}
+	return at, h.notes[at], true
+}
 
 // tieOf reads the ties of a note, or of one notehead of a chord. A mark on
 // the chord is every notehead of it, and a notehead's own is that one alone,
 // which is how the top of a chord is held while the rest of it moves.
 func tieOf(ch *model.Chord, n *model.Note) tie {
-	t := tie{on: n.TieStart, from: n.TieStop}
+	t := tie{
+		on: n.TieStart, from: n.TieStop,
+		line:  [2]int{int(n.Pitch.Step), n.Pitch.Octave},
+		plain: n.Accidental == model.NoAccidental,
+	}
 	if ch != nil {
 		t.on, t.from = t.on || ch.TieStart, t.from || ch.TieStop
 	}
@@ -847,6 +883,11 @@ func addNote(out *Playback, open *held, m *model.Marks, tied tie, p model.Pitch,
 	// Held from the note before: said on this note, or said on that one
 	// alone and this the next in its line.
 	n, ok := open.notes[pitch]
+	// Or held on this line at another pitch, and nothing printed here to
+	// say the pitch has changed. See tie.
+	if !ok && tied.plain {
+		pitch, n, ok = open.onLine(tied.line)
+	}
 	if ok && (tied.from || n.next && n.voice == open.voice && n.turn != open.turn) {
 		// A tie is one sound, not two, so extend what is already running.
 		e := &out.Events[n.event]
@@ -862,6 +903,8 @@ func addNote(out *Playback, open *held, m *model.Marks, tied tie, p model.Pitch,
 		}
 		return
 	}
+	// Not held: struck, at its own pitch.
+	pitch = 2*midi + quarter
 	gate := gateOf(m, slurred)
 	out.Events = append(out.Events, Event{
 		MIDI: midi, Cents: cents, Start: start, Dur: dur, Part: part, Ref: ref,
@@ -874,7 +917,7 @@ func addNote(out *Playback, open *held, m *model.Marks, tied tie, p model.Pitch,
 		}
 		open.notes[pitch] = &holding{
 			event: len(out.Events) - 1, voice: open.voice, turn: open.turn,
-			gate: gate, next: true,
+			gate: gate, next: true, line: tied.line,
 		}
 	}
 }

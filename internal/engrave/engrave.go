@@ -1384,6 +1384,9 @@ type engraver struct {
 	// openBeams is a beam written by hand that runs on past the barline,
 	// waiting for the bar after to finish it. See carryBeams.
 	openBeams map[beamLine]openBeam
+	// breathsHeld is the breath marks waiting with such a beam, and the
+	// barline each of their notes is before. See breathAt.
+	breathsHeld map[*placed]float64
 	// key is the signature in force as a bar is drawn, which a change
 	// written inside that bar moves on. See drawMeasure.
 	key model.KeySignature

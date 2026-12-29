@@ -333,6 +333,13 @@ type partDoc struct {
 	// ChordStaff says the chord symbols on this staff are the piece's,
 	// printed in every part. See model.Part.ChordStaff.
 	ChordStaff bool `json:"chordStaff,omitempty"`
+	// Hidden says the staff has been put away: off the page and out of
+	// what is played until it is shown again. See model.Part.Hidden. Kept
+	// with the score, because it is how the score was being worked on —
+	// one line out of seven, the rest out of the way — and a file that
+	// opened with all seven back had lost that the same as it would have
+	// lost a note.
+	Hidden bool `json:"hidden,omitempty"`
 	// Meters is the staff's own meter in a polymetric score, each from one
 	// of its own bars on. See model.Part.Meters. The bars below are then
 	// the score's, each counted in a hidden meter as long as it is.
@@ -976,6 +983,7 @@ func encodeScore(s *model.Score) *scoreDoc {
 			StaffLines:   p.StaffLines,
 			Divisi:       p.Divisi,
 			ChordStaff:   p.ChordStaff,
+			Hidden:       p.Hidden,
 		}
 		for _, sm := range p.Meters {
 			pd.Meters = append(pd.Meters, staffMeterDoc{
@@ -1489,6 +1497,7 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 			StaffLines:   pd.StaffLines,
 			Divisi:       pd.Divisi,
 			ChordStaff:   pd.ChordStaff,
+			Hidden:       pd.Hidden,
 		}
 		readFraction(&p.Time, pd.TimeFraction)
 		if p.Time.BeatValue == 0 {

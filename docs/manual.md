@@ -214,11 +214,13 @@ Fill a bar and Gscore starts the next one. <kbd>Tab</kbd> ends one early.
 <kbd>m</kbd> adds a bar at the end;
 <span class="menu-path">Insert → Measures after this one…</span> adds several.
 
-<span class="menu-path">Score → Keep bars to the meter</span> decides what
+<span class="menu-path">Bar → Keep bars to the meter</span> decides what
 happens when a note will not fit. On — the default — the overflow moves into
 the next bar and the arithmetic stays right, which is what makes typing music
 in feel like typing. Off, bars may be any length, which plenty of old music
-barred by phrase needs and no amount of correction will fix.
+barred by phrase needs and no amount of correction will fix. A score whose
+staves are in different meters is the exception: its bars are always kept to
+their meters, on or off — see **Staves in different meters** under [Staves and parts](#staves-and-parts).
 
 <figure class="music">
 <div class="pair">
@@ -355,6 +357,15 @@ Most have a single key. All are in <span class="menu-path">Edit</span> or
 <figcaption><b>The marks with a key of their own</b>, and the key over each.</figcaption>
 </figure>
 
+**A beam over a rest.** Left alone, a beam stops at a rest. To carry it over
+one, select the rest together with the notes round it and press
+<kbd>b</kbd>: the beam runs over the rest and a short stem comes from it
+towards the rest, stopping just before it. The rest can be the first or the
+last thing under the beam as well as in the middle of it. It has to be one
+that could have a beam, an eighth rest or shorter; a longer rest breaks the
+beam whatever is selected. <span class="menu-path">Edit → Beam →
+Automatic</span> on the same selection takes it back.
+
 Also on the menus: dynamics from `pppp` to `fff`; octave lines (8va, 8vb,
 15ma, 15mb); tremolos of one to four slashes, two-note tremolos, and an
 unmeasured buzz roll; first- and second-time repeat endings; barlines single,
@@ -435,6 +446,12 @@ stems, which is right nearly always. Click the curve itself and press
 <span class="menu-path">Edit → Stem → Automatic</span> to hand it back to the
 engraver. On a chord it is one curve at a time: the notehead you clicked turns
 and the others stay. Where you put it is saved with the score.</p>
+
+<p class="tip"><b>A tie carries its accidental.</b> A note tied from an
+altered one is that note still sounding, so it is played altered even where
+nothing is printed in front of it: a B flat tied over the barline to a plain
+B is heard as B flat for both. If the note after the tie has a sign of its
+own — a natural, say — it is a new note and is struck.</p>
 
 Everything written outside the staff is placed against an outline of what is
 already there, working outwards in the order engraving puts them in — trills
@@ -668,7 +685,8 @@ that key; only that staff's notes and signature move.
 Hiding a staff is how you get the rest of the orchestra out of the way. A
 hidden staff is not drawn and not played — hearing what you have just put away
 is no help — but the bars keep their length, so nothing shifts under you when
-it goes or comes back.
+it goes or comes back. Which staves are hidden is saved with the score: it
+opens the way it was left.
 
 **Cross-staff writing**: <span class="menu-path">Edit → Cross staff</span>
 moves a notehead to the staff above or below while it keeps belonging to the
@@ -692,6 +710,15 @@ line is drawn as two notes tied across it, as such scores are written by hand.
 If the barlines move later, the two halves are joined again and cut where the
 new line falls. Once one staff has a meter of its own, the time signature
 window opens with **Only this staff** already ticked.
+
+In such a score every bar is exactly as long as its meter, whatever
+<span class="menu-path">Bar → Keep bars to the meter</span> says: the
+barlines of one staff are what cut the bars of the others, so they cannot be
+left to drift. Whatever is written past the end of a bar goes over the barline
+and pushes the rest of that staff along with it. A bar written short keeps its
+gap, though, and nothing after it moves back to fill it. To close one, select
+everything on the staff from the note after the gap to the end, cut it, click
+the last note before the gap and paste: the music is laid out again from there.
 
 **Parts** are the separate documents the score is printed as, one per stand.
 The menu builds itself from the score; a score with none offers to make them,

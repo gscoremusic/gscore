@@ -170,13 +170,78 @@ func (e *engraver) displacedLeft(p *placed) bool {
 	return false
 }
 
+// breathAt draws the breath taken after a note, or keeps it until the note's
+// beam is on the page.
+//
+// A beam written over the barline is not drawn with its bar: the part of
+// the group that is in this one is held until the next is drawn, and the
+// two are drawn as one — see carryBeams. A breath on a note of it, set now,
+// is set clear of a beam that is not there yet, a little over the staff,
+// and the beam is then drawn over the top of it. So it waits as well, and
+// drawGroup sets it when the beam goes down.
+//
+// group is the notes p is beamed with in its own bar, if it is.
+func (e *engraver) breathAt(p *placed, b model.Breath, end float64, group []*placed) {
+	if b == model.NoBreath {
+		return
+	}
+	open, held := e.openBeams[beamLine{e.partIndex, p.voice}]
+	if held && open.measure == e.barIndex {
+		for _, q := range open.g {
+			if q != p {
+				continue
+			}
+			if e.breathsHeld == nil {
+				e.breathsHeld = map[*placed]float64{}
+			}
+			e.breathsHeld[p] = end
+			return
+		}
+	}
+	e.drawBreath(p, b, end, beamedOn(group, p))
+}
+
+// heldBreaths draws the breaths that were waiting for a group's beam.
+func (e *engraver) heldBreaths(g []*placed) {
+	if len(e.breathsHeld) == 0 {
+		return
+	}
+	for _, p := range g {
+		end, ok := e.breathsHeld[p]
+		if !ok {
+			continue
+		}
+		delete(e.breathsHeld, p)
+		if m := p.marks(); m != nil {
+			e.drawBreath(p, m.Break, end, beamedOn(g, p))
+		}
+	}
+}
+
+// beamedOn is the note after p under the same beam, or nil where p is the
+// last of its group or in none.
+func beamedOn(g []*placed, p *placed) *placed {
+	for i, q := range g {
+		if q == p && i+1 < len(g) {
+			return g[i+1]
+		}
+	}
+	return nil
+}
+
 // drawBreath draws the breath or pause taken after a note.
 //
 // After the note and over the staff, which is where every one of them goes
 // whichever way the stems point: a breath is a direction to the player about
 // the gap between two notes, not a mark on either of them, and the top of
 // the staff is where the eye looks for it.
-func (e *engraver) drawBreath(p *placed, b model.Breath, end float64) {
+//
+// next is the note p is beamed on to with its stem up, which is a breath
+// taken under a beam: the beam runs from one stem to the other across the
+// very place the mark goes. It is set over the beam then, and midway
+// between the two notes — up there it has no notehead beside it to be read
+// against, and the gap it is about is the one between those two stems.
+func (e *engraver) drawBreath(p *placed, b model.Breath, end float64, next *placed) {
 	if b == model.NoBreath {
 		return
 	}
@@ -187,7 +252,11 @@ func (e *engraver) drawBreath(p *placed, b model.Breath, end float64) {
 	// Just past the notehead, and never past the barline: at the end of a
 	// measure the mark is set just before the line rather than on it.
 	x := p.x + e.headW(p.value) + breathAfter
-	if end > 0 && x+e.adv(name) > end {
+	if next != nil && next.x > p.x && e.stemUp(p) {
+		// Over the beam there is no barline to keep behind: a beam that
+		// crosses one has the mark over the crossing.
+		x = (p.x+e.headW(p.value)+next.x)/2 - e.adv(name)/2
+	} else if end > 0 && x+e.adv(name) > end {
 		x = end - e.adv(name)
 	}
 	y := e.y - breathGap

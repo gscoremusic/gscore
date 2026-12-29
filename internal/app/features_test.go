@@ -459,6 +459,40 @@ func TestBeamingASelection(t *testing.T) {
 	}
 }
 
+// A rest picked up with the notes round it goes under their beam.
+//
+// It was marked like the notes and the mark did nothing: the engraver broke
+// every beam at a rest, so two sixteenths with a sixteenth rest between them
+// came out as two flags whatever was asked.
+func TestBeamingASelectionWithARestInIt(t *testing.T) {
+	h := newHarness(t)
+	h.note(0, 0, 2, "sixteenth")
+	h.post("/api/insert?part=0&measure=0&at=-1&dur=sixteenth&kind=rest")
+	h.note(0, 0, 2, "sixteenth")
+	h.note(0, 0, 2, "sixteenth")
+
+	opt := engrave.DefaultOptions()
+	opt.Mode = engrave.Strip
+	if n := len(engrave.Engrave(h.app.score, opt).Quads); n != 2 {
+		t.Fatalf("before it is asked for there are %d beams, want the two that join the last pair", n)
+	}
+
+	h.post("/api/beam?beam=join&sel=0:0:0,0:0:1,0:0:2,0:0:3")
+	els := h.app.score.Parts[0].Measures[0].Voices[0].Elements
+	if got := els[1].(*model.Rest).Beam; got != model.BeamContinue {
+		t.Fatalf("the rest is %v, want it carrying the beam on", got)
+	}
+	lay := engrave.Engrave(h.app.score, opt)
+	for _, g := range lay.Glyphs {
+		if strings.HasPrefix(g.Name, "flag") {
+			t.Errorf("a %s is drawn: the first sixteenth is not on the beam", g.Name)
+		}
+	}
+	if n := len(lay.Quads); n != 2 {
+		t.Errorf("%d beams, want two, each over all four", n)
+	}
+}
+
 // Breaking a beam at a note leaves that note on the beam that follows it.
 //
 // Eight notes beamed together and a break asked for at the fifth: what was
@@ -3096,5 +3130,44 @@ func TestLyricsPassOverAVoiceThatOnlyRests(t *testing.T) {
 
 	if got := syllablesUnder(h, 1); len(got) != 1 || got[0] != "one two" {
 		t.Errorf("sang %q, want both syllables in the one bar", got)
+	}
+}
+
+// Saved with staves put away, a score opens with them still put away.
+func TestHiddenStavesAreStillHiddenWhenTheFileIsOpenedAgain(t *testing.T) {
+	h := newHarness(t)
+	h.post("/api/addstaff?instrument=flute&clef=treble")
+	h.post("/api/addstaff?instrument=flute&clef=treble")
+	h.note(0, 0, 2, "quarter")
+	h.note(1, 0, 4, "quarter")
+	h.post("/api/staff?part=1&hidden=1")
+
+	h.app.local = true
+	path := filepath.Join(t.TempDir(), "hidden.gscore")
+	h.post("/api/save?path=" + url.QueryEscape(path))
+
+	again := newHarness(t)
+	again.app.local = true
+	again.post("/api/openpath?path=" + url.QueryEscape(path))
+	parts := again.app.score.Parts
+	if len(parts) != 3 {
+		t.Fatalf("%d staves came back, want 3", len(parts))
+	}
+	for i, want := range []bool{false, true, false} {
+		if parts[i].Hidden != want {
+			t.Errorf("staff %d opened hidden=%v, want %v", i, parts[i].Hidden, want)
+		}
+	}
+	// And is not on the page, nor heard.
+	lay := engrave.Engrave(again.app.score, engrave.DefaultOptions())
+	for _, hit := range lay.Hits {
+		if hit.Part == 1 {
+			t.Fatal("the staff saved hidden is drawn when the file is opened")
+		}
+	}
+	for _, e := range buildPlayback(again.app.score).Events {
+		if e.Part == 1 {
+			t.Fatal("the staff saved hidden is played when the file is opened")
+		}
 	}
 }

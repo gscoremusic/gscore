@@ -195,11 +195,19 @@ func (p *placed) marks() *model.Marks {
 }
 
 // beamable reports whether the element can carry a beam: a note or chord of an
-// eighth or shorter. Rests and longer notes break a group.
+// eighth or shorter, and a rest of an eighth or shorter that was put under a
+// beam by hand. Any other rest and anything longer break a group.
 func (p *placed) beamable() bool {
-	// A beam joins stems, so anything with no stem to join breaks the
-	// group: a rest, and a symbol standing in the bar on its own.
-	if p.rest != nil || p.symbol != nil {
+	// A beam joins stems, so a symbol standing in the bar on its own, which
+	// has none, breaks the group.
+	if p.symbol != nil {
+		return false
+	}
+	// So does a rest, left to the engraver. A beam over a rest is written
+	// often enough — the silent sixteenth inside a syncopated beat, kept
+	// under the beam so the beat still reads as one — and it is never what
+	// the beat alone asks for: it is said by hand, the way any beam is.
+	if p.rest != nil && !beamedByHand(p.rest.Beam) {
 		return false
 	}
 	if m := p.marks(); m != nil && m.Stemless {
@@ -215,6 +223,29 @@ func (p *placed) beamable() bool {
 }
 
 func (p *placed) flags() int { return p.value.Flags() }
+
+// beamedByHand says a beam mark puts its element under a beam.
+func beamedByHand(b model.Beam) bool {
+	return b == model.BeamStart || b == model.BeamContinue || b == model.BeamStop
+}
+
+// sounded is the notes and chords of a group: what has a stem. The rests
+// under its beam are left out.
+func sounded(g []*placed) []*placed {
+	for i, p := range g {
+		if p.rest == nil {
+			continue
+		}
+		out := append([]*placed{}, g[:i]...)
+		for _, q := range g[i+1:] {
+			if q.rest == nil {
+				out = append(out, q)
+			}
+		}
+		return out
+	}
+	return g
+}
 
 // barlineAt is where a measure's closing barline goes: at the column the next
 // bar starts in, less the air that belongs after the line.
@@ -554,7 +585,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 			}
 			// After the beams and the articulations, so a breath taken over
 			// a high run is set clear of them rather than through them.
-			e.drawBreath(p, m.Break, x)
+			e.breathAt(p, m.Break, x, beamOf[p])
 			// A chord over a bar of rest is written where the bar begins,
 			// not over the rest: the rest was moved to the middle of the
 			// bar to look like a bar of rest, and the chord is read on the
@@ -1200,6 +1231,11 @@ func (e *engraver) drawTuplet(group []*placed, tp *model.Tuplet, beam map[*place
 
 	// The figure goes on the side the stems point, clear of the beam.
 	up := e.stemUp(first)
+	// A group that opens on a rest under a beam has the beam to go by: the
+	// rest has no stem, and is taken to point up.
+	if b, ok := e.beamed[beam[first]]; ok && first.rest != nil {
+		up = b.up
+	}
 	hi, lo := first.hi, first.lo
 	for _, q := range group {
 		if q.hi > hi {
@@ -2381,7 +2417,9 @@ func beamGroupsOfOne(items []*placed, t model.TimeSignature) [][]*placed {
 	// starting and stopping, so they still break between themselves.
 	inTuplet := false
 	flush := func() {
-		if len(cur) > 1 {
+		// Two or more, and a note among them: a beam is hung from stems,
+		// and rests alone have none to hang it from.
+		if len(cur) > 1 && len(sounded(cur)) > 0 {
 			out = append(out, cur)
 		}
 		cur = nil
@@ -2918,7 +2956,14 @@ func (e *engraver) drawLoneStem(p *placed) {
 
 // drawGroup draws a beamed group, or the stem of a note left on its own.
 func (e *engraver) drawGroup(g []*placed) {
-	if len(g) == 1 {
+	// Whatever was waiting for this beam goes on once it is drawn.
+	defer e.heldBreaths(g)
+	// What is left of a group held over the barline and never taken up can
+	// be one note, or a rest with no note to beam it to.
+	switch notes := sounded(g); {
+	case len(notes) == 0:
+		return
+	case len(g) == 1:
 		e.drawLoneStem(g[0])
 		return
 	}
@@ -3029,6 +3074,11 @@ func opensOnBeam(part *model.Part, measure, voice int) bool {
 			mk = &x.Marks
 		case *model.Chord:
 			mk = &x.Marks
+		case *model.Rest:
+			// Under the beam as a note is, if it is short enough to be.
+			if v, _ := written(x.WrittenDuration(x.Dur)); v >= model.Eighth {
+				mk = &x.Marks
+			}
 		}
 		return mk != nil && (mk.Beam == model.BeamContinue || mk.Beam == model.BeamStop)
 	}
@@ -3648,7 +3698,15 @@ func tremoloGlyph(t *model.Tremolo) string {
 }
 
 // drawBeamGroup draws the stems of a beamed run and the beams across them.
-func (e *engraver) drawBeamGroup(g []*placed) {
+func (e *engraver) drawBeamGroup(all []*placed) {
+	// The stems are the notes', and so is the line the beam is laid along:
+	// a rest under the beam has no stem to end on it. The beam is set by
+	// the notes, as it would be without the rests, and then carried over
+	// them. See restInk.
+	g := sounded(all)
+	if len(g) == 0 {
+		return
+	}
 	// One direction serves the whole group, and it was decided in the one
 	// place that decides it — setStemDirections — so that what is drawn
 	// here and what the slurs and dots were placed against cannot come
@@ -3811,6 +3869,49 @@ func (e *engraver) drawBeamGroup(g []*placed) {
 			}
 		}
 	}
+	// Where each of the group stands under the beam: a note at its stem,
+	// and a rest at the stem it is given. See restStemX.
+	at := make([]float64, len(all))
+	for i, k := 0, 0; i < len(all); i++ {
+		if all[i].rest != nil {
+			at[i] = e.restStemX(all[i], up)
+			continue
+		}
+		at[i] = ends[k].x
+		k++
+	}
+	strokes := e.beamStrokes(all, at)
+
+	// And clear of the rests under it, which stay where rests are written:
+	// it is the stems that are made longer, not the rest that is moved.
+	// Clear by every stroke that passes over the rest, which stack in
+	// towards it — the stub on the sixteenth beside an eighth rest reaches
+	// over the rest too — and by the least there may be of the rest's own
+	// stem. See drawRestStem.
+	for i, r := range all {
+		if crossed || r.rest == nil || (r.hidden() && !e.opt.ShowHidden) {
+			continue
+		}
+		left, right, top, bottom := e.restInk(r)
+		clear := func(x, room float64) {
+			need := beamY(x) + room - top
+			if !up {
+				need = bottom - (beamY(x) - room)
+			}
+			if need > shift {
+				shift = need
+			}
+		}
+		clear(at[i], e.restStack(all, i)+(restStemLeast+restStemGap)*e.sc())
+		for _, st := range strokes {
+			if st.x1 <= left || st.x0 >= right {
+				continue
+			}
+			room := float64(st.level-1)*(e.beamTh()+e.beamGap()) + restStrokeGap*e.sc()
+			clear(math.Max(left, st.x0), room)
+			clear(math.Min(right, st.x1), room)
+		}
+	}
 	// A two-note tremolo stacks its beams inwards from the line, towards
 	// the noteheads, so the line is pushed further out to leave room for
 	// them. Without this a pair of half notes a third apart has three
@@ -3836,7 +3937,7 @@ func (e *engraver) drawBeamGroup(g []*placed) {
 	if e.beamed == nil {
 		e.beamed = map[*placed]beamRun{}
 	}
-	e.beamed[g[0]] = beamRun{x0: x0, y0: y0, x1: x1, y1: y1, up: up}
+	e.beamed[all[0]] = beamRun{x0: x0, y0: y0, x1: x1, y1: y1, up: up}
 
 	// Stems, now that the beam line is fixed.
 	//
@@ -3888,9 +3989,14 @@ func (e *engraver) drawBeamGroup(g []*placed) {
 		}
 	}
 
-	// Beam levels: one line per flag the notes would otherwise carry. A level
-	// that only some notes reach is drawn over the runs that do, with a stub
-	// where a run is a single note.
+	// The rests' own stems, from the beam to each. See drawRestStem.
+	for i, r := range all {
+		if r.rest != nil && !crossed {
+			e.drawRestStem(r, at[i], beamY(at[i]), up)
+		}
+	}
+
+	// And the beams. See beamStrokes.
 	maxFlags := 0
 	for _, p := range g {
 		if f := p.flags(); f > maxFlags {
@@ -3901,45 +4007,9 @@ func (e *engraver) drawBeamGroup(g []*placed) {
 	if up {
 		dir = -1
 	}
-	for level := 1; level <= maxFlags; level++ {
-		offset := float64(level-1) * (e.beamTh() + e.beamGap()) * -dir
-		i := 0
-		for i < len(g) {
-			if g[i].flags() < level {
-				i++
-				continue
-			}
-			j := i
-			for j+1 < len(g) && g[j+1].flags() >= level {
-				j++
-			}
-			// Out to the far edges of the stems at its ends, not to their
-			// middles. A beam is laid along the stem ends and the stems are
-			// a line thick, so stopped at their middles each end stem stood
-			// half its width proud of the beam: a notch at the corner of
-			// every beam, reported as an ugly shift between beam and stem.
-			half := e.stemTh() / 2
-			bx0, bx1 := ends[i].x-half, ends[j].x+half
-			if i == j {
-				// A lone note at this level gets a stub, pointing back toward
-				// the group it belongs to.
-				//
-				// As long as a notehead is wide, which is what the handbooks
-				// give: it was a flat one space, which is a little short of a
-				// notehead and read as a clipped beam rather than a
-				// deliberate fractional one.
-				// Measured from the stem's far edge, where the stub now
-				// starts, so that it is still a notehead long.
-				stub := e.headW(g[i].value)
-				if i > 0 {
-					bx0 = bx1 - stub
-				} else {
-					bx1 = bx0 + stub
-				}
-			}
-			e.beamQuad(bx0, beamY(bx0)+offset, bx1, beamY(bx1)+offset, e.beamTh(), dir)
-			i = j + 1
-		}
+	for _, st := range strokes {
+		offset := float64(st.level-1) * (e.beamTh() + e.beamGap()) * -dir
+		e.beamQuad(st.x0, beamY(st.x0)+offset, st.x1, beamY(st.x1)+offset, e.beamTh(), dir)
 	}
 
 	// And the tremolo's own beams, continuing the stack inwards: they are
@@ -3960,6 +4030,179 @@ func (e *engraver) drawBeamGroup(g []*placed) {
 		}
 		e.markTremolo(g, tr, x0, top, x1-x0, bottom-top)
 	}
+}
+
+// beamStroke is one stroke of a group's beams: which level it is, counting
+// from the one the stems end on, and where it runs from and to.
+type beamStroke struct {
+	level  int
+	x0, x1 float64
+}
+
+// beamStrokes is the beams of a group, given where each of it stands under
+// them.
+//
+// One line per flag the notes would otherwise carry. A level that only some
+// notes reach is drawn over the runs that do, with a stub where a run is a
+// single note.
+//
+// A rest under the beam counts as the note it stands in for: a sixteenth
+// rest between two sixteenths has both beams over it, an eighth rest only
+// the first. It has a stem of its own to say so, and a beam that begins or
+// ends on a rest begins or ends on that. See drawRestStem.
+func (e *engraver) beamStrokes(g []*placed, at []float64) []beamStroke {
+	maxFlags := 0
+	for _, p := range g {
+		if f := p.flags(); f > maxFlags && p.rest == nil {
+			maxFlags = f
+		}
+	}
+	var out []beamStroke
+	for level := 1; level <= maxFlags; level++ {
+		i := 0
+		for i < len(g) {
+			if g[i].flags() < level {
+				i++
+				continue
+			}
+			j := i
+			for j+1 < len(g) && g[j+1].flags() >= level {
+				j++
+			}
+			// Rests and nothing else: there is no stem for it to join.
+			if len(sounded(g[i:j+1])) == 0 {
+				i = j + 1
+				continue
+			}
+			// Out to the far edges of the stems at its ends, not to their
+			// middles. A beam is laid along the stem ends and the stems are
+			// a line thick, so stopped at their middles each end stem stood
+			// half its width proud of the beam: a notch at the corner of
+			// every beam, reported as an ugly shift between beam and stem.
+			half := e.stemTh() / 2
+			bx0, bx1 := at[i]-half, at[j]+half
+			if i == j {
+				// A lone note at this level gets a stub, pointing back toward
+				// the group it belongs to.
+				//
+				// As long as a notehead is wide, which is what the handbooks
+				// give: it was a flat one space, which is a little short of a
+				// notehead and read as a clipped beam rather than a
+				// deliberate fractional one.
+				// Measured from the stem's far edge, where the stub now
+				// starts, so that it is still a notehead long.
+				stub := e.headW(g[i].value)
+				if i > 0 {
+					bx0 = bx1 - stub
+				} else {
+					bx1 = bx0 + stub
+				}
+			}
+			out = append(out, beamStroke{level: level, x0: bx0, x1: bx1})
+			i = j + 1
+		}
+	}
+	return out
+}
+
+/*
+ * A beam over a rest.
+ *
+ * Written where a silence falls inside a figure that is still one figure:
+ * the sixteenth rest in a syncopated beat, the rest a group of three opens
+ * or closes on. The beam says the beat is whole; broken at the rest, the
+ * beat reads as two fragments and has to be counted.
+ *
+ * The rest is drawn as it is anywhere and the beam passes over it, with a
+ * stem of its own let down from the beam towards the rest: it is aimed at
+ * the end of the rest's slanted stroke, the top of it under a beam and the
+ * foot of it over one, and stops a little short, since a rest has no head
+ * for a stem to end on. That is what shows which strokes of the beam the
+ * rest is counted under, and a beam that begins or ends on a rest begins or
+ * ends on that stem. Nothing else
+ * about the group changes: the notes' stems, the way they point and the
+ * slant of the beam are the notes' alone.
+ */
+
+const (
+	// restStemLeast is the shortest a rest's stem is drawn, in from the
+	// beams over it, in staff spaces: the beam is moved out rather than
+	// leave less.
+	restStemLeast = 0.5
+	// restStemGap is the air between the end of that stem and the rest.
+	restStemGap = 0.25
+	// restStrokeGap is the air between a rest and a stroke of the beam
+	// that passes over it without being its own: the stub on a sixteenth
+	// beside an eighth rest.
+	restStrokeGap = 0.25
+	// restFoot is how far in from the left of a rest the foot of its
+	// stroke is, which is the same for all of them: each shorter rest adds
+	// a hook to the top of the stroke and leaves the foot where it was.
+	restFoot = 0.45
+)
+
+// restStack is how deep the beams over the i'th of a group, a rest, reach
+// in from the line they are laid on.
+func (e *engraver) restStack(g []*placed, i int) float64 {
+	return float64(beamsOver(g, i)-1) * (e.beamTh() + e.beamGap())
+}
+
+// restStemX is where a rest's stem stands under or over a beam: at the end
+// of its stroke nearest the beam. The stroke leans to the right, so that is
+// its top at the right of the rest and its foot towards the left.
+func (e *engraver) restStemX(p *placed, up bool) float64 {
+	left, right, _, _ := e.restInk(p)
+	if up {
+		return right - e.stemTh()/2
+	}
+	return math.Min(left+restFoot*e.sc(), right-e.stemTh()/2)
+}
+
+// drawRestStem draws the stem of a rest under a beam: from the beam, at x
+// where the beam is at y, to just short of the rest.
+func (e *engraver) drawRestStem(r *placed, x, y float64, up bool) {
+	if r.hidden() && !e.opt.ShowHidden {
+		return
+	}
+	_, _, top, bottom := e.restInk(r)
+	tip := top - restStemGap*e.sc()
+	if !up {
+		tip = bottom + restStemGap*e.sc()
+	}
+	e.lay.Lines = append(e.lay.Lines, Line{
+		X1: x, Y1: y, X2: x, Y2: tip, Thickness: e.stemTh(),
+	})
+}
+
+// restInk is where a rest's glyph is on the page: its left and right edges,
+// its top and its bottom.
+func (e *engraver) restInk(p *placed) (left, right, top, bottom float64) {
+	name := smufl.RestGlyph(p.value)
+	y := e.y + stepY(restBaseStep(p)+float64(p.restShift+p.rest.Lift))
+	left, right = p.x, p.x+e.adv(name)
+	top, bottom = y, y
+	if box, ok := e.font.BBox(name); ok {
+		top, bottom = y-box.Top*e.sc(), y-box.Bottom*e.sc()
+	}
+	return left, right, top, bottom
+}
+
+// beamsOver is how many beams are drawn over the i'th of a group: every
+// level it reaches that some note beside it reaches too.
+func beamsOver(g []*placed, i int) int {
+	for level := g[i].flags(); level > 1; level-- {
+		a, b := i, i
+		for a > 0 && g[a-1].flags() >= level {
+			a--
+		}
+		for b+1 < len(g) && g[b+1].flags() >= level {
+			b++
+		}
+		if len(sounded(g[a:b+1])) > 0 {
+			return level
+		}
+	}
+	return 1
 }
 
 /*
