@@ -735,10 +735,13 @@ type Marks struct {
 	Small bool
 
 	// Hidden keeps the element off the printed page. It keeps its room and
-	// its time — the bar still adds up and still plays — and prints
-	// nothing, which is how a page is made to show what a printed original
-	// shows where the arithmetic wants something the original never wrote.
-	// The editor draws it grey, so it can be found and picked up again.
+	// its time — the bar still adds up — and prints nothing, which is how
+	// a page is made to show what a printed original shows where the
+	// arithmetic wants something the original never wrote. The editor
+	// draws it grey, so it can be found and picked up again.
+	//
+	// And it is not played: a hidden note takes its time in silence, as a
+	// rest does. What is not on the page is not in the music.
 	//
 	// A rest has a flag of its own, Rest.Hidden, from before this one; it
 	// means the same and is the one a rest answers to.

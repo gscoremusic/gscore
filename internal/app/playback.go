@@ -485,9 +485,25 @@ func buildPlayback(s *model.Score) Playback {
 						continue
 					}
 
+					// Nor is a note taken off the page a note to play.
+					//
+					// It is there for the arithmetic — to hold a second
+					// voice in place, to make a bar add up the way the
+					// printed copy leaves it — and what is not on the page
+					// is not in the music. It was played, on the reasoning
+					// that hiding is about the drawing, and a half note put
+					// in to carry a voice across a bar sounded over
+					// everything written there: "No invisible note should
+					// be ever played." It takes its time as a rest does,
+					// and like a rest it ends whatever was held into it.
+					silent := mk != nil && mk.Hidden
+
 					first := len(out.Events)
 					switch n := el.(type) {
 					case *model.Note:
+						if silent {
+							break
+						}
 						gd := addGrace(&out, n.Grace, p, heard, vt, d, secondsPerWhole, pi, loud)
 						if paired[ei] {
 							break // sounded with the note it is paired to
@@ -530,6 +546,9 @@ func buildPlayback(s *model.Score) Playback {
 								slurring && n.SlurStop == 0)
 						}
 					case *model.Chord:
+						if silent {
+							break
+						}
 						gd := addGrace(&out, n.Grace, p, heard, vt, d, secondsPerWhole, pi, loud)
 						if paired[ei] {
 							break // sounded with the chord it is paired to
@@ -577,7 +596,11 @@ func buildPlayback(s *model.Score) Playback {
 								slurring && n.SlurStop == 0)
 						}
 					}
-					open.passed(el)
+					if silent {
+						open.passed(&model.Rest{})
+					} else {
+						open.passed(el)
+					}
 					if mk != nil {
 						if h := mk.Hairpin; h != nil {
 							if h.Start && swell == nil {

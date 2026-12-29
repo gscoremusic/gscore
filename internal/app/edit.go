@@ -1964,10 +1964,10 @@ func (a *App) handleStem(w http.ResponseWriter, r *http.Request) {
 // See model.Marks.Hidden.
 //
 // A hidden note or rest keeps its room and its time: the bar still adds
-// up and still plays, and the page shows what the printed original showed,
-// which is sometimes nothing where the arithmetic wants something the
-// original never wrote. The editor draws it grey so it can be found again;
-// see engrave.Options.ShowHidden.
+// up, a hidden note is silent, and the page shows what the printed
+// original showed, which is sometimes nothing where the arithmetic wants
+// something the original never wrote. The editor draws it grey so it can
+// be found again; see engrave.Options.ShowHidden.
 //
 // One command, a toggle: "hidden" as 1 or 0 says which way, and "toggle"
 // — or nothing — turns the selection over, hiding it unless every part of

@@ -234,7 +234,8 @@ A rest — or a note — can be made invisible: select it and choose
 <span class="menu-path">Edit → Invisible</span>. It keeps its room and its
 time, so the bar still adds up, but prints nothing: the page shows what the
 original showed, which is often empty space where the arithmetic wants a
-rest — a second voice that falls silent, a bar that opens on an upbeat. The
+rest — a second voice that falls silent, a bar that opens on an upbeat. An
+invisible note is not played either: it takes its time in silence. The
 editor draws it grey so it can be found and picked up again; the PDF and the
 exports show nothing. The same entry makes it visible again.
 

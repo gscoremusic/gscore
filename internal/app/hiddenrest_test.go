@@ -85,3 +85,39 @@ func TestWhatIsPickedUpCanBeMadeInvisibleAndBack(t *testing.T) {
 		t.Error("hiding an element of a bar that is not there was taken")
 	}
 }
+
+// An invisible note is not played. It takes its time — the note after it
+// starts where it would have — and makes no sound, alone or in a chord, and
+// a note tied into it is let go where the invisible one begins.
+func TestAnInvisibleNoteIsNotPlayed(t *testing.T) {
+	q := model.Duration{Num: 1, Den: 4}
+	at := func(s model.Step) model.Pitch { return model.Pitch{Step: s, Octave: 4} }
+	held := &model.Note{Pitch: at(model.StepC), Dur: q}
+	held.TieStart = true
+	silent := &model.Note{Pitch: at(model.StepC), Dur: q}
+	silent.TieStop, silent.Marks.Hidden = true, true
+	chord := &model.Chord{Dur: q, Notes: []*model.Note{
+		{Pitch: at(model.StepE), Dur: q}, {Pitch: at(model.StepG), Dur: q},
+	}}
+	chord.Marks.Hidden = true
+	after := &model.Note{Pitch: at(model.StepB), Dur: q}
+
+	s := model.NewScore()
+	s.Parts[0].Measures[0].Voices[0].Elements = []model.Element{held, silent, chord, after}
+	events := buildPlayback(s).Events
+	if len(events) != 2 {
+		t.Fatalf("%d notes played, want the C and the B: %+v", len(events), events)
+	}
+	c, b := events[0], events[1]
+	if c.MIDI != at(model.StepC).MIDI() || b.MIDI != at(model.StepB).MIDI() {
+		t.Fatalf("played %d and %d, want the C and the B", c.MIDI, b.MIDI)
+	}
+	beat := b.Start / 3
+	if c.Start != 0 || c.Dur > beat+1e-9 {
+		t.Errorf("the C sounds for %.3f from %.3f, want no longer than its own beat of %.3f",
+			c.Dur, c.Start, beat)
+	}
+	if b.Start <= 0 {
+		t.Errorf("the B starts at %.3f, want after the three beats before it", b.Start)
+	}
+}

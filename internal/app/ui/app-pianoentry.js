@@ -3930,10 +3930,11 @@ async function setStem(dir) {
 // toggleHidden takes what is picked up off the page, or puts it back.
 //
 // An invisible note or rest keeps its room and its time — the bar still
-// adds up and still plays — and prints nothing, which is how a bar is left
-// looking as the printed original has it where the arithmetic wants a
-// rest the original never wrote. In the editor it is drawn grey, so it can
-// be found again and picked up. The server says which way it went.
+// adds up, and an invisible note is not played — and prints nothing,
+// which is how a bar is left looking as the printed original has it where
+// the arithmetic wants a rest the original never wrote. In the editor it
+// is drawn grey, so it can be found again and picked up. The server says
+// which way it went.
 async function toggleHidden() {
   // A tempo marking picked up by clicking it: the marking goes off the
   // page, words and number, and the music is still played at it.
