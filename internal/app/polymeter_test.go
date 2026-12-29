@@ -145,6 +145,121 @@ func TestEachStaffDrawsItsOwnBarlinesAndDashesTheOthers(t *testing.T) {
 	}
 }
 
+// barlineInk is what is drawn at the first barline of a polymetric score,
+// read down the system: on each staff "solid", "dashed" or "none", and
+// between each staff and the next whether a line runs through the gap.
+func barlineInk(t *testing.T, s *model.Score) (staves []string, gaps []bool) {
+	t.Helper()
+	opt := engrave.DefaultOptions()
+	opt.WriteAhead = false
+	lay := engrave.Engrave(s, opt)
+	var at []engrave.BarlinePos
+	for _, b := range lay.Barlines {
+		if b.Measure == 0 && !b.Before {
+			at = append(at, b)
+		}
+	}
+	if len(at) != len(s.Parts) {
+		t.Fatalf("%d staves have a first barline, want %d", len(at), len(s.Parts))
+	}
+	// It is the bass's, which is how the window that changes it knows to
+	// offer the saxophones a dashed line and the bass a plain one.
+	for i, b := range at {
+		if want := i < len(at)-1; b.Anothers != want {
+			t.Errorf("staff %d: the line is another staff's: %v, want %v", i+1, b.Anothers, want)
+		}
+	}
+	const near = 0.01
+	inked := func(top, bottom float64) string {
+		for _, l := range lay.Lines {
+			if l.X1 != l.X2 || l.X1 < at[0].X-near || l.X1 > at[0].X+near ||
+				l.Y1 > top+near || l.Y2 < bottom-near {
+				continue
+			}
+			if l.Dash > 0 {
+				return "dashed"
+			}
+			return "solid"
+		}
+		return "none"
+	}
+	for i, b := range at {
+		staves = append(staves, inked(b.Top, b.Bottom))
+		if i+1 < len(at) {
+			// The middle of the gap, so a line on either staff is not it.
+			mid := (b.Bottom + at[i+1].Top) / 2
+			gaps = append(gaps, inked(mid-0.5, mid+0.5) != "none")
+		}
+	}
+	return staves, gaps
+}
+
+// Reported from a chart with a bass in 6/4 under four staves in 7/4: the
+// dashed line was made invisible on the top staff, and the bass lost its
+// own barline with it, while the dashed line went on hanging from the top
+// staff down to the piano.
+func TestABarlineIsHiddenOnOneStaffOfAPolymetricScore(t *testing.T) {
+	h := threeMeters(t)
+	said := func() string {
+		staves, gaps := barlineInk(t, h.app.score)
+		out := ""
+		for i, s := range staves {
+			out += s
+			if i < len(gaps) {
+				if gaps[i] {
+					out += " | "
+				} else {
+					out += " . "
+				}
+			}
+		}
+		return out
+	}
+	// The first barline is the bass's, at the fourth beat.
+	if got, want := said(), "dashed | dashed | solid"; got != want {
+		t.Fatalf("before anything is hidden: %s; want %s", got, want)
+	}
+	h.post("/api/barline?part=0&measure=0&style=none")
+	if got, want := said(), "none . dashed | solid"; got != want {
+		t.Errorf("hidden on the alto: %s; want %s", got, want)
+	}
+	h.post("/api/barline?part=1&measure=0&style=none")
+	if got, want := said(), "none . none . solid"; got != want {
+		t.Errorf("hidden on both saxophones: %s; want %s", got, want)
+	}
+	// Brought back on the one staff it is asked on.
+	h.post("/api/barline?part=1&measure=0&style=single")
+	if got, want := said(), "none . dashed | solid"; got != want {
+		t.Errorf("brought back on the second saxophone: %s; want %s", got, want)
+	}
+	// A plain barline chosen again where it is drawn already leaves the
+	// alto's hidden.
+	h.post("/api/barline?part=2&measure=0&style=single")
+	if got := h.app.score.Parts[0].Measures[0].RightBarline; got != model.BarNone {
+		t.Errorf("the alto's hidden barline became %v", got)
+	}
+	// A repeat is everybody's.
+	h.post("/api/barline?part=2&measure=0&style=repeat-end")
+	for i, p := range h.app.score.Parts {
+		if got := p.Measures[0].RightBarline; got != model.BarRepeatEnd {
+			t.Errorf("staff %d closes the bar with %v, want the repeat", i+1, got)
+		}
+	}
+}
+
+// Where every staff counts with the others a barline is the system's, and
+// hidden it is hidden down all of it.
+func TestABarlineIsHiddenOnEveryStaffOfAnOrdinaryScore(t *testing.T) {
+	h := newHarness(t)
+	h.post("/api/addstaff?sound=strings.contrabass")
+	h.post("/api/barline?part=0&measure=0&style=none")
+	for i, p := range h.app.score.Parts {
+		if got := p.Measures[0].RightBarline; got != model.BarNone {
+			t.Errorf("staff %d closes the bar with %v, want nothing", i+1, got)
+		}
+	}
+}
+
 func TestAPolymetricScoreIsSavedAndReadBack(t *testing.T) {
 	h := threeMeters(t)
 	for range 3 {

@@ -4072,6 +4072,10 @@ paths:
     post:
       tags: [structure]
       summary: The line that closes a bar
+      description: >-
+        Down every staff of the system. In a score whose staves count in
+        meters of their own, `none` hides the line on the staff given and
+        `single` brings it back there, and the other staves keep theirs.
       parameters:
         - $ref: "#/components/parameters/part"
         - $ref: "#/components/parameters/measure"

@@ -1246,10 +1246,28 @@ func (a *App) handleBarline(w http.ResponseWriter, r *http.Request) {
 	}
 	// A barline runs down the whole system. Changing it on one staff and not
 	// the others would draw a repeat that only one player is asked to take.
+	//
+	// Except whether it is seen, in a score whose staves count in meters of
+	// their own. There a barline is one staff's, and the others draw it
+	// dashed to show where that staff is: hiding it on the staff asked is
+	// saying that staff need not be shown it, and the staff whose bar it
+	// ends goes on drawing its own. Hidden on every staff at once, as it
+	// was, the bass in 6/4 lost its barline when the dashed line was taken
+	// off the alto over it. So a line is hidden on one staff and brought
+	// back on one staff, and a plain barline put where a repeat was leaves
+	// hidden what somebody hid.
+	asked := a.score.MusicOf(partIdx)
+	poly := a.score.Polymetric()
 	for _, p := range a.score.Parts {
-		if measIdx < len(p.Measures) {
-			p.Measures[measIdx].RightBarline = style
+		if measIdx >= len(p.Measures) {
+			continue
 		}
+		bar := p.Measures[measIdx]
+		if poly && p != asked && (style == model.BarNone ||
+			style == model.BarSingle && bar.RightBarline == model.BarNone) {
+			continue
+		}
+		bar.RightBarline = style
 	}
 	writeJSON(w, map[string]string{"status": "ok"})
 }

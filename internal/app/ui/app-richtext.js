@@ -1114,13 +1114,20 @@ async function openBarlinePicker(bar) {
     value: bar.style,
     note: "A repeat sends the player back to the matching open repeat.",
     options: [
-      { value: "single", label: "Single" },
+      // Another staff's barline on this one is drawn dashed, and is asked
+      // for as that: with only "Single" to choose, there was no telling
+      // how to bring back a dashed line that had been made invisible.
+      { value: "single", label: bar.anothers ? "Dashed" : "Single" },
       { value: "double", label: "Double" },
       { value: "final", label: "Final" },
       { value: "repeat-start", label: "Open repeat" },
       { value: "repeat-end", label: "Close repeat" },
       { value: "repeat-both", label: "Close then open" },
-      { value: "none", label: "Invisible" },
+      // One staff's, where the staves count in meters of their own: the
+      // dashed line that shows the alto where the bass's bar ends can be
+      // taken off the alto and left on the bass.
+      { value: "none",
+        label: state.info?.polymetric ? "Invisible on this staff" : "Invisible" },
       // Not a way of drawing it: a way of not having it. Invisible still
       // ends a bar and still counts as one; this makes the two bars one.
       { value: "remove", label: "Remove it — join the two bars" },

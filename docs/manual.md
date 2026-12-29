@@ -709,9 +709,12 @@ staff, choose <span class="menu-path">Insert → Time signature from here…</sp
 (or click the staff's meter), tick **Only this staff** and pick the meter.
 That staff then counts its own bars and the others keep theirs. Each staff
 draws its own barlines solid, and where another staff's bar ends a dashed line
-runs through it, so you can see where the others are. Each staff numbers its
-own bars above itself. A change of meter on one staff, such as the bass going
-into 2/4 for a bar, moves only that staff's barlines. A note held over a dashed
+runs through it, so you can see where the others are. To take a line off one
+staff, click it on that staff and choose **Invisible on this staff**: the other
+staves keep it, and the dashed line between the staves stops at the ones that
+still draw it. To bring it back, click the same place on that staff and choose
+**Dashed**. Each staff numbers its own bars above itself. A change of meter on
+one staff, such as the bass going into 2/4 for a bar, moves only that staff's barlines. A note held over a dashed
 line is drawn as two notes tied across it, as such scores are written by hand.
 If the barlines move later, the two halves are joined again and cut where the
 new line falls. Once one staff has a meter of its own, the time signature

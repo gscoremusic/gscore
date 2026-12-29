@@ -481,7 +481,8 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 		e.lay.Barlines = append(e.lay.Barlines, BarlinePos{
 			Part: e.partIndex, Measure: b.index, X: x,
 			Top: e.y, Bottom: e.y + e.staffH(),
-			Style: b.m.RightBarline.String(),
+			Style:    b.m.RightBarline.String(),
+			Anothers: e.anothersBarline(part, b.index),
 		})
 		e.lay.Hits = append(e.lay.Hits, Hit{
 			Part: e.partIndex, Measure: b.index,
@@ -752,7 +753,8 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 		e.lay.Barlines = append(e.lay.Barlines, BarlinePos{
 			Part: e.partIndex, Measure: b.index, X: x,
 			Top: e.y, Bottom: e.y + e.staffH(),
-			Style: b.m.RightBarline.String(),
+			Style:    b.m.RightBarline.String(),
+			Anothers: e.anothersBarline(part, b.index),
 		})
 	}
 	return end

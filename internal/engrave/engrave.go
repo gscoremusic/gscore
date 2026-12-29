@@ -913,6 +913,12 @@ type BarlinePos struct {
 	Top     float64 `json:"top"`
 	Bottom  float64 `json:"bottom"`
 	Style   string  `json:"style"`
+	// Anothers says the line is another staff's barline on this one, in a
+	// score whose staves count in meters of their own: plain, it is drawn
+	// dashed. It is what lets whoever clicks a line hidden on one staff be
+	// offered the dashed line back by name, where "Single" was the only
+	// way to ask and said nothing of the kind.
+	Anothers bool `json:"anothers,omitempty"`
 	// Before says the line stands in front of Measure rather than closing
 	// it: the open repeat at the head of the first bar. See
 	// model.Measure.OpenRepeat.

@@ -77,10 +77,18 @@ func (e *engraver) barStyle(p *model.Part, index int, m *model.Measure) model.Ba
 	if style != model.BarSingle {
 		return style
 	}
-	if bars := e.staffBars(p); index >= 0 && index < len(bars) && !bars[index].Ends {
+	if e.anothersBarline(p, index) {
 		return model.BarDashed
 	}
 	return style
+}
+
+// anothersBarline says the line at the end of a bar is another staff's on
+// this one: the staff is in the middle of a bar of its own there, in a
+// polymetric score, and a plain barline is drawn dashed.
+func (e *engraver) anothersBarline(p *model.Part, index int) bool {
+	bars := e.staffBars(p)
+	return index >= 0 && index < len(bars) && !bars[index].Ends
 }
 
 // staffMeter is the meter a staff of a polymetric score writes at the head
@@ -103,6 +111,12 @@ func (e *engraver) staffMeter(p *model.Part, index int) (model.TimeSignature, bo
 // 7/4 see where the bass's bar ends. Solid only between two staves that are
 // barred together and both end a bar of their own there, which is the
 // ordinary barline of a group.
+//
+// And none to or from a staff that has hidden the line. Hiding it there is
+// one staff's choice (see the barline handler): it says the player on that
+// staff is not to be shown where the bass's bar ends, and a dashed line
+// still hanging from the staff's bottom line down to the piano showed them
+// anyway. The line goes on between the staves that do draw it.
 func (e *engraver) polyGapBarlines(parts []*model.Part, x float64, tops []float64, at int) {
 	barred := func(i int) bool {
 		for _, g := range e.score.Groups {
@@ -116,11 +130,20 @@ func (e *engraver) polyGapBarlines(parts []*model.Part, x float64, tops []float6
 		return false
 	}
 	t := e.opt.Defaults.ThinBarlineThickness
+	// What a staff draws there, and a plain line where it has no such bar.
+	drawn := func(p *model.Part) model.BarlineStyle {
+		if at < 0 || at >= len(p.Measures) {
+			return model.BarSingle
+		}
+		return e.barStyle(p, at, p.Measures[at])
+	}
 	for i := 0; i+1 < len(parts) && i+1 < len(tops); i++ {
+		over, under := drawn(parts[i]), drawn(parts[i+1])
+		if over == model.BarNone || under == model.BarNone {
+			continue // hidden on one of them
+		}
 		if at < len(parts[i].Measures) && at < len(parts[i+1].Measures) &&
-			barred(i) &&
-			e.barStyle(parts[i], at, parts[i].Measures[at]) != model.BarDashed &&
-			e.barStyle(parts[i+1], at, parts[i+1].Measures[at]) != model.BarDashed {
+			barred(i) && over != model.BarDashed && under != model.BarDashed {
 			continue // the group draws its own, solid
 		}
 		e.lay.Lines = append(e.lay.Lines, Line{
