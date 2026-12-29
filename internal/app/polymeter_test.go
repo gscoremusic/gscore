@@ -18,6 +18,7 @@ package app
 import (
 	"bytes"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stricaud/gscore/internal/engrave"
@@ -244,6 +245,24 @@ func TestABarlineIsHiddenOnOneStaffOfAPolymetricScore(t *testing.T) {
 		if got := p.Measures[0].RightBarline; got != model.BarRepeatEnd {
 			t.Errorf("staff %d closes the bar with %v, want the repeat", i+1, got)
 		}
+	}
+}
+
+// Asked to remove another staff's barline, the score said "the meter
+// changes at that barline; take the meter change away first", about a
+// meter nobody can see or take away.
+func TestABarlineOfAPolymetricScoreCannotBeRemovedAndSaysWhy(t *testing.T) {
+	h := threeMeters(t)
+	for range 10 {
+		h.post("/api/insert?part=0&measure=0&at=-1&dur=quarter&kind=note&pitch=a4")
+	}
+	bars := len(h.app.score.Parts[0].Measures)
+	why := h.postFails("/api/joinmeasure?measure=0")
+	if !strings.Contains(why, "different meters") || strings.Contains(why, "meter change") {
+		t.Errorf("refused with %q", why)
+	}
+	if got := len(h.app.score.Parts[0].Measures); got != bars {
+		t.Errorf("%d bars afterwards, want the %d there were", got, bars)
 	}
 }
 

@@ -811,7 +811,7 @@ async function commitDrawing() {
     body: JSON.stringify(d),
   });
   if (!res.ok) {
-    status("Could not draw: " + (await res.text()).trim());
+    tellRefusal("Could not draw: " + (await res.text()).trim());
     drawPreview();
     return;
   }
@@ -906,7 +906,7 @@ async function restylePicked(look) {
     body: JSON.stringify(look),
   });
   if (!res.ok) {
-    status("Could not change it: " + (await res.text()).trim());
+    tellRefusal("Could not change it: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -993,7 +993,7 @@ async function flushNudge() {
     dy: String(dy),
   });
   const res = await fetch("/api/drawing?" + q.toString(), { method: "POST" });
-  if (!res.ok) status("Could not move it: " + (await res.text()).trim());
+  if (!res.ok) tellRefusal("Could not move it: " + (await res.text()).trim());
   await refreshScore();
 }
 
@@ -1012,7 +1012,7 @@ async function removePicked() {
   const q = new URLSearchParams({ op: "remove", part, measure, index });
   const res = await fetch("/api/drawing?" + q.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not take it away: " + (await res.text()).trim());
+    tellRefusal("Could not take it away: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -1037,7 +1037,7 @@ async function eraseUnder(e) {
     const q = new URLSearchParams({ op: "remove", part, measure, index });
     const res = await fetch("/api/drawing?" + q.toString(), { method: "POST" });
     if (!res.ok) {
-      status("Could not rub it out: " + (await res.text()).trim());
+      tellRefusal("Could not rub it out: " + (await res.text()).trim());
       return;
     }
     await refreshScore();
@@ -1066,7 +1066,7 @@ async function putGlasses(p) {
   withVoice(q, 0);
   const res = await fetch("/api/insertsymbol?" + q.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not put the glasses there: " + (await res.text()).trim());
+    tellRefusal("Could not put the glasses there: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -1082,7 +1082,7 @@ async function clearDrawnBars() {
   const q = new URLSearchParams({ op: "clear", bars: bars.map((b) => `${b.part}:${b.measure}`).join(",") });
   const res = await fetch("/api/drawing?" + q.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not clear: " + (await res.text()).trim());
+    tellRefusal("Could not clear: " + (await res.text()).trim());
     return;
   }
   const n = (await res.json()).removed || 0;

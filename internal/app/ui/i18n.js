@@ -303,6 +303,7 @@ const MESSAGES = {
     "Jouer à cette vitesse, mais n’imprimer que le texte — pas de = 116 sur la page",
   "Invisible": "Invisible",
   "Invisible on this staff": "Invisible sur cette portée",
+  "That could not be done": "Cela n'a pas pu être fait",
   "Dashed": "En tirets",
   "Keeps its room, prints nothing": "Garde sa place, n’imprime rien",
   "One beat equals another, no number": "Un temps en vaut un autre, sans nombre",

@@ -114,7 +114,7 @@ async function loadFromURL(url) {
   status("Loading…");
   const res = await fetch(url);
   if (!res.ok) {
-    status("Could not fetch " + url);
+    tellRefusal("Could not fetch " + url);
     return false;
   }
   const blob = await res.blob();
@@ -155,6 +155,7 @@ async function main() {
   setupScoreDrawing();
   setupFollowRelease();
   setupFullscreen();
+  setupAskedBy();
   setupCanvasClicks();
   setupStripHover();
   setupVirtualDraw();
@@ -392,6 +393,8 @@ async function main() {
       void reopen();
       return;
     }
+    // Chosen from the menu bar: see tellRefusal.
+    askedBy = "menu";
     void action(name);
   };
   window.dispatchEvent(new CustomEvent("gscore:ready", { detail: window.gscore }));

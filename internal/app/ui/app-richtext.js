@@ -689,7 +689,7 @@ async function setupAboutSave() {
   if (p.toString() === setupAboutWas) return false;
   const res = await fetch("/api/header?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not set it: " + (await res.text()).trim());
+    tellRefusal("Could not set it: " + (await res.text()).trim());
     return null;
   }
   setupAboutWas = p.toString();
@@ -819,7 +819,7 @@ async function setTimeDialog(at) {
     if (onlyHere) q.set("staff", "1");
     const res = await fetch("/api/staff?" + q.toString(), { method: "POST" });
     if (!res.ok) {
-      status((await res.text()).trim());
+      tellRefusal((await res.text()).trim());
       return;
     }
     await refreshScore();
@@ -845,7 +845,7 @@ async function setTimeDialog(at) {
   if (onlyHere) p.set("staff", "1");
   const res = await fetch("/api/staff?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not set the meter: " + (await res.text()).trim());
+    tellRefusal("Could not set the meter: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -1072,7 +1072,7 @@ async function instrumentKeyDialog() {
     `/api/staff?part=${part}&transposition=${encodeURIComponent(heard.name)}`,
     { method: "POST" });
   if (!res.ok) {
-    status("Could not change the staff: " + (await res.text()).trim());
+    tellRefusal("Could not change the staff: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -1101,7 +1101,7 @@ async function openBarlinePicker(bar) {
     });
     const res = await fetch("/api/barline?" + p.toString(), { method: "POST" });
     if (!res.ok) {
-      status("Could not change it: " + (await res.text()).trim());
+      tellRefusal("Could not change it: " + (await res.text()).trim());
       return;
     }
     await refreshScore();
@@ -1130,7 +1130,10 @@ async function openBarlinePicker(bar) {
         label: state.info?.polymetric ? "Invisible on this staff" : "Invisible" },
       // Not a way of drawing it: a way of not having it. Invisible still
       // ends a bar and still counts as one; this makes the two bars one.
-      { value: "remove", label: "Remove it — join the two bars" },
+      // Not offered where the staves count in meters of their own: the
+      // line is where one of them ends a bar, and it cannot be taken away.
+      ...(state.info?.polymetric ? [] :
+        [{ value: "remove", label: "Remove it — join the two bars" }]),
     ],
   });
   if (v === null) return;
@@ -1139,7 +1142,7 @@ async function openBarlinePicker(bar) {
     const res = await fetch("/api/joinmeasure?measure=" + bar.measure,
                             { method: "POST" });
     if (!res.ok) {
-      status("Could not remove it: " + (await res.text()).trim());
+      tellRefusal("Could not remove it: " + (await res.text()).trim());
       return;
     }
     clearSelection();
@@ -1153,7 +1156,7 @@ async function openBarlinePicker(bar) {
   });
   const res = await fetch("/api/barline?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not change it: " + (await res.text()).trim());
+    tellRefusal("Could not change it: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -1220,7 +1223,7 @@ async function lyricsDialog() {
   });
   const res = await fetch("/api/lyrics?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not set the words: " + (await res.text()).trim());
+    tellRefusal("Could not set the words: " + (await res.text()).trim());
     return;
   }
   const d = await res.json();
@@ -1325,7 +1328,7 @@ function midiForStep(clef, step) {
 async function setView(what, on) {
   const res = await fetch(`/api/view?${what}=${on ? 1 : 0}`, { method: "POST" });
   if (!res.ok) {
-    status("Could not change the view");
+    tellRefusal("Could not change the view");
     return;
   }
   const d = await res.json();
@@ -1692,7 +1695,7 @@ async function sendArtwork(which, file) {
   const res = await fetch(`/api/${which}${q}`,
     { method: "POST", body: await file.arrayBuffer() });
   if (!res.ok) {
-    status("Could not use it: " + (await res.text()).trim());
+    tellRefusal("Could not use it: " + (await res.text()).trim());
     return;
   }
   const d = await res.json().catch(() => ({}));
@@ -1768,7 +1771,7 @@ async function pickSymbolPicture(name) {
       "/api/symbolpicture?name=" + encodeURIComponent(name),
       { method: "POST", body: await file.arrayBuffer() });
     if (!res.ok) {
-      status("Could not use that picture: " + (await res.text()).trim());
+      tellRefusal("Could not use that picture: " + (await res.text()).trim());
       return;
     }
     await afterSymbolPicture(await res.json());
@@ -1861,7 +1864,7 @@ async function useClipboardPicture(blob) {
     method: "POST", body: await blob.arrayBuffer(),
   });
   if (!res.ok) {
-    status("Could not use that picture: " + (await res.text()).trim());
+    tellRefusal("Could not use that picture: " + (await res.text()).trim());
     return;
   }
   const d = await res.json();
@@ -1912,7 +1915,7 @@ async function pickArtwork(which) {
 async function clearArtwork(which) {
   const res = await fetch(`/api/${which}?clear=1`, { method: "POST" });
   if (!res.ok) {
-    status("Could not remove it: " + (await res.text()).trim());
+    tellRefusal("Could not remove it: " + (await res.text()).trim());
     return;
   }
   showOneArtwork(which, null);
@@ -1959,7 +1962,7 @@ async function markChord(params, said) {
   withVoice(p, sel.voice);
   const res = await fetch("/api/chordsymbol?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not write it: " + (await res.text()).trim());
+    tellRefusal("Could not write it: " + (await res.text()).trim());
     return;
   }
   const d = await res.json().catch(() => ({}));
@@ -2099,7 +2102,7 @@ async function textDialog() {
   if (editing) p.set("index", String(editing.index));
   const res = await fetch("/api/text?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not write it: " + (await res.text()).trim());
+    tellRefusal("Could not write it: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -2213,7 +2216,7 @@ async function markerDialog() {
 
   const res = await fetch("/api/marker?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not set it: " + (await res.text()).trim());
+    tellRefusal("Could not set it: " + (await res.text()).trim());
     return;
   }
   // Setting one mark renames the others, so the editor reads the whole
@@ -2246,7 +2249,7 @@ async function markerStyleDialog() {
   const res = await fetch("/api/marker?style=" + encodeURIComponent(v),
                           { method: "POST" });
   if (!res.ok) {
-    status("Could not set it: " + (await res.text()).trim());
+    tellRefusal("Could not set it: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -2354,7 +2357,7 @@ async function joinStaves(symbol) {
   if (symbol === "brace") p.set("barlines", "1");
   const res = await fetch("/api/group?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not join them: " + (await res.text()).trim());
+    tellRefusal("Could not join them: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -2455,7 +2458,7 @@ async function nameStaffDialog(part) {
   const res = await fetch(`/api/staff?part=${part}&name=${encodeURIComponent(v.trim())}`,
                           { method: "POST" });
   if (!res.ok) {
-    status("Could not name the staff: " + (await res.text()).trim());
+    tellRefusal("Could not name the staff: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -2480,7 +2483,7 @@ async function setStaffLinesDialog(part) {
   const res = await fetch(`/api/staff?part=${part}&lines=${encodeURIComponent(v)}`,
                           { method: "POST" });
   if (!res.ok) {
-    status("Could not change the staff: " + (await res.text()).trim());
+    tellRefusal("Could not change the staff: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -2655,7 +2658,7 @@ async function setClefDialog(part, at) {
   }
   const res = await fetch("/api/clef?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not change the clef: " + (await res.text()).trim());
+    tellRefusal("Could not change the clef: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -2674,7 +2677,7 @@ async function setClefDialog(part, at) {
 async function stepHistory(which) {
   const res = await fetch("/api/" + which, { method: "POST" });
   if (!res.ok) {
-    status((await res.text()).trim());
+    tellRefusal((await res.text()).trim());
     return;
   }
   const d = await res.json();

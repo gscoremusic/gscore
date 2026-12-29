@@ -52,7 +52,7 @@ async function setReview(what) {
     review: what, bars: bars.map((b) => `${b.part}:${b.measure}`).join(","),
   }), { method: "POST" });
   if (!res.ok) {
-    status("Could not mark it: " + (await res.text()).trim());
+    tellRefusal("Could not mark it: " + (await res.text()).trim());
     return;
   }
   // Marking a bar with the marks hidden would look like nothing happened.
@@ -73,7 +73,7 @@ async function eraseReviews() {
   }
   const res = await fetch("/api/review?review=none&all=1", { method: "POST" });
   if (!res.ok) {
-    status("Could not erase them: " + (await res.text()).trim());
+    tellRefusal("Could not erase them: " + (await res.text()).trim());
     return;
   }
   const d = await res.json().catch(() => ({}));
@@ -128,7 +128,7 @@ async function reviewColoursDialog() {
       reviewColours: JSON.stringify(colours),
     }), { method: "POST" });
     if (!res.ok) {
-      status("Could not change the colours");
+      tellRefusal("Could not change the colours");
       return;
     }
     const now = await res.json().catch(() => ({}));
@@ -182,7 +182,7 @@ async function noteColoursDialog() {
     const res = await fetch("/api/settings?" + new URLSearchParams(params),
                             { method: "POST" });
     if (!res.ok) {
-      status("Could not change the colours");
+      tellRefusal("Could not change the colours");
       return;
     }
     now = await res.json().catch(() => now);
@@ -1098,7 +1098,7 @@ async function pickupDialog() {
 
   const res = await fetch("/api/pickup?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not set it: " + (await res.text()).trim());
+    tellRefusal("Could not set it: " + (await res.text()).trim());
     return;
   }
   const d = await res.json().catch(() => null);

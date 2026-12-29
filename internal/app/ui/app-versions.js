@@ -171,7 +171,7 @@ async function versionsDialog() {
   const back = await fetch("/api/versions?restore=" + encodeURIComponent(chosen.id),
                            { method: "POST" });
   if (!back.ok) {
-    status((await back.text()).trim());
+    tellRefusal((await back.text()).trim());
     return;
   }
   // A different score on the screen, so the whole of it is read again.

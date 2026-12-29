@@ -962,7 +962,7 @@ async function drawScore() {
     // Small enough to hand over whole, which is every ordinary score.
     const res = await fetch(scoreURL());
     if (!res.ok) {
-      status("Could not draw the score");
+      tellRefusal("Could not draw the score");
       return;
     }
     $("#canvas").innerHTML = await res.text();
@@ -984,7 +984,7 @@ async function drawScore() {
     window: { x0: -2, y0: -2, x1: -1, y1: -1 },
   }));
   if (!shell.ok) {
-    status("Could not draw the score");
+    tellRefusal("Could not draw the score");
     return;
   }
   $("#canvas").innerHTML = await shell.text();
@@ -1033,7 +1033,7 @@ function markCurrentTune() {
 async function selectTune(i) {
   const res = await fetch("/api/tune?i=" + i, { method: "POST" });
   if (!res.ok) {
-    status("Could not switch: " + (await res.text()).trim());
+    tellRefusal("Could not switch: " + (await res.text()).trim());
     return;
   }
   stop();
@@ -1169,7 +1169,7 @@ async function loadInfo() {
       const res = await fetch(`/api/staff?part=${idx}&hidden=${now ? 0 : 1}`,
                               { method: "POST" });
       if (!res.ok) {
-        status("Could not change it: " + (await res.text()).trim());
+        tellRefusal("Could not change it: " + (await res.text()).trim());
         return;
       }
       await reload();
@@ -1405,7 +1405,7 @@ async function exportPDF() {
   if (state.info?.local) {
     let res = await saveRequest(q.toString(), "Writing the file…");
     if (!res.ok) {
-      status("Could not export: " + (await res.text()).trim());
+      tellRefusal("Could not export: " + (await res.text()).trim());
       return;
     }
     let d = await res.json();
@@ -1422,7 +1422,7 @@ async function exportPDF() {
       q.set("path", where.trim());
       res = await saveRequest(q.toString(), "Writing the file…");
       if (!res.ok) {
-        status("Could not export: " + (await res.text()).trim());
+        tellRefusal("Could not export: " + (await res.text()).trim());
         return;
       }
       d = await res.json();
@@ -1435,7 +1435,7 @@ async function exportPDF() {
   status("Making the PDF…");
   const res = await fetch("/api/pdf?" + q.toString());
   if (!res.ok) {
-    status("Could not export: " + (await res.text()).trim());
+    tellRefusal("Could not export: " + (await res.text()).trim());
     return;
   }
   const blob = await res.blob();
@@ -1452,7 +1452,7 @@ async function exportSVG() {
     const p = new URLSearchParams({ as: "svg", mode: state.mode, space: String(state.zoom) });
     const res = await saveRequest(p.toString(), "Writing the file…");
     if (!res.ok) {
-      status("Could not export: " + (await res.text()).trim());
+      tellRefusal("Could not export: " + (await res.text()).trim());
       return;
     }
     const d = await res.json();
@@ -1481,7 +1481,7 @@ async function exportPage() {
     });
     const res = await saveRequest(p.toString(), "Writing the file…");
     if (!res.ok) {
-      status("Could not export: " + (await res.text()).trim());
+      tellRefusal("Could not export: " + (await res.text()).trim());
       return;
     }
     const d = await res.json();
@@ -1493,7 +1493,7 @@ async function exportPage() {
   const p = new URLSearchParams({ mode: state.mode, space: String(state.zoom) });
   const res = await fetch("/api/page?" + p.toString());
   if (!res.ok) {
-    status("Could not export: " + (await res.text()).trim());
+    tellRefusal("Could not export: " + (await res.text()).trim());
     return;
   }
   const blob = new Blob([await res.text()], { type: "text/html" });
@@ -1538,7 +1538,7 @@ async function shareLink() {
   status("Packing the score into a link…");
   const res = await fetch("/api/share");
   if (!res.ok) {
-    status("Could not share: " + (await res.text()).trim());
+    tellRefusal("Could not share: " + (await res.text()).trim());
     return;
   }
   const d = await res.json();
@@ -1577,7 +1577,7 @@ async function shareLink() {
       // Left selected, for a ⌘C that no script is allowed to press.
       input.focus();
       input.select();
-      status("Could not reach the clipboard: the link is selected, copy it from there");
+      tellRefusal("Could not reach the clipboard: the link is selected, copy it from there");
     }
   };
   if (!dlg.open) dlg.showModal();
@@ -1731,7 +1731,7 @@ async function exportAs(ext, type, what) {
     const p = new URLSearchParams({ as: ext });
     const res = await saveRequest(p.toString(), "Writing the file…");
     if (!res.ok) {
-      status("Could not export: " + (await res.text()).trim());
+      tellRefusal("Could not export: " + (await res.text()).trim());
       return;
     }
     const d = await res.json();
@@ -1740,7 +1740,7 @@ async function exportAs(ext, type, what) {
   }
   const res = await fetch("/api/convert?as=" + encodeURIComponent(ext));
   if (!res.ok) {
-    status("Could not export: " + (await res.text()).trim());
+    tellRefusal("Could not export: " + (await res.text()).trim());
     return;
   }
   // The bytes as they are. Read as text, a .gscore and a compressed
@@ -1761,7 +1761,7 @@ async function exportMIDI() {
     const p = new URLSearchParams({ as: "mid" });
     const res = await saveRequest(p.toString(), "Writing the file…");
     if (!res.ok) {
-      status("Could not export: " + (await res.text()).trim());
+      tellRefusal("Could not export: " + (await res.text()).trim());
       return;
     }
     const d = await res.json();
@@ -1770,7 +1770,7 @@ async function exportMIDI() {
   }
   const res = await fetch("/api/midi");
   if (!res.ok) {
-    status("Could not export: " + (await res.text()).trim());
+    tellRefusal("Could not export: " + (await res.text()).trim());
     return;
   }
   const blob = await res.blob();

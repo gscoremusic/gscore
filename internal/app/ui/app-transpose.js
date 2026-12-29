@@ -78,7 +78,7 @@ async function transposeBy(steps, semitones, opt) {
 
   const res = await fetch("/api/transpose?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not transpose: " + (await res.text()).trim());
+    tellRefusal("Could not transpose: " + (await res.text()).trim());
     return false;
   }
   const d = await res.json().catch(() => null);
@@ -306,7 +306,7 @@ async function setTempoDialog() {
 
   const res = await fetch("/api/tempo?" + q.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not set the tempo: " + (await res.text()).trim());
+    tellRefusal("Could not set the tempo: " + (await res.text()).trim());
     return;
   }
   const d = await res.json().catch(() => ({}));

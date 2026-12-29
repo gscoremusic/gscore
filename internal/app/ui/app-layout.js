@@ -106,7 +106,7 @@ async function findDialog() {
   if (fold.checked) p.set("case", "1");
   const res = await fetch("/api/find?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not replace: " + (await res.text()).trim());
+    tellRefusal("Could not replace: " + (await res.text()).trim());
     return;
   }
   const d = await res.json();
@@ -151,7 +151,7 @@ async function systemsDialog() {
 
   const read = await fetch("/api/systems");
   if (!read.ok) {
-    status("Could not read the layout");
+    tellRefusal("Could not read the layout");
     return;
   }
   show(await read.json());
@@ -182,7 +182,7 @@ async function systemsDialog() {
 
   const res = await fetch("/api/systems?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not lay it out: " + (await res.text()).trim());
+    tellRefusal("Could not lay it out: " + (await res.text()).trim());
     return;
   }
   const d = await res.json();
@@ -246,7 +246,7 @@ async function numberingDialog() {
     const res = await fetch("/api/numbering?" + new URLSearchParams(params),
                             { method: "POST" });
     if (!res.ok) {
-      status("Could not set it: " + (await res.text()).trim());
+      tellRefusal("Could not set it: " + (await res.text()).trim());
       return false;
     }
     show(await res.json());
@@ -265,7 +265,7 @@ async function numberingDialog() {
 
   const res = await fetch("/api/numbering");
   if (!res.ok) {
-    status("Could not read the numbering");
+    tellRefusal("Could not read the numbering");
     return;
   }
   show(await res.json());

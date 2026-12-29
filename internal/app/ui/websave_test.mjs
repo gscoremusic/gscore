@@ -52,6 +52,8 @@ function load({ info, body, headers = {}, ok = true, status = 200 }) {
   const scope = {
     state: { info, scripts: info.scripts || [] },
     status: (s) => said.push(s),
+    // A refusal is said too, and in these that is all it is: see tellRefusal.
+    tellRefusal: (s) => said.push(s),
     async fetch(url) { asked.push(url); return res; },
     async loadInfo() {},
     // Gilbert goes up over the window while a file is written. Counted

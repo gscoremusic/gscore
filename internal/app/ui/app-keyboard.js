@@ -597,7 +597,7 @@ function setupSymbolDragging() {
     withVoice(p, d.where.voice);
     const res = await fetch("/api/movesymbol?" + p.toString(), { method: "POST" });
     if (!res.ok) {
-      status("Could not move it: " + (await res.text()).trim());
+      tellRefusal("Could not move it: " + (await res.text()).trim());
       await refreshScore();
       return;
     }
@@ -860,7 +860,7 @@ async function scaleSymbol(by) {
   withVoice(p, pickedSymbol.voice);
   const res = await fetch("/api/symbolscale?" + p, { method: "POST" });
   if (!res.ok) {
-    status("Could not resize it: " + (await res.text()).trim());
+    tellRefusal("Could not resize it: " + (await res.text()).trim());
     return true;
   }
   const d = await res.json().catch(() => ({}));
@@ -882,7 +882,7 @@ async function setSymbolScale(scale) {
   withVoice(p, pickedSymbol.voice);
   const res = await fetch("/api/symbolscale?" + p, { method: "POST" });
   if (!res.ok) {
-    status("Could not resize it: " + (await res.text()).trim());
+    tellRefusal("Could not resize it: " + (await res.text()).trim());
     return;
   }
   const d = await res.json().catch(() => ({}));
@@ -906,7 +906,7 @@ async function nudgeSymbol(dx, dy) {
   withVoice(p, pickedSymbol.voice);
   const res = await fetch("/api/movesymbol?" + p, { method: "POST" });
   if (!res.ok) {
-    status("Could not move it: " + (await res.text()).trim());
+    tellRefusal("Could not move it: " + (await res.text()).trim());
     return true;
   }
   await refreshScore();
@@ -2833,7 +2833,7 @@ async function copySelection() {
   if (whole.length) p.set("bars", whole.map((b) => `${b.part}:${b.measure}`).join(","));
   const res = await fetch("/api/copy?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not copy: " + (await res.text()).trim());
+    tellRefusal("Could not copy: " + (await res.text()).trim());
     return;
   }
   const d = await res.json();
@@ -2900,7 +2900,7 @@ async function cutSelection() {
   }
   const res = await fetch("/api/copy?sel=" + encodeURIComponent(sel), { method: "POST" });
   if (!res.ok) {
-    status("Could not cut: " + (await res.text()).trim());
+    tellRefusal("Could not cut: " + (await res.text()).trim());
     return;
   }
   const d = await res.json();
@@ -2924,7 +2924,7 @@ async function pasteClipboard() {
   withVoice(p);
   const res = await fetch("/api/paste?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not paste: " + (await res.text()).trim());
+    tellRefusal("Could not paste: " + (await res.text()).trim());
     return;
   }
   const d = await res.json();

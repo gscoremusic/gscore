@@ -207,6 +207,9 @@ function onMidiMessage(e) {
 // it. A name is a letter of the scale, and the key signature says what it
 // is: F in G major is F sharp. See pianoPress.
 function playedNote(note, join) {
+  // A note played is a note typed, whatever it was played on: what it is
+  // refused for is said in the status line. See tellRefusal.
+  askedBy = "keys";
   midiIn.queue.push({ note, at: Date.now(), join });
   drainMidi();
 }
@@ -267,7 +270,7 @@ async function writePlayedNote(note, at, join) {
     withVoice(p, midiIn.chord.voice);
     const res = await fetch("/api/addpitch?" + p, { method: "POST" });
     if (!res.ok) {
-      status((await res.text()).trim());
+      tellRefusal((await res.text()).trim());
       return;
     }
     soundAsWritten(await res.json().catch(() => null));
@@ -285,7 +288,7 @@ async function writePlayedNote(note, at, join) {
   withVoice(p);
   const res = await fetch("/api/insert?" + p, { method: "POST" });
   if (!res.ok) {
-    status("Could not write it: " + (await res.text()).trim());
+    tellRefusal("Could not write it: " + (await res.text()).trim());
     return;
   }
   const where = await res.json().catch(() => null);
@@ -338,7 +341,7 @@ async function midiDialog() {
   try {
     access = await openMidi();
   } catch (e) {
-    status("Could not reach the MIDI keyboards: " + (e.message || e));
+    tellRefusal("Could not reach the MIDI keyboards: " + (e.message || e));
     return;
   }
   if (!access) return;
@@ -754,7 +757,7 @@ async function finishTake() {
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    status(t("Could not write the take:") + " " + (await res.text()).trim());
+    tellRefusal(t("Could not write the take:") + " " + (await res.text()).trim());
     return;
   }
   const d = await res.json();
@@ -1675,7 +1678,7 @@ async function insertAtSelection(rest, keepSelection, slash) {
   withVoice(p);
   const res = await fetch("/api/insert?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not insert: " + (await res.text()).trim());
+    tellRefusal("Could not insert: " + (await res.text()).trim());
     return;
   }
   // The note is written, so the accidental that was held has been used up.
@@ -1797,7 +1800,7 @@ async function addPitch(hit, el, step, drum) {
   withVoice(p, voice);
   const res = await fetch("/api/addpitch?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status((await res.text()).trim());
+    tellRefusal((await res.text()).trim());
     return;
   }
   soundAsWritten(await res.json().catch(() => null));
@@ -1854,7 +1857,7 @@ async function deleteSelected() {
     withVoice(p, pickedSymbol.voice);
     const res = await fetch("/api/removesymbol?" + p, { method: "POST" });
     if (!res.ok) {
-      status("Could not remove it: " + (await res.text()).trim());
+      tellRefusal("Could not remove it: " + (await res.text()).trim());
       return;
     }
     const gone = pickedSymbol.name;
@@ -1871,14 +1874,14 @@ async function deleteSelected() {
   if (hair && !state.multi.length) {
     const ends = [refTarget(hair.from), refTarget(hair.to)].filter(Boolean);
     if (!ends.length) {
-      status("Could not find that hairpin any more");
+      tellRefusal("Could not find that hairpin any more");
       return;
     }
     const res = await fetch(
       "/api/hairpin?hairpin=none&sel=" + encodeURIComponent(ends.join(",")),
       { method: "POST" });
     if (!res.ok) {
-      status("Could not remove it: " + (await res.text()).trim());
+      tellRefusal("Could not remove it: " + (await res.text()).trim());
       return;
     }
     state.selection.hairpin = null;
@@ -1896,7 +1899,7 @@ async function deleteSelected() {
     const res = await fetch((key ? "/api/setkey?" : "/api/staff?") + p.toString(),
                             { method: "POST" });
     if (!res.ok) {
-      status("Could not remove it: " + (await res.text()).trim());
+      tellRefusal("Could not remove it: " + (await res.text()).trim());
       return;
     }
     state.selection.signChange = null;
@@ -1919,7 +1922,7 @@ async function deleteSelected() {
     withVoice(p, clefChange.voice || 0);
     const res = await fetch("/api/clef?" + p.toString(), { method: "POST" });
     if (!res.ok) {
-      status("Could not remove it: " + (await res.text()).trim());
+      tellRefusal("Could not remove it: " + (await res.text()).trim());
       return;
     }
     state.selection.clefChange = null;
@@ -1933,14 +1936,14 @@ async function deleteSelected() {
   if (ottava && !state.multi.length) {
     const from = refTarget(ottava.from);
     if (!from) {
-      status("Could not find that octave line any more");
+      tellRefusal("Could not find that octave line any more");
       return;
     }
     const res = await fetch(
       "/api/octave?octave=none&whole=1&sel=" + encodeURIComponent(from),
       { method: "POST" });
     if (!res.ok) {
-      status("Could not remove it: " + (await res.text()).trim());
+      tellRefusal("Could not remove it: " + (await res.text()).trim());
       return;
     }
     state.selection.octaveLine = null;
@@ -1954,14 +1957,14 @@ async function deleteSelected() {
   if (ped && !state.multi.length) {
     const ends = [refTarget(ped.from), refTarget(ped.to)].filter(Boolean);
     if (!ends.length) {
-      status("Could not find that pedal any more");
+      tellRefusal("Could not find that pedal any more");
       return;
     }
     const res = await fetch(
       "/api/pedal?pedal=none&sel=" + encodeURIComponent([...new Set(ends)].join(",")),
       { method: "POST" });
     if (!res.ok) {
-      status("Could not remove it: " + (await res.text()).trim());
+      tellRefusal("Could not remove it: " + (await res.text()).trim());
       return;
     }
     state.selection.pedal = null;
@@ -1982,13 +1985,13 @@ async function deleteSelected() {
   if (join && !state.multi.length) {
     const ends = [refTarget(join.from), refTarget(join.to)].filter(Boolean);
     if (ends.length !== 2) {
-      status("Could not find that line any more");
+      tellRefusal("Could not find that line any more");
       return;
     }
     const p = new URLSearchParams({ sel: ends.join(","), remove: "1" });
     const res = await fetch("/api/staffline?" + p.toString(), { method: "POST" });
     if (!res.ok) {
-      status("Could not remove it: " + (await res.text()).trim());
+      tellRefusal("Could not remove it: " + (await res.text()).trim());
       return;
     }
     state.selection.staffLine = null;
@@ -2004,7 +2007,7 @@ async function deleteSelected() {
   if (arc && !state.multi.length) {
     const ends = [refTarget(arc.from), refTarget(arc.to)].filter(Boolean);
     if (!ends.length) {
-      status(`Could not find that ${arc.kind} any more`);
+      tellRefusal(`Could not find that ${arc.kind} any more`);
       return;
     }
     const p = new URLSearchParams({
@@ -2016,7 +2019,7 @@ async function deleteSelected() {
     if (arc.kind === "tie") p.set("step", String(arc.step));
     const res = await fetch(`/api/${arc.kind}?` + p.toString(), { method: "POST" });
     if (!res.ok) {
-      status("Could not remove it: " + (await res.text()).trim());
+      tellRefusal("Could not remove it: " + (await res.text()).trim());
       return;
     }
     state.selection.arc = null;
@@ -2033,14 +2036,14 @@ async function deleteSelected() {
   if (trem && !state.multi.length) {
     const first = refTarget(trem.from);
     if (!first) {
-      status("Could not find that tremolo any more");
+      tellRefusal("Could not find that tremolo any more");
       return;
     }
     const res = await fetch(
       "/api/tremolo?strokes=0&sel=" + encodeURIComponent(first),
       { method: "POST" });
     if (!res.ok) {
-      status("Could not remove it: " + (await res.text()).trim());
+      tellRefusal("Could not remove it: " + (await res.text()).trim());
       return;
     }
     state.selection.tremolo = null;
@@ -2055,7 +2058,7 @@ async function deleteSelected() {
   if (tup && !state.multi.length) {
     const where = refTarget(tup.from);
     if (!where) {
-      status("Could not find that tuplet any more");
+      tellRefusal("Could not find that tuplet any more");
       return;
     }
     const { part, measure, voice, index } = readSel(where);
@@ -2066,7 +2069,7 @@ async function deleteSelected() {
     withVoice(p, voice);
     const res = await fetch("/api/tuplet?" + p.toString(), { method: "POST" });
     if (!res.ok) {
-      status("Could not take it off: " + (await res.text()).trim());
+      tellRefusal("Could not take it off: " + (await res.text()).trim());
       return;
     }
     const d = await res.json();
@@ -2088,7 +2091,7 @@ async function deleteSelected() {
     const res = await fetch("/api/tempo?remove=1&measure=" + atBar,
                             { method: "POST" });
     if (!res.ok) {
-      status("Could not remove it: " + (await res.text()).trim());
+      tellRefusal("Could not remove it: " + (await res.text()).trim());
       return;
     }
     state.selection.tempo = null;
@@ -2124,7 +2127,7 @@ async function deleteSelected() {
     const res = await fetch(
       `/api/jump?measure=${s.measure}&${what}=none`, { method: "POST" });
     if (!res.ok) {
-      status("Could not remove it: " + (await res.text()).trim());
+      tellRefusal("Could not remove it: " + (await res.text()).trim());
       return;
     }
     if (state.selection) state.selection.sign = null;
@@ -2138,7 +2141,7 @@ async function deleteSelected() {
     const res = await fetch(
       `/api/ending?measure=${v.measure}&to=${v.to}&ending=none`, { method: "POST" });
     if (!res.ok) {
-      status("Could not remove it: " + (await res.text()).trim());
+      tellRefusal("Could not remove it: " + (await res.text()).trim());
       return;
     }
     if (state.selection) state.selection.ending = null;
@@ -2151,7 +2154,7 @@ async function deleteSelected() {
     const res = await fetch(
       "/api/marker?measure=" + m.measure + "&text=", { method: "POST" });
     if (!res.ok) {
-      status("Could not remove it: " + (await res.text()).trim());
+      tellRefusal("Could not remove it: " + (await res.text()).trim());
       return;
     }
     if (state.selection) state.selection.marker = null;
@@ -2170,7 +2173,7 @@ async function deleteSelected() {
     withVoice(p, state.selection.voice);
     const res = await fetch("/api/text?" + p.toString(), { method: "POST" });
     if (!res.ok) {
-      status("Could not remove it: " + (await res.text()).trim());
+      tellRefusal("Could not remove it: " + (await res.text()).trim());
       return;
     }
     if (state.selection) state.selection.textMark = null;
@@ -2192,7 +2195,7 @@ async function deleteSelected() {
     const res = await fetch("/api/deleteselection?sel=" + encodeURIComponent(sel),
                             { method: "POST" });
     if (!res.ok) {
-      status("Could not delete: " + (await res.text()).trim());
+      tellRefusal("Could not delete: " + (await res.text()).trim());
       return;
     }
     const n = state.multi.length;
@@ -2226,7 +2229,7 @@ async function deleteSelected() {
       const res = await fetch("/api/clearmeasure?" + p.toString(),
                               { method: "POST" });
       if (!res.ok) {
-        status("Could not empty it: " + (await res.text()).trim());
+        tellRefusal("Could not empty it: " + (await res.text()).trim());
         return;
       }
       const d = await res.json().catch(() => ({}));
@@ -2279,7 +2282,7 @@ async function deleteSelected() {
   withVoice(p, sel.voice);
   const res = await fetch("/api/delete?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not delete: " + (await res.text()).trim());
+    tellRefusal("Could not delete: " + (await res.text()).trim());
     return;
   }
   const d = await res.json().catch(() => ({}));
@@ -2314,7 +2317,7 @@ async function setBarline(style) {
   });
   const res = await fetch("/api/barline?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not set the barline: " + (await res.text()).trim());
+    tellRefusal("Could not set the barline: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -2880,7 +2883,7 @@ async function markBars(endpoint, params, said) {
     });
     const res = await fetch(`/api/${endpoint}?` + p.toString(), { method: "POST" });
     if (!res.ok) {
-      status("Could not apply: " + (await res.text()).trim());
+      tellRefusal("Could not apply: " + (await res.text()).trim());
       await refreshScore();
       return null;
     }
@@ -2925,7 +2928,7 @@ async function mark(endpoint, params, said) {
   }
   const res = await fetch(`/api/${endpoint}?` + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not apply: " + (await res.text()).trim());
+    tellRefusal("Could not apply: " + (await res.text()).trim());
     return null;
   }
   const d = await res.json().catch(() => ({}));
@@ -3188,7 +3191,7 @@ async function setRepeatBarline(which) {
     if (line.before) p.set("before", "1");
     const res = await fetch("/api/barline?" + p.toString(), { method: "POST" });
     if (!res.ok) {
-      status("Could not write it: " + (await res.text()).trim());
+      tellRefusal("Could not write it: " + (await res.text()).trim());
       return;
     }
   }
@@ -3214,7 +3217,7 @@ async function setEnding(numbers) {
 
   const res = await fetch("/api/ending?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not set it: " + (await res.text()).trim());
+    tellRefusal("Could not set it: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -3307,7 +3310,7 @@ async function endingDialog() {
     const p = new URLSearchParams({ measure: String(last), jump: want || "none" });
     const res = await fetch("/api/jump?" + p.toString(), { method: "POST" });
     if (!res.ok) {
-      status("Could not write the direction: " + (await res.text()).trim());
+      tellRefusal("Could not write the direction: " + (await res.text()).trim());
       return;
     }
     await refreshScore();
@@ -3390,7 +3393,7 @@ async function setArpeggio(what) {
 async function pairNotation() {
   const res = await fetch("/api/pairnotation", { method: "POST" });
   if (!res.ok) {
-    status("Could not add it: " + (await res.text()).trim());
+    tellRefusal("Could not add it: " + (await res.text()).trim());
     return;
   }
   const d = await res.json().catch(() => ({}));
@@ -3441,7 +3444,7 @@ async function pairTabDialog() {
   const res = await fetch(`/api/pairtab?part=${part}&tuning=${encodeURIComponent(v)}`,
                           { method: "POST" });
   if (!res.ok) {
-    status("Could not add it: " + (await res.text()).trim());
+    tellRefusal("Could not add it: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -3539,7 +3542,7 @@ async function setStaffLine(remove) {
   if (remove) p.set("remove", "1");
   const res = await fetch("/api/staffline?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not draw it: " + (await res.text()).trim());
+    tellRefusal("Could not draw it: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -3561,7 +3564,7 @@ async function setJump(what, label) {
   const p = new URLSearchParams({ measure: String(sel.measure), ...what });
   const res = await fetch("/api/jump?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not write it: " + (await res.text()).trim());
+    tellRefusal("Could not write it: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -3611,7 +3614,7 @@ async function signSideDialog(s) {
   const res = await fetch(`/api/jump?measure=${s.measure}&side=${side}`,
                           { method: "POST" });
   if (!res.ok) {
-    status("Could not move it: " + (await res.text()).trim());
+    tellRefusal("Could not move it: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -3647,14 +3650,14 @@ async function hairpinLineDialog(h) {
   // The hairpin is written on the note it starts from.
   const from = refTarget(h.from);
   if (!from) {
-    status("Could not find that hairpin any more");
+    tellRefusal("Could not find that hairpin any more");
     return;
   }
   const res = await fetch(
     `/api/hairpin?dashes=${dashes}&sel=${encodeURIComponent(from)}`,
     { method: "POST" });
   if (!res.ok) {
-    status("Could not change it: " + (await res.text()).trim());
+    tellRefusal("Could not change it: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -3686,7 +3689,7 @@ async function setSlur(what) {
       slur: what === "none" ? "none" : "1", sel: carriers.join(","),
     }), { method: "POST" });
     if (!res.ok) {
-      status("Could not slur it: " + (await res.text()).trim());
+      tellRefusal("Could not slur it: " + (await res.text()).trim());
       return;
     }
     await refreshScore();
@@ -3780,7 +3783,7 @@ async function shiftPassage(dir) {
   });
   const res = await fetch("/api/shift?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status((await res.text()).trim());
+    tellRefusal((await res.text()).trim());
     return;
   }
   const d = await res.json().catch(() => ({}));
@@ -3847,7 +3850,7 @@ async function setTuplet(n) {
   }
   const res = await fetch("/api/tuplet?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not do that: " + (await res.text()).trim());
+    tellRefusal("Could not do that: " + (await res.text()).trim());
     return;
   }
   const d = await res.json();
@@ -3943,7 +3946,7 @@ async function toggleHidden() {
     const res = await fetch("/api/tempo?hidden=toggle&measure=" + tempo,
                             { method: "POST" });
     if (!res.ok) {
-      status("Could not hide it: " + (await res.text()).trim());
+      tellRefusal("Could not hide it: " + (await res.text()).trim());
       return;
     }
     const d = await res.json();
@@ -3965,13 +3968,13 @@ async function toggleHidden() {
 async function setTieDirection(arc, dir) {
   const from = refTarget(arc.from);
   if (!from) {
-    status("Could not find that tie any more");
+    tellRefusal("Could not find that tie any more");
     return null;
   }
   const p = new URLSearchParams({ sel: from, dir, step: String(arc.step) });
   const res = await fetch("/api/tie?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not turn it over: " + (await res.text()).trim());
+    tellRefusal("Could not turn it over: " + (await res.text()).trim());
     return null;
   }
   await refreshScore();
@@ -4112,7 +4115,7 @@ async function markBarNotes(endpoint, params, said) {
   });
   const res = await fetch(`/api/${endpoint}?` + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not apply: " + (await res.text()).trim());
+    tellRefusal("Could not apply: " + (await res.text()).trim());
     return null;
   }
   const d = await res.json().catch(() => ({}));

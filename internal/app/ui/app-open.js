@@ -92,7 +92,7 @@ async function openKeyPicker(partIndex, at) {
     });
     const res = await fetch("/api/setkey?" + q.toString(), { method: "POST" });
     if (!res.ok) {
-      status((await res.text()).trim());
+      tellRefusal((await res.text()).trim());
       return;
     }
     await reload();
@@ -108,7 +108,7 @@ async function openKeyPicker(partIndex, at) {
   if (measure > 0) q.set("at", String(measure));
   const res = await fetch("/api/setkey?" + q.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not set the key: " + (await res.text()).trim());
+    tellRefusal("Could not set the key: " + (await res.text()).trim());
     return;
   }
   const d = await res.json().catch(() => ({}));
@@ -196,7 +196,7 @@ async function printScore() {
   status("Preparing to print…");
   const res = await fetch(path);
   if (!res.ok) {
-    status("Could not prepare the print view");
+    tellRefusal("Could not prepare the print view");
     return;
   }
   const page = await res.text();
@@ -690,7 +690,7 @@ async function rereadPDF() {
   try {
     const res = await fetch("/api/pdfreread?staves=" + n, { method: "POST" });
     if (!res.ok) {
-      status("Could not read again: " + (await res.text()).trim());
+      tellRefusal("Could not read again: " + (await res.text()).trim());
       return;
     }
     const d = await res.json();
@@ -1614,7 +1614,7 @@ async function templateGallery() {
 async function newFromTemplate(id) {
   const res = await fetch("/api/newfrom?id=" + encodeURIComponent(id), { method: "POST" });
   if (!res.ok) {
-    status("Could not start it: " + (await res.text()).trim());
+    tellRefusal("Could not start it: " + (await res.text()).trim());
     return false;
   }
   await reopen();
@@ -1673,7 +1673,7 @@ async function saveTemplateDialog() {
       continue;
     }
     if (!r.ok) {
-      status("Could not save it: " + (await r.text()).trim());
+      tellRefusal("Could not save it: " + (await r.text()).trim());
       return;
     }
     const got = await r.json();
@@ -1709,7 +1709,7 @@ async function fontsDialog() {
   const p = new URLSearchParams({ music: music.value, chords: chords.value });
   const res = await fetch("/api/fonts?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not set them: " + (await res.text()).trim());
+    tellRefusal("Could not set them: " + (await res.text()).trim());
     return;
   }
   await reload();

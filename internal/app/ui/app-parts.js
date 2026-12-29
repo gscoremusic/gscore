@@ -264,7 +264,7 @@ async function applyVoicing() {
   }
   const res = await fetch("/api/sheets?" + q, { method: "POST" });
   if (!res.ok) {
-    status((await res.text()).trim());
+    tellRefusal((await res.text()).trim());
     return false;
   }
   return true;
@@ -330,7 +330,7 @@ async function addCue() {
   });
   const res = await fetch("/api/sheets?" + q, { method: "POST" });
   if (!res.ok) {
-    status((await res.text()).trim());
+    tellRefusal((await res.text()).trim());
     return;
   }
   await loadSheets();
@@ -344,7 +344,7 @@ async function removeCue(i) {
   const res = await fetch(
     "/api/sheets?at=" + showingSheet + "&uncue=" + i, { method: "POST" });
   if (!res.ok) {
-    status((await res.text()).trim());
+    tellRefusal((await res.text()).trim());
     return;
   }
   await loadSheets();
@@ -367,7 +367,7 @@ async function applyPartSetup() {
   });
   const res = await fetch("/api/sheets?" + q, { method: "POST" });
   if (!res.ok) {
-    status((await res.text()).trim());
+    tellRefusal((await res.text()).trim());
     return;
   }
   $("#part-setup")?.close();
@@ -390,7 +390,7 @@ async function removeShowingPart() {
   const res = await fetch("/api/sheets?at=" + showingSheet + "&remove=1",
                           { method: "POST" });
   if (!res.ok) {
-    status((await res.text()).trim());
+    tellRefusal((await res.text()).trim());
     return;
   }
   $("#part-setup")?.close();
@@ -432,7 +432,7 @@ async function showSheet(which) {
   const res = await fetch("/api/sheets?show=" + encodeURIComponent(which),
                           { method: "POST" });
   if (!res.ok) {
-    status((await res.text()).trim());
+    tellRefusal((await res.text()).trim());
     return;
   }
   await loadSheets();
@@ -447,7 +447,7 @@ async function showSheet(which) {
 async function makeParts() {
   const res = await fetch("/api/sheets?make=1", { method: "POST" });
   if (!res.ok) {
-    status((await res.text()).trim());
+    tellRefusal((await res.text()).trim());
     return;
   }
   await loadSheets();
@@ -751,7 +751,7 @@ async function saveTogetherDialog() {
   try {
     sessions = (await (await fetch("/api/sessions")).json()).sessions || [];
   } catch (_) {
-    status("Could not read what is open");
+    tellRefusal("Could not read what is open");
     return;
   }
   let rows = togetherRows(sessions, tabSession || "default");

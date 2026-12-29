@@ -541,7 +541,7 @@ async function setKeyHere(fifths) {
   }
   const res = await fetch("/api/setkey?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not change the key: " + (await res.text()).trim());
+    tellRefusal("Could not change the key: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -616,7 +616,7 @@ async function removeMeasure() {
   const res = await fetch("/api/removemeasure?measure=" + at,
                           { method: "POST" });
   if (!res.ok) {
-    status("Could not remove it: " + (await res.text()).trim());
+    tellRefusal("Could not remove it: " + (await res.text()).trim());
     return;
   }
   const d = await res.json();
@@ -642,7 +642,7 @@ async function removeMeasures(list) {
   const res = await fetch("/api/removemeasure?measures=" + list.join(","),
                           { method: "POST" });
   if (!res.ok) {
-    status("Could not remove them: " + (await res.text()).trim());
+    tellRefusal("Could not remove them: " + (await res.text()).trim());
     return;
   }
   const d = await res.json();
@@ -712,7 +712,7 @@ async function dotSelection() {
   withVoice(p, aim.voice);
   const res = await fetch("/api/dot?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not dot that: " + (await res.text()).trim());
+    tellRefusal("Could not dot that: " + (await res.text()).trim());
     return;
   }
   const d = await res.json();
@@ -834,7 +834,7 @@ async function moveToVoice(n) {
   const res = await fetch("/api/tovoice?" + new URLSearchParams({ to: String(n), sel }),
                           { method: "POST" });
   if (!res.ok) {
-    status("Could not move it: " + (await res.text()).trim());
+    tellRefusal("Could not move it: " + (await res.text()).trim());
     return;
   }
   const d = await res.json().catch(() => ({}));
@@ -1010,7 +1010,7 @@ async function setStaffProperty(what, value, atBar, extra) {
     `/api/staff?part=${part}&${what}=${encodeURIComponent(value)}${at}${more}`,
     { method: "POST" });
   if (!res.ok) {
-    status("Could not change the staff: " + (await res.text()).trim());
+    tellRefusal("Could not change the staff: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -1282,7 +1282,7 @@ async function setUIScale(v) {
   const res = await fetch("/api/settings?uiScale=" + encodeURIComponent(v),
                           { method: "POST" }).catch(() => null);
   if (res && !res.ok) {
-    status("Could not change the interface size: " + (await res.text()).trim());
+    tellRefusal("Could not change the interface size: " + (await res.text()).trim());
     return;
   }
   try {
@@ -1550,7 +1550,7 @@ async function action(name) {
     try {
       if ((await tabsHost.route(name, window)) === "elsewhere") return;
     } catch (e) {
-      status("Could not open another tab: " + (e?.message || e));
+      tellRefusal("Could not open another tab: " + (e?.message || e));
       return;
     }
   }

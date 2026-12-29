@@ -8503,6 +8503,19 @@ func (a *App) handleJoinMeasure(w http.ResponseWriter, r *http.Request) {
 	a.lock()
 	defer a.mu.Unlock()
 
+	// Where the staves count in meters of their own a barline is where one
+	// of them ends a bar, and the bars are cut again from the meters after
+	// every change: there is no taking one away. The refusal used to be
+	// the one below about a change of meter, since every such bar is
+	// counted in a hidden meter of its own length — and it told whoever
+	// asked to take away a change of meter that nobody can see.
+	if a.score.Polymetric() {
+		http.Error(w, "the staves of this score count in different meters, and this "+
+			"barline is where one of them ends a bar. It cannot be removed, only "+
+			"made invisible on a staff", http.StatusBadRequest)
+		return
+	}
+
 	last := true
 	for _, p := range a.score.Parts {
 		if measIdx+1 < len(p.Measures) {

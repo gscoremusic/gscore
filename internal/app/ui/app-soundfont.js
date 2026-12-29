@@ -373,7 +373,7 @@ async function saveSetting(key, value) {
   const p = new URLSearchParams({ [key]: value });
   const res = await fetch("/api/settings?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not keep that: " + (await res.text()).trim());
+    tellRefusal("Could not keep that: " + (await res.text()).trim());
     return;
   }
   const d = await res.json();

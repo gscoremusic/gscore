@@ -81,7 +81,7 @@ async function giveInstrumentsToCore(bytes, name) {
     body: bytes,
   });
   if (!res.ok) {
-    status("Those instruments could not be read: " + (await res.text()).trim());
+    tellRefusal("Those instruments could not be read: " + (await res.text()).trim());
     return false;
   }
   const d = await res.json();
@@ -118,7 +118,7 @@ async function fetchInstruments(url, label) {
     return false;
   }
   if (!res.ok) {
-    status("Could not download " + label + ": " + res.status);
+    tellRefusal("Could not download " + label + ": " + res.status);
     return false;
   }
 
@@ -297,7 +297,7 @@ function filmStaves(list, ticked) {
 async function exportVideo() {
   const tools = await (await fetch("/api/videotools")).json().catch(() => null);
   if (!tools) {
-    status("Could not ask whether a video can be made");
+    tellRefusal("Could not ask whether a video can be made");
     return;
   }
   if (tools.missing?.length) {
@@ -350,7 +350,7 @@ async function exportVideo() {
     clearInterval(ticker);
   }
   if (!res.ok) {
-    status("Could not make the video: " + (await res.text()).trim());
+    tellRefusal("Could not make the video: " + (await res.text()).trim());
     return;
   }
   const d = await res.json();
@@ -377,7 +377,7 @@ async function recordAudio() {
     status("Exporting audio… this takes a few seconds");
     const res = await saveRequest(p.toString(), "Writing the file…");
     if (!res.ok) {
-      status("Could not export: " + (await res.text()).trim());
+      tellRefusal("Could not export: " + (await res.text()).trim());
       return;
     }
     const d = await res.json();
@@ -528,14 +528,14 @@ async function downloadSoundfont(url, name) {
   } catch (e) {
     watching = false;
     if (dlg.open) dlg.close();
-    status("Could not download: " + e);
+    tellRefusal("Could not download: " + e);
     return null;
   }
   watching = false;
   if (dlg.open) dlg.close();
 
   if (!res.ok) {
-    status("Could not download: " + (await res.text()).trim());
+    tellRefusal("Could not download: " + (await res.text()).trim());
     return null;
   }
   return res;
@@ -740,7 +740,7 @@ async function pickSoundfont() {
   status("Choose a soundfont…");
   const res = await fetch("/api/soundfont/pick", { method: "POST" });
   if (!res.ok) {
-    status("Could not read that: " + (await res.text()).trim());
+    tellRefusal("Could not read that: " + (await res.text()).trim());
     return;
   }
   const d = await res.json();

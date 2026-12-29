@@ -81,6 +81,8 @@ function load(names, extra = {}) {
     pickedSymbol: null,
     document: extra.document,
     status: (s) => said.push(s),
+    // A refusal is said too, and in these that is all it is: see tellRefusal.
+    tellRefusal: (s) => said.push(s),
     markSelection() {},
     refreshScore: async () => {},
     URLSearchParams,

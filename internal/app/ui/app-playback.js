@@ -1868,7 +1868,7 @@ async function toggleFullscreen() {
     await enter.call(el);
   } catch (err) {
     // A native window may refuse; the window's own controls still work.
-    status("Could not go full screen: " + (err && err.message ? err.message : err));
+    tellRefusal("Could not go full screen: " + (err && err.message ? err.message : err));
   }
 }
 
@@ -1892,4 +1892,54 @@ function status(msg) {
   // A message of its own replaces whatever the pointer was saying.
   hintWas = null;
   $("#status").textContent = msg;
+}
+
+// askedBy is how the command now running was asked for: "pointer" for a
+// click, "menu" for the application's own menu bar, "window" for a key
+// pressed in one of the editor's windows, and "keys" for one pressed on
+// the score or a key played on a MIDI keyboard.
+//
+// It is what a refusal is shown by: see tellRefusal.
+let askedBy = "";
+
+function setupAskedBy() {
+  // In the capturing phase, so it is known before whatever the press does.
+  const pointer = () => { askedBy = "pointer"; };
+  window.addEventListener("pointerdown", pointer, true);
+  // And the click itself, for the ones no pointer made: a menu entry
+  // chosen by a script is clicked without one.
+  window.addEventListener("click", pointer, true);
+  window.addEventListener("keydown", (e) => {
+    askedBy = e.target?.closest?.("dialog") ? "window" : "keys";
+  }, true);
+}
+
+// tellRefusal says something asked for was not done, and why.
+//
+// In the status line, always. And in a window of its own where the asking
+// was a choice from a menu, a click or an answer given in a window: the
+// status line is one line of small type at the foot of the screen, and a
+// barline that was asked to go and did not looked as though the menu entry
+// had done nothing — the reason was there all along and nobody saw it.
+//
+// Not for what is typed. A note the bar has no room for, an arrow key at
+// the end of the piece, a key played on a MIDI keyboard: those come many
+// to the second with the eyes on the music, and a window to dismiss
+// after each would stop the writing every time.
+function tellRefusal(msg) {
+  status(msg);
+  if (askedBy !== "pointer" && askedBy !== "menu" && askedBy !== "window") return;
+  // One window, and it is busy: the question it is asking comes first.
+  if ($("#ask")?.open) return;
+  // "Could not remove it: the meter changes there" is a heading and a
+  // reason. What the server said on its own is all reason.
+  msg = String(msg || "").trim();
+  let title = t("That could not be done"), note = msg;
+  if (msg.startsWith("Could not")) {
+    const cut = msg.indexOf(": ");
+    title = cut < 0 ? msg : msg.slice(0, cut);
+    note = cut < 0 ? "" : msg.slice(cut + 2);
+  }
+  if (note) note = note[0].toUpperCase() + note.slice(1);
+  void tellThat({ title, note });
 }

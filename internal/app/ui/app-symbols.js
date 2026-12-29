@@ -115,7 +115,7 @@ function setupDrawing() {
       method: "POST", body: await file.arrayBuffer(),
     });
     if (!res.ok) {
-      status("Could not import: " + (await res.text()).trim());
+      tellRefusal("Could not import: " + (await res.text()).trim());
       return;
     }
     await afterPackImport(await res.json());
@@ -130,7 +130,7 @@ function setupDrawing() {
       "/api/symbolimport?fit=" + encodeURIComponent($("#sym-size").value),
       { method: "POST", body: bytes });
     if (!res.ok) {
-      status("Could not read that picture: " + (await res.text()).trim());
+      tellRefusal("Could not read that picture: " + (await res.text()).trim());
       return;
     }
     // Kept, so the size selector can ask for it again at another size
@@ -236,7 +236,7 @@ async function refitPicture(size) {
     method: "POST", body: draw.picture.bytes,
   });
   if (!res.ok) {
-    status("Could not read that picture: " + (await res.text()).trim());
+    tellRefusal("Could not read that picture: " + (await res.text()).trim());
     return false;
   }
   const keep = $("#sym-name").value;
@@ -416,7 +416,7 @@ async function insertSymbol(name) {
   withVoice(p, sel.voice);
   const res = await fetch("/api/insertsymbol?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not insert: " + (await res.text()).trim());
+    tellRefusal("Could not insert: " + (await res.text()).trim());
     return;
   }
   $("#palette").close();
@@ -466,7 +466,7 @@ async function exportSymbolPack() {
         res = await fetch("/api/exportsymbols?path=" + encodeURIComponent(where.trim()),
                           { method: "POST" });
         if (!res.ok) {
-          status("Could not share: " + (await res.text()).trim());
+          tellRefusal("Could not share: " + (await res.text()).trim());
           return;
         }
         d = await res.json();
@@ -474,13 +474,13 @@ async function exportSymbolPack() {
       status(d.cancelled ? "Save cancelled" : `Shared ${d.symbols} symbols`);
       return;
     }
-    status("Could not share: " + (await res.text()).trim());
+    tellRefusal("Could not share: " + (await res.text()).trim());
     return;
   }
   // Served rather than run: hand the file to the browser.
   const res = await fetch("/api/exportsymbols", { method: "POST" });
   if (!res.ok) {
-    status("Could not share: " + (await res.text()).trim());
+    tellRefusal("Could not share: " + (await res.text()).trim());
     return;
   }
   const blob = await res.blob();
@@ -543,7 +543,7 @@ async function saveScore(saveAs, note = "") {
   if (!state.info?.local && !state.info?.native) {
     const res = await saveRequest(withLock(""), "Saving…", lock.headers);
     if (!res.ok) {
-      status("Could not save: " + (await res.text()).trim());
+      tellRefusal("Could not save: " + (await res.text()).trim());
       return;
     }
     const name = await keepFile(res, "score.gscore");
@@ -564,7 +564,7 @@ async function saveScore(saveAs, note = "") {
   }
   let res = await saveRequest(withLock(""), "Saving…", lock.headers);
   if (!res.ok) {
-    status("Could not save: " + (await res.text()).trim());
+    tellRefusal("Could not save: " + (await res.text()).trim());
     return;
   }
   let d = await res.json();
@@ -586,7 +586,7 @@ async function saveScore(saveAs, note = "") {
     res = await saveRequest(withLock("path=" + encodeURIComponent(where.trim())),
                           "Saving…", lock.headers);
     if (!res.ok) {
-      status("Could not save: " + (await res.text()).trim());
+      tellRefusal("Could not save: " + (await res.text()).trim());
       return;
     }
     d = await res.json();
@@ -613,7 +613,7 @@ async function splitMeasure() {
   withVoice(q, sel.voice);
   const res = await fetch("/api/splitmeasure?" + q.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not put a barline there: " + (await res.text()).trim());
+    tellRefusal("Could not put a barline there: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -631,7 +631,7 @@ async function setTrackBarlines(on) {
   const res = await fetch("/api/settings?trackBarlines=" + (on ? "1" : "0"),
                           { method: "POST" });
   if (!res.ok) {
-    status("Could not change that");
+    tellRefusal("Could not change that");
     return;
   }
   state.trackBarlines = on;

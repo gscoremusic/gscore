@@ -325,7 +325,7 @@ async function fluteDialog() {
     const p = new URLSearchParams(extra || {});
     const res = await fetch("/api/flute?" + p.toString());
     if (!res.ok) {
-      status("Could not read the fingerings: " + (await res.text()).trim());
+      tellRefusal("Could not read the fingerings: " + (await res.text()).trim());
       return null;
     }
     return res.json();
@@ -751,7 +751,7 @@ async function engravingDialog() {
     p.set(name, value);
     const res = await fetch("/api/engraving?" + p.toString(), { method: "POST" });
     if (!res.ok) {
-      status("Could not set it: " + (await res.text()).trim());
+      tellRefusal("Could not set it: " + (await res.text()).trim());
       // Back to what it really is, rather than leaving a refused number
       // sitting in the field looking as though it took.
       await load();
@@ -764,7 +764,7 @@ async function engravingDialog() {
   const load = async (how) => {
     const res = await fetch("/api/engraving" + (how || ""), how ? { method: "POST" } : {});
     if (!res.ok) {
-      status("Could not read the engraving settings");
+      tellRefusal("Could not read the engraving settings");
       return;
     }
     show(await res.json());
@@ -802,7 +802,7 @@ async function engravingDialog() {
     const res = await fetch("/api/engraving?" + p.toString(),
       { method: "POST" });
     if (!res.ok) {
-      status("Could not put the engraving back: " + (await res.text()).trim());
+      tellRefusal("Could not put the engraving back: " + (await res.text()).trim());
       return;
     }
     latest = (await res.json()).knobs || [];
@@ -839,7 +839,7 @@ async function engravingDialog() {
     await sending.catch(() => {});
     const res = await fetch(address, { method: "POST" });
     if (!res.ok) {
-      status(failed + ": " + (await res.text()).trim());
+      tellRefusal(failed + ": " + (await res.text()).trim());
       await load();
       return false;
     }

@@ -386,14 +386,14 @@ function askOctaveEnd(o) {
 async function endOctaveLineOn(o, hit, el) {
   const from = refTarget(o.from);
   if (!from) {
-    status("Could not find that octave line any more");
+    tellRefusal("Could not find that octave line any more");
     return;
   }
   const to = selOf(hit.part, hit.measure, el.index, el.voice || 0);
   const res = await fetch(
     "/api/octave?octave=end&sel=" + encodeURIComponent(from + "," + to), { method: "POST" });
   if (!res.ok) {
-    status("Could not end it there: " + (await res.text()).trim());
+    tellRefusal("Could not end it there: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -1957,7 +1957,7 @@ async function moveTextMark(dx, dy) {
   if (target) p.set("sel", target);
   const res = await fetch("/api/textmove?" + p.toString(), { method: "POST" });
   if (!res.ok) {
-    status("Could not move it: " + (await res.text()).trim());
+    tellRefusal("Could not move it: " + (await res.text()).trim());
     return;
   }
   await refreshScore();
@@ -2393,7 +2393,7 @@ async function pageSetupDialog() {
   if (answer === "reset" || following) {
     const res = await fetch("/api/pagesetup?reset=1", { method: "POST" });
     if (!res.ok) {
-      status("Could not change the paper: " + (await res.text()).trim());
+      tellRefusal("Could not change the paper: " + (await res.text()).trim());
       return;
     }
   }
@@ -2423,7 +2423,7 @@ async function pageSetupDialog() {
     }
     const res = await fetch("/api/pagesetup?" + p, { method: "POST" });
     if (!res.ok) {
-      status("Could not change the paper: " + (await res.text()).trim());
+      tellRefusal("Could not change the paper: " + (await res.text()).trim());
       return;
     }
   }
@@ -2438,7 +2438,7 @@ async function pageSetupDialog() {
   const lres = await fetch("/api/engraving?" + l, { method: "POST" });
   await refreshScore();
   if (!lres.ok) {
-    status("Could not change the layout: " + (await lres.text()).trim());
+    tellRefusal("Could not change the layout: " + (await lres.text()).trim());
     return;
   }
   const d = await (await fetch("/api/pagesetup")).json();
@@ -2459,7 +2459,7 @@ async function spacePagesDialog() {
   }
   const res = await fetch("/api/pages").catch(() => null);
   if (!res || !res.ok) {
-    status("Could not read the printed pages");
+    tellRefusal("Could not read the printed pages");
     return;
   }
   const now = await res.json();
@@ -2540,7 +2540,7 @@ async function spacePagesDialog() {
   }
   const set = await fetch("/api/pages?" + p, { method: "POST" });
   if (!set.ok) {
-    status(t("Could not space them: ") + (await set.text()).trim());
+    tellRefusal(t("Could not space them: ") + (await set.text()).trim());
     return;
   }
   const after = (await set.json()).pages || [];
