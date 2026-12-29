@@ -1512,6 +1512,7 @@ const MENU_ICONS = {
 
   // Noteheads, each drawn as itself.
   "head-brackets": "\ue0f5\ue0a4\ue0f6", // noteheadParenthesisLeft noteheadBlack noteheadParenthesisRight
+  "head-run-brackets": "\ue26a\ue0a4\ue0a4\ue26b", // accidentalParensLeft noteheadBlack noteheadBlack accidentalParensRight
   "head-normal": "\ue0a4",          // noteheadBlack
   "head-x": "\ue0a9",               // noteheadXBlack
   "head-circle-x": "\ue0b3",        // noteheadCircleX

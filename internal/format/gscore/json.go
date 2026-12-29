@@ -464,9 +464,13 @@ type elemDoc struct {
 	Head       string `json:"notehead,omitempty"`
 	Percussion int    `json:"percussion,omitempty"`
 	// Bracketed puts the notehead in brackets. See model.Note.Bracketed.
-	Bracketed bool       `json:"noteheadBrackets,omitempty"`
-	Marks     *marksDoc  `json:"marks,omitempty"`
-	Symbol    *symbolRef `json:"symbol,omitempty"`
+	Bracketed bool `json:"noteheadBrackets,omitempty"`
+	// BracketStart and BracketStop are the two ends of one pair of
+	// brackets round a run of notes. See model.Note.BracketStart.
+	BracketStart bool       `json:"bracketStart,omitempty"`
+	BracketStop  bool       `json:"bracketStop,omitempty"`
+	Marks        *marksDoc  `json:"marks,omitempty"`
+	Symbol       *symbolRef `json:"symbol,omitempty"`
 }
 
 type pitchDoc struct {
@@ -481,6 +485,9 @@ type pitchDoc struct {
 	Head       string `json:"notehead,omitempty"`
 	Percussion int    `json:"percussion,omitempty"`
 	Bracketed  bool   `json:"noteheadBrackets,omitempty"`
+	// The two ends of brackets round a run. See model.Note.BracketStart.
+	BracketStart bool `json:"bracketStart,omitempty"`
+	BracketStop  bool `json:"bracketStop,omitempty"`
 	// A chord is tied notehead by notehead: a tie on one note of it, and
 	// which way that tie was turned, belong to the note and not the chord.
 	// Left out of the file, a chord saved with its top note held came back
@@ -1070,13 +1077,14 @@ func encodeElement(el model.Element) elemDoc {
 				Step: e.Pitch.Step.String(), Octave: e.Pitch.Octave, Alter: e.Pitch.Alter,
 				Quarter: e.Quarter,
 			},
-			Acc:        accNames[e.Accidental],
-			Parens:     e.Parens,
-			Forced:     e.Forced,
-			Head:       headNames[e.Head],
-			Percussion: e.Percussion,
-			Bracketed:  e.Bracketed,
-			Marks:      encodeMarks(&e.Marks),
+			Acc:          accNames[e.Accidental],
+			Parens:       e.Parens,
+			Forced:       e.Forced,
+			Head:         headNames[e.Head],
+			Percussion:   e.Percussion,
+			Bracketed:    e.Bracketed,
+			BracketStart: e.BracketStart, BracketStop: e.BracketStop,
+			Marks: encodeMarks(&e.Marks),
 		}
 	case *model.Rest:
 		return elemDoc{
@@ -1091,8 +1099,9 @@ func encodeElement(el model.Element) elemDoc {
 				Alter: n.Pitch.Alter, Quarter: n.Quarter, Acc: accNames[n.Accidental],
 				Parens: n.Parens, Forced: n.Forced,
 				Head: headNames[n.Head], Percussion: n.Percussion,
-				Bracketed: n.Bracketed,
-				TieStart:  n.TieStart, TieStop: n.TieStop,
+				Bracketed:    n.Bracketed,
+				BracketStart: n.BracketStart, BracketStop: n.BracketStop,
+				TieStart: n.TieStart, TieStop: n.TieStop,
 				TieDir: stemNames[n.TieDir],
 				Cross:  crossName(n.Marks.Cross),
 			})
@@ -1647,7 +1656,8 @@ func decodeElement(ed elemDoc) (model.Element, error) {
 			Accidental: accValues[ed.Acc], Parens: ed.Parens,
 			Forced: ed.Forced,
 			Head:   headValues[ed.Head], Percussion: ed.Percussion,
-			Bracketed: ed.Bracketed,
+			Bracketed:    ed.Bracketed,
+			BracketStart: ed.BracketStart, BracketStop: ed.BracketStop,
 		}
 		decodeMarks(ed.Marks, &n.Marks)
 		return n, nil
@@ -1662,7 +1672,8 @@ func decodeElement(ed elemDoc) (model.Element, error) {
 				Pitch: decodePitch(pd), Quarter: pd.Quarter, Dur: dur, Accidental: accValues[pd.Acc],
 				Parens: pd.Parens, Forced: pd.Forced,
 				Head: headValues[pd.Head], Percussion: pd.Percussion,
-				Bracketed: pd.Bracketed,
+				Bracketed:    pd.Bracketed,
+				BracketStart: pd.BracketStart, BracketStop: pd.BracketStop,
 			}
 			n.TieStart, n.TieStop = pd.TieStart, pd.TieStop
 			n.TieDir = stemValues[pd.TieDir]

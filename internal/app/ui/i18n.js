@@ -713,6 +713,8 @@ const MESSAGES = {
   "Arrow down": "Flèche vers le bas",
   "Slash": "Barre oblique",
   "Notehead in brackets": "Tête de note entre parenthèses",
+  "In one pair of brackets": "Dans une seule paire de parenthèses",
+  "Notes in brackets": "Notes entre parenthèses",
   "Brackets taken off": "Parenthèses retirées",
   "Repeats and jumps": "Reprises et renvois",
   "Report a bug": "Signaler une anomalie",

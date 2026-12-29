@@ -4076,6 +4076,18 @@ async function bracketNotehead() {
   return d;
 }
 
+// bracketRun puts one pair of brackets round the notes picked up — opening
+// before the first, outside its accidental, and closing after the last —
+// or takes the pair off where they already have it. Brackets round each
+// notehead are bracketNotehead; these are round the passage.
+async function bracketRun() {
+  const d = state.selection?.bar
+    ? await markBarNotes("notehead", { run: "toggle" }, "")
+    : await mark("notehead", { run: "toggle" }, "");
+  if (d) status(d.run ? "Notes in brackets" : "Brackets taken off");
+  return d;
+}
+
 // markBarNotes is mark for bars picked up: every note in them, in every
 // voice, in one request. mark alone sends where the caret is, which in a
 // bar picked up is one note at most — the Slash notehead changed the last

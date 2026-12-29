@@ -50,9 +50,17 @@ func (a *App) handleNotehead(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "brackets is 1, 0 or toggle", http.StatusBadRequest)
 		return
 	}
+	// run is brackets round the notes picked up as one thing: one pair,
+	// opening before the first of them and closing after the last. See
+	// model.Note.BracketStart.
+	run := q.Get("run")
+	if run != "" && run != "1" && run != "0" && run != "toggle" {
+		http.Error(w, "run is 1, 0 or toggle", http.StatusBadRequest)
+		return
+	}
 	shape, ok := model.NoteheadKindFromName(q.Get("shape"))
 	reshape := q.Get("shape") != ""
-	if reshape && !ok || !reshape && brackets == "" {
+	if reshape && !ok || !reshape && brackets == "" && run == "" {
 		http.Error(w, "unknown notehead "+q.Get("shape"), http.StatusBadRequest)
 		return
 	}
@@ -103,6 +111,9 @@ func (a *App) handleNotehead(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out := map[string]any{"changed": len(notes)}
+	if run != "" {
+		out["run"] = bracketRun(notes, run)
+	}
 	if reshape {
 		out["shape"] = shape.String()
 	}
@@ -110,4 +121,49 @@ func (a *App) handleNotehead(w http.ResponseWriter, r *http.Request) {
 		out["brackets"] = bracketed
 	}
 	writeJSON(w, out)
+}
+
+// bracketRun puts one pair of brackets round the notes picked up, or takes
+// it off, and says which: how is 1, 0 or toggle.
+//
+// Round the whole of what is picked up, so the ends are the earliest note
+// and the latest, whatever order they were clicked in — and every note of a
+// chord that stands at an end, since a chord is one thing to be in brackets
+// or out of them. Toggled, a run that is already bracketed end to end has
+// its brackets taken off, and anything else is given them.
+//
+// An end left inside the run by an earlier one is cleared either way: a
+// run made longer is one run, not two that share a bracket.
+func bracketRun(notes []keyedNote, how string) bool {
+	before := func(a, b keyedNote) bool {
+		if a.measure != b.measure {
+			return a.measure < b.measure
+		}
+		return a.index < b.index
+	}
+	first, last := notes[0], notes[0]
+	for _, n := range notes[1:] {
+		if before(n, first) {
+			first = n
+		}
+		if before(last, n) {
+			last = n
+		}
+	}
+	at := func(n, end keyedNote) bool { return n.measure == end.measure && n.index == end.index }
+
+	on := how == "1"
+	if how == "toggle" {
+		for _, n := range notes {
+			if at(n, first) && !n.BracketStart || at(n, last) && !n.BracketStop {
+				on = true
+				break
+			}
+		}
+	}
+	for _, n := range notes {
+		n.BracketStart = on && at(n, first)
+		n.BracketStop = on && at(n, last)
+	}
+	return on
 }

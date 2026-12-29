@@ -2300,7 +2300,7 @@ paths:
           description: >-
             Called shape rather than head because head already means the
             staff step of one notehead of a chord. Needed unless brackets
-            is given; without it the shape is left as it is.
+            or run is given; without it the shape is left as it is.
           schema:
             type: string
             enum: [normal, x, circle-x, triangle, diamond, slash,
@@ -2319,9 +2319,17 @@ paths:
             Brackets round the notehead: 1 puts them on, 0 takes them off,
             toggle puts them on unless every note picked up has them.
           schema: { type: string, enum: ["1", "0", toggle] }
+        - name: run
+          in: query
+          description: >-
+            One pair of brackets round all the notes picked up: opening in
+            front of the earliest, outside its accidental, and closing after
+            the latest. 1 puts the pair on, 0 takes it off, toggle puts it
+            on unless the notes already stand between one.
+          schema: { type: string, enum: ["1", "0", toggle] }
       responses:
         "200":
-          description: How many notes changed, the shape they now have, and whether they are in brackets.
+          description: How many notes changed, the shape they now have, whether they are in brackets, and whether they stand between one pair.
           content:
             application/json:
               schema:
@@ -2330,6 +2338,7 @@ paths:
                   changed: { type: integer }
                   shape: { type: string }
                   brackets: { type: boolean }
+                  run: { type: boolean }
         "400": { $ref: "#/components/responses/Error" }
 
   /api/drumcycle:

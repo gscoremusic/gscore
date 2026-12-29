@@ -1447,6 +1447,20 @@ type Note struct {
 	// The note is played as it is; the brackets are for the reader.
 	Bracketed bool `json:",omitempty"`
 
+	// BracketStart and BracketStop put one pair of brackets round a run of
+	// notes: the opening one in front of the first note, outside its
+	// accidental, and the closing one after the last. A passage an editor
+	// has supplied, or one that may be left out, is written that way —
+	// "(♮A A)" and not "♮(A) (A)", which is what Bracketed on each note
+	// would say.
+	//
+	// Two marks and not a span, because that is all there is on the page:
+	// nothing is drawn between them, and each stays with its own note when
+	// the notes between are changed. Both on one note is that note in
+	// brackets with its accidental inside them.
+	BracketStart bool `json:",omitempty"`
+	BracketStop  bool `json:",omitempty"`
+
 	// Percussion is the General MIDI drum this note plays, when it is on a
 	// percussion staff. A drum staff's positions name instruments rather than
 	// pitches, so the pitch alone cannot say what sounds.

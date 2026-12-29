@@ -408,6 +408,11 @@ in brackets, for a note that may be left out or is heard and not played, and
 takes them off again; the accidental goes outside the brackets and the dots
 after them. Shapes and brackets come in from and go out to MusicXML, and come
 in from MuseScore.
+<span class="menu-path">Edit → Notehead → In one pair of brackets</span> puts
+one pair round all the notes picked up, for a passage that may be left out:
+the opening bracket in front of the first note, with its accidental inside,
+and the closing one after the last. Asked again it takes the pair off. These
+are kept in a .gscore and are not written to MusicXML.
 
 <figure class="music">
 <img src="images/manual-noteheads.png" width="879" height="368" alt="Thirteen notes on the middle line, each with a different notehead and its name under it: cross, circled cross, plus, circled, square, triangle, triangle down, diamond, struck, back struck, arrow up, arrow down, slash.">

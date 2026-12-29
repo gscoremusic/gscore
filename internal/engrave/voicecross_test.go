@@ -23,6 +23,7 @@ package engrave
 
 import (
 	"math"
+	"sort"
 	"testing"
 
 	"github.com/stricaud/gscore/internal/model"
@@ -142,5 +143,78 @@ func TestVoicesClear(t *testing.T) {
 		if got := voicesClear(c.apart, c.lowerUp, c.upDown); got != c.clear {
 			t.Errorf("voicesClear(%d, %v, %v) = %v, want %v", c.apart, c.lowerUp, c.upDown, got, c.clear)
 		}
+	}
+}
+
+// halfHeadXs is where the half-note heads at a staff step are drawn, left
+// to right.
+func halfHeadXs(lay *Layout, step int) []float64 {
+	var xs []float64
+	for _, g := range lay.Glyphs {
+		if g.Name == smufl.NoteheadGlyph(model.Half) && math.Abs(g.Y-stepYOf(lay, step)) < 0.01 {
+			xs = append(xs, g.X)
+		}
+	}
+	sort.Float64s(xs)
+	return xs
+}
+
+// upStemmed is a note whose stem the score turns up.
+func upStemmed(s model.Step, octave int, d model.Duration) *model.Note {
+	n := noteAt(s, octave, d)
+	n.Stem = model.StemUp
+	return n
+}
+
+// Two voices a third apart whose stems both go up are written in one
+// column, as a chord is: the lower stem runs into the upper and the two
+// are one line. From the last bar of Vasco, where the second voice's A
+// flat stood a notehead to the right of the first voice's F sharp, against
+// its stem.
+//
+// The first voice goes on to an E5, over the second, so that the bar is
+// not an inversion and its stems stay up; the second voice's A4 is turned
+// up by the score.
+func TestVoicesStemmedTheSameWayShareAColumn(t *testing.T) {
+	half := model.Duration{Num: 1, Den: 2}
+	first := []model.Element{noteAt(model.StepF, 4, half), noteAt(model.StepE, 5, half)}
+	second := []model.Element{upStemmed(model.StepA, 4, half), noteAt(model.StepA, 4, half)}
+	lay := Engrave(twoVoices(first, second), DefaultOptions())
+
+	// Treble, from the bottom line: F4 is step 1 and A4 step 3.
+	fs, as := halfHeadXs(lay, 1), halfHeadXs(lay, 3)
+	if len(fs) != 1 || len(as) != 2 {
+		t.Fatalf("%d F4 and %d A4 heads, want one and two", len(fs), len(as))
+	}
+	if math.Abs(fs[0]-as[0]) > 0.01 {
+		t.Errorf("the F4 at %.2f and the A4 over it at %.2f, want one column", fs[0], as[0])
+	}
+
+	// And no room kept for a step aside that is not taken: the bar starts
+	// where it does with the second voice's stem left to go down.
+	plain := Engrave(twoVoices(
+		[]model.Element{noteAt(model.StepA, 4, half), noteAt(model.StepE, 5, half)},
+		[]model.Element{noteAt(model.StepF, 4, half), noteAt(model.StepA, 4, half)},
+	), DefaultOptions())
+	if want := halfHeadXs(plain, 1); len(want) != 1 || math.Abs(fs[0]-want[0]) > 0.01 {
+		t.Errorf("the first column is at %.2f, want %v as with the stems apart", fs[0], want)
+	}
+}
+
+// A second apart they still cannot share a column, whichever way the stems
+// go: the lower voice steps to the left.
+func TestVoicesASecondApartStemmedTheSameWayStepAside(t *testing.T) {
+	half := model.Duration{Num: 1, Den: 2}
+	first := []model.Element{noteAt(model.StepG, 4, half), noteAt(model.StepE, 5, half)}
+	second := []model.Element{upStemmed(model.StepA, 4, half), noteAt(model.StepA, 4, half)}
+	lay := Engrave(twoVoices(first, second), DefaultOptions())
+
+	gs, as := halfHeadXs(lay, 2), halfHeadXs(lay, 3)
+	if len(gs) != 1 || len(as) != 2 {
+		t.Fatalf("%d G4 and %d A4 heads, want one and two", len(gs), len(as))
+	}
+	w := smufl.Advance(smufl.NoteheadGlyph(model.Half))
+	if got := as[0] - gs[0]; math.Abs(got-w) > 0.05 {
+		t.Errorf("the G4 sits %.2f to the left of the A4, want a notehead's width %.2f", got, w)
 	}
 }

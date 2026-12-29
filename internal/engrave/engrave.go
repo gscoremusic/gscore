@@ -3827,11 +3827,13 @@ func (e *engraver) keyLead(c model.Clef, from, to model.KeySignature) float64 {
 // The rule is separateColumn's, asked at the one moment when the answer can
 // still be acted on: a third apart or more and two voices clear each other,
 // closer than that and one of them moves — and so does one whose stem
-// would run through the other. The stems are not settled yet here, so they
-// are taken as setStemDirections will give them: up for the first voice
-// and down for the second, the other way about where the bar is inverted,
-// and as the score says where it says.
-func (e *engraver) voiceShift(clef model.Clef, col slot, inverted bool) float64 {
+// would run through the other. The stems are the ones flagRoom settled for
+// the bar, which is how the drawing will settle them. They were guessed
+// here from the voice's number and the note's own mark, and a note beamed
+// to one that says which way to go follows it without saying so itself:
+// room was booked for a step aside that the drawing, knowing better, did
+// not take.
+func (e *engraver) voiceShift(clef model.Clef, col slot, stems map[flagAt]int) float64 {
 	type reach struct {
 		lo, hi   int
 		up, down bool
@@ -3863,13 +3865,7 @@ func (e *engraver) voiceShift(clef model.Clef, col slot, inverted bool) float64 
 		}
 		r.ps = append(r.ps, pl)
 		if pl.value > model.Whole {
-			up := v.voice%2 == 0
-			if inverted {
-				up = !up
-			}
-			if m := pl.marks(); m != nil && m.Stem != model.StemAuto {
-				up = m.Stem == model.StemUp
-			}
+			up := stems[flagAt{voice: v.voice, order: v.order}] > 0
 			r.up = r.up || up
 			r.down = r.down || !up
 		}
@@ -3893,7 +3889,9 @@ func (e *engraver) voiceShift(clef model.Clef, col slot, inverted bool) float64 
 	for i := 1; i < len(voices); i++ {
 		above, below := byVoice[voices[i-1]], byVoice[voices[i]]
 		if !voicesClear(above.lo-below.hi, below.up, above.down) &&
-			!e.oneHead(above.ps, below.ps, above.up, below.up) {
+			!e.oneHead(above.ps, below.ps, above.up, below.up) &&
+			!e.oneStem(above.lo-below.hi, above.ps, below.ps,
+				stemWay(above.up, above.down), stemWay(below.up, below.down)) {
 			return widest
 		}
 	}
@@ -3924,7 +3922,7 @@ func (e *engraver) measureBox(p *model.Part, m *model.Measure, index int) measur
 	// Once for the bar, because which way a stem points — and so whether a
 	// flag hangs over what comes next — is settled by every line on the
 	// staff together.
-	flags := e.flagRoom(p, m, index)
+	flags, stems := e.flagRoom(p, m, index)
 	for vi, voice := range m.Voices {
 		if voice == nil || len(voice.Elements) == 0 {
 			continue
@@ -3940,7 +3938,9 @@ func (e *engraver) measureBox(p *model.Part, m *model.Measure, index int) measur
 				// which is drawn clear of the whole chord and moves left
 				// with it.
 				lead: e.graceLead(el) + e.chordStepOut(el) + e.arpeggioLead(el),
-				room: flags[flagAt{voice: vi, order: i}],
+				// And the bracket closing a run of notes, which hangs
+				// off the right of its note as a flag does.
+				room: math.Max(flags[flagAt{voice: vi, order: i}], e.runBracketRoom(el)),
 			})
 			at = at.Add(el.Duration())
 		}
@@ -3951,20 +3951,6 @@ func (e *engraver) measureBox(p *model.Part, m *model.Measure, index int) measur
 	sort.SliceStable(entries, func(i, j int) bool {
 		return entries[i].at.Cmp(entries[j].at) < 0
 	})
-	// Whether the bar's first voice lies under its second, which turns
-	// the stems round and so changes which voices have to step aside. See
-	// voiceShift.
-	var sounding []*placed
-	for _, en := range entries {
-		pl := e.placedOf(en.clef, en.v.el, en.at)
-		pl.voice = en.v.voice
-		// Every note counted, as it always was here: the staves next door
-		// are not known yet, so nor is which notes are written across.
-		pl.cross = model.OnOwnStaff
-		sounding = append(sounding, pl)
-	}
-	inverted := voicesInverted(sounding)
-
 	// Room for the clefs written inside the bar, booked in the order they
 	// are read rather than voice by voice, because that is the order they
 	// are drawn in and one clef serves the whole staff.
@@ -4014,7 +4000,7 @@ func (e *engraver) measureBox(p *model.Part, m *model.Measure, index int) measur
 		// left into whatever stood there, and at the start of a bar what
 		// stands there is the barline. The Altes prints its bar 10 that way
 		// — a chord of half notes written on top of the barline.
-		col.lead += e.voiceShift(p.Clef, col, inverted)
+		col.lead += e.voiceShift(p.Clef, col, stems)
 		// And room for the accidentals of everything sounding here, which
 		// are set out in files together. Booked per note, the outer files
 		// of a column whose signs step out were printed over whatever
@@ -4455,6 +4441,8 @@ func (e *engraver) accidentalLeadOf(notes []*model.Note, steps []int) float64 {
 			break
 		}
 	}
+	// And a bracket opening a run of notes goes in front of all of it.
+	bracket += e.runBracketLead(notes)
 	if widest == 0 {
 		if bracket == 0 {
 			return 0
@@ -4522,7 +4510,10 @@ type flagAt struct{ voice, order int }
 // notes and stems down — so no room was booked — and then drawn as the
 // upper line of the staff, stemming up, with its flag over the note after
 // it. Reported as "there is a collision between the 8th and the quarter".
-func (e *engraver) flagRoom(p *model.Part, m *model.Measure, index int) map[flagAt]float64 {
+//
+// And with the room, which way each element's stem was found to point: 1
+// for up and -1 for down. See voiceShift, which needs the same answer.
+func (e *engraver) flagRoom(p *model.Part, m *model.Measure, index int) (map[flagAt]float64, map[flagAt]int) {
 	var items []*placed
 	var where []flagAt
 	var ends []model.Duration
@@ -4541,7 +4532,7 @@ func (e *engraver) flagRoom(p *model.Part, m *model.Measure, index int) map[flag
 		}
 	}
 	if len(items) == 0 {
-		return nil
+		return nil, nil
 	}
 	time := p.TimeAt(index)
 	beamed := make(map[*placed]bool, len(items))
@@ -4552,8 +4543,10 @@ func (e *engraver) flagRoom(p *model.Part, m *model.Measure, index int) map[flag
 	}
 	e.setStemDirections(items, time, index)
 
+	stems := make(map[flagAt]int, len(items))
 	var out map[flagAt]float64
 	for i, it := range items {
+		stems[where[i]] = it.stemDir
 		if beamed[it] || it.stemDir < 0 {
 			continue
 		}
@@ -4573,7 +4566,7 @@ func (e *engraver) flagRoom(p *model.Part, m *model.Measure, index int) map[flag
 		}
 		out[where[i]] = room
 	}
-	return out
+	return out, stems
 }
 
 // flagMeetsNextHead says whether the flag of an up-stemmed note comes down

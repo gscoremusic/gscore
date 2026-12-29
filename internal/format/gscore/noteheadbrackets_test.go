@@ -46,3 +46,30 @@ func TestEveryNoteheadIsSavedWithItsBrackets(t *testing.T) {
 		t.Errorf("the chord's E came back %v, brackets %v", top.Head, top.Bracketed)
 	}
 }
+
+// The two ends of one pair of brackets round a run of notes, on a note and
+// on a notehead of a chord, each by itself.
+func TestTheEndsOfARunInBracketsAreSaved(t *testing.T) {
+	q := model.Duration{Num: 1, Den: 4}
+	b := model.Pitch{Step: model.StepB, Octave: 4}
+	s := model.NewScore()
+	s.Parts[0].Measures[0].Voices[0].Elements = []model.Element{
+		&model.Note{Pitch: b, Dur: q, BracketStart: true},
+		&model.Note{Pitch: b, Dur: q},
+		&model.Chord{Dur: q, Notes: []*model.Note{
+			{Pitch: model.Pitch{Step: model.StepC, Octave: 4}, Dur: q},
+			{Pitch: b, Dur: q, BracketStop: true},
+		}},
+	}
+	got := roundTrip(t, s).Parts[0].Measures[0].Voices[0].Elements
+	if n := got[0].(*model.Note); !n.BracketStart || n.BracketStop {
+		t.Errorf("the first note came back opening %v, closing %v", n.BracketStart, n.BracketStop)
+	}
+	if n := got[1].(*model.Note); n.BracketStart || n.BracketStop {
+		t.Errorf("the note between came back opening %v, closing %v", n.BracketStart, n.BracketStop)
+	}
+	ch := got[2].(*model.Chord)
+	if ch.Notes[0].BracketStop || !ch.Notes[1].BracketStop || ch.Notes[1].BracketStart {
+		t.Errorf("the chord came back closing on %v and %v", ch.Notes[0].BracketStop, ch.Notes[1].BracketStop)
+	}
+}

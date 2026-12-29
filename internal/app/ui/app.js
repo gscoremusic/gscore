@@ -1801,6 +1801,7 @@ async function action(name) {
     case "acc-qflat": await setAccidental("quarter flat", "Half flat"); break;
     case "acc-parens": await bracketAccidental(); break;
     case "head-brackets": await bracketNotehead(); break;
+    case "head-run-brackets": await bracketRun(); break;
     case "head-normal":
     case "head-x":
     case "head-circle-x":

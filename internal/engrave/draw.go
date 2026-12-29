@@ -2064,11 +2064,18 @@ func (e *engraver) accidentalWidth(n *model.Note) float64 {
 // written to the left of it, and a bracketed one reaches further left still,
 // which is why the room is booked before the music is drawn rather than
 // taken from whatever happens to be beside it.
-func (e *engraver) drawAccidental(n *model.Note, at, y float64) {
+//
+// It answers with the left edge of what stands in front of the notehead —
+// the sign, the brackets round it, the bracket round the head — which is
+// where a bracket opening a run of notes goes. See openRunBracket.
+func (e *engraver) drawAccidental(n *model.Note, at, y float64) float64 {
 	g := smufl.AccidentalGlyph(n.Accidental)
 	// A slash has no pitch, so nothing to raise or lower.
 	if g == "" || n.Head == model.HeadSlash {
-		return
+		if n.Bracketed {
+			at -= e.bracketRoom()
+		}
+		return at
 	}
 	// Where the column settled it, where the column was asked. See
 	// planAccidentals; a grace note's signs are not in it and keep the
@@ -2084,7 +2091,7 @@ func (e *engraver) drawAccidental(n *model.Note, at, y float64) {
 	x := at - e.opt.Spacings.AccidentalToNote - e.adv(g)
 	if !n.Parens {
 		e.lay.Glyphs = append(e.lay.Glyphs, Glyph{Name: g, X: x, Y: y, Size: size})
-		return
+		return x
 	}
 	left, right := "accidentalParensLeft", "accidentalParensRight"
 	lw, rw := e.adv(left), e.adv(right)
@@ -2093,6 +2100,84 @@ func (e *engraver) drawAccidental(n *model.Note, at, y float64) {
 		Glyph{Name: left, X: x, Y: y, Size: size},
 		Glyph{Name: g, X: x + lw, Y: y, Size: size},
 		Glyph{Name: right, X: x + lw + e.adv(g), Y: y, Size: size})
+	return x
+}
+
+/*
+ * One pair of brackets round a run of notes.
+ *
+ * The opening bracket stands in front of the first note and everything
+ * written before its head, the accidental included; the closing one after
+ * the last note and its dots. "(♮A A)": a passage that may be left out, or
+ * one an editor supplied. Brackets round each notehead say something else
+ * and look it — "♮(A) (A)" — which was all there was to ask for. Reported
+ * from the last bar of Vasco, against the printed copy.
+ *
+ * In the brackets an accidental is put in, which are tall enough to stand
+ * beside a sign: the ones made for a notehead are no taller than the head.
+ */
+
+// runBracketGap is the air between a run's bracket and what it encloses.
+const runBracketGap = 0.12
+
+// runBracketAfter is the air after a run's closing bracket, before whatever
+// is written next.
+const runBracketAfter = 0.15
+
+const runBracketLeft, runBracketRight = "accidentalParensLeft", "accidentalParensRight"
+
+// openRunBracket writes the bracket a run of notes opens with. left is the
+// left edge of what stands in front of the notehead.
+func (e *engraver) openRunBracket(left, y float64, ref int) {
+	e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
+		Name: runBracketLeft, X: left - runBracketGap - e.adv(runBracketLeft),
+		Y: y, Ref: ref, Size: e.glyphSize(),
+	})
+}
+
+// closeRunBracket writes the bracket a run of notes closes with. right is
+// the right edge of the notehead and its dots.
+func (e *engraver) closeRunBracket(right, y float64, ref int) {
+	e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
+		Name: runBracketRight, X: right + runBracketGap, Y: y, Ref: ref, Size: e.glyphSize(),
+	})
+}
+
+// runBracketLead is the room a run's opening bracket needs in front of
+// whatever stands before the noteheads.
+func (e *engraver) runBracketLead(notes []*model.Note) float64 {
+	for _, n := range notes {
+		if n.BracketStart {
+			return e.font.Advance(runBracketLeft) + runBracketGap
+		}
+	}
+	return 0
+}
+
+// runBracketRoom is how far right of its column an element's ink reaches
+// for the bracket closing a run, measured from the notehead as a flag's
+// room is, and zero where it closes none. See slot.flag.
+func (e *engraver) runBracketRoom(el model.Element) float64 {
+	var notes []*model.Note
+	switch n := el.(type) {
+	case *model.Note:
+		notes = []*model.Note{n}
+	case *model.Chord:
+		notes = n.Notes
+	}
+	closes := false
+	for _, n := range notes {
+		closes = closes || n.BracketStop
+	}
+	if !closes {
+		return 0
+	}
+	sp := e.opt.Spacings
+	w := noteheadInkIn(e.font, notes[0].Head, el.Duration()) + e.chordStepOut(el)
+	if _, dots, ok := el.Duration().Written(); ok && dots > 0 {
+		w += sp.DotToNote + float64(dots)*e.dotStep(sp)
+	}
+	return w + runBracketGap + e.font.Advance(runBracketRight) + runBracketAfter
 }
 
 func (e *engraver) drawNoteHead(p *placed) {
@@ -2100,8 +2185,9 @@ func (e *engraver) drawNoteHead(p *placed) {
 	// On a tab the fret is the note: no sharp or flat beside it, as a
 	// chord's frets have none. Drawn regardless, a single F sharp on a
 	// guitar's tab carried a sharp sign beside its 2.
+	left := p.x
 	if _, _, fretted := tabPosition(e.tab, n, e.tabShift); e.tab == nil || !fretted || n.Head == model.HeadSlash {
-		e.drawAccidental(n, p.x, e.y+stepY(float64(p.step)))
+		left = e.drawAccidental(n, p.x, e.y+stepY(float64(p.step)))
 	}
 	head := smufl.NoteheadGlyphOf(p.value, n.Head)
 	y := e.y + stepY(float64(p.step))
@@ -2119,6 +2205,12 @@ func (e *engraver) drawNoteHead(p *placed) {
 	e.ledgerLines(p.x, e.adv(head), p.step)
 	right := e.drawBrackets(n, p.x, e.adv(head), y, p.index)
 	p.dotsEnd = e.drawDots(p.x+e.adv(head)+right+e.dotGap(e.stemUp(p)), float64(p.step), p.dots)
+	if n.BracketStart {
+		e.openRunBracket(left, y, p.index)
+	}
+	if n.BracketStop {
+		e.closeRunBracket(math.Max(p.x+e.adv(head)+right, p.dotsEnd), y, p.index)
+	}
 }
 
 // drawBrackets puts a notehead in brackets, where the note asks for them,
@@ -2223,6 +2315,34 @@ func (e *engraver) drawChordHeads(p *placed) {
 		e.lay.Refs[p.index] = r
 	}
 	e.drawChordDots(p, steps, shifted, head, up)
+
+	// The bracket closing a run of notes, after the chord and its dots.
+	if e.tab != nil {
+		return
+	}
+	right := p.x + e.adv(head)
+	if up {
+		for _, sh := range shifted {
+			if sh {
+				right += e.adv(head)
+				break
+			}
+		}
+	}
+	right = math.Max(right, p.dotsEnd)
+	for i, n := range ch.Notes {
+		if !n.BracketStop {
+			continue
+		}
+		if p.split {
+			h := e.splitHeadOf(p.clef, ch, n)
+			e.onShiftedStaff(h.dy, h.cross, func() {
+				e.closeRunBracket(right, e.y+stepY(float64(h.step)), p.index)
+			})
+			continue
+		}
+		e.closeRunBracket(right, e.y+stepY(float64(steps[i])), p.index)
+	}
 }
 
 // drawChordHead draws one notehead of a chord at step on the staff at e.y,
@@ -2233,7 +2353,12 @@ func (e *engraver) drawChordHead(p *placed, n *model.Note, i, at int, offset, le
 	// for the whole column before anything is drawn, so they all move
 	// together or the lowest of them is printed on the notehead that
 	// stepped left. See planAccidentals.
-	e.drawAccidental(n, leftmost, e.y+stepY(float64(at)))
+	left := e.drawAccidental(n, leftmost, e.y+stepY(float64(at)))
+	// The bracket opening a run, in front of that. The one closing a run
+	// waits for the chord's dots: see drawChordHeads.
+	if n.BracketStart {
+		e.openRunBracket(left, e.y+stepY(float64(at)), p.index)
+	}
 	// Every notehead carries the chord's own ref, not just the first.
 	// A chord is one element: selecting it must light all of it up, and
 	// clicking any of its heads must find it.
@@ -6309,6 +6434,11 @@ func (e *engraver) separateColumn(col []*placed) {
 		if e.oneHead(above.ps, below.ps, above.up, below.up) {
 			continue
 		}
+		// Stems the same way, which one line can say. See oneStem.
+		if e.oneStem(above.lo-below.hi, above.ps, below.ps,
+			stemWay(above.up, above.down), stemWay(below.up, below.down)) {
+			continue
+		}
 		for _, p := range below.ps {
 			p.x -= e.noteheadWidth(p.value)
 		}
@@ -6355,6 +6485,58 @@ func (e *engraver) oneHead(as, bs []*placed, aUp, bUp bool) bool {
 	}
 	return a.note.Pitch == b.note.Pitch && a.note.QuarterTones() == b.note.QuarterTones() &&
 		smufl.NoteheadGlyphOf(a.value, a.note.Head) == smufl.NoteheadGlyphOf(b.value, b.note.Head)
+}
+
+/*
+ * One stem for two voices.
+ *
+ * A stem that points at the other voice is only in its way where the other
+ * voice's stem points back. Where both go the same way — the second voice
+ * beamed up over a first voice that is beamed up too — the lower stem runs
+ * up the side of the upper notehead that the upper voice's own stem leaves
+ * from, and the two are one line: the column reads as a chord, which is
+ * what the two notes sounding together are. Stepped apart instead, the
+ * lower voice's stem stood against the upper voice's notehead with a second
+ * stem a notehead further on. Reported from the last bar of Vasco, an A flat
+ * in the second voice over an F sharp in the first: "I would rather have
+ * the second voice over the first like a chord than a collision like this".
+ *
+ * A third apart or more, as a chord's notes on one side of its stem are; a
+ * second still steps aside. And only where the stems do fall in one line:
+ * every note stemmed, and noteheads of one width, since a stem going up
+ * leaves from the right of its own.
+ */
+
+// stemWay is the one way a voice's stems point at a moment: 1 for up, -1
+// for down, and 0 where it has none or has both.
+func stemWay(up, down bool) int {
+	switch {
+	case up && !down:
+		return 1
+	case down && !up:
+		return -1
+	}
+	return 0
+}
+
+// oneStem says whether two voices' notes at one moment share a stem line.
+// apart is the steps between the upper voice's lowest note and the lower
+// voice's highest; aWay and bWay are which way each voice's stems point,
+// from stemWay.
+func (e *engraver) oneStem(apart int, as, bs []*placed, aWay, bWay int) bool {
+	if apart < 2 || aWay == 0 || aWay != bWay || len(as) == 0 || len(bs) == 0 {
+		return false
+	}
+	w := e.noteheadWidth(as[0].value) * as[0].scaleOf()
+	for _, p := range append(append([]*placed{}, as...), bs...) {
+		if p.value <= model.Whole {
+			return false
+		}
+		if math.Abs(e.noteheadWidth(p.value)*p.scaleOf()-w) > 0.001 {
+			return false
+		}
+	}
+	return true
 }
 
 // stemSteps is how far a stem reaches from its notehead, in staff steps:
