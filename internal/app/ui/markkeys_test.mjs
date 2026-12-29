@@ -55,7 +55,7 @@ const all = bindings();
 
 test("the table was read", () => {
   assert.ok(all.length > 60, `only ${all.length} bindings found`);
-  assert.ok(all.some((b) => b.id === "tie" && b.keys === "T"));
+  assert.ok(all.some((b) => b.id === "tie" && b.keys === "t"));
 });
 
 test("the marks NoteWorthy types are typed here too", () => {
@@ -72,7 +72,7 @@ test("the marks NoteWorthy types are typed here too", () => {
     "hairpin-cresc": "<",
     "hairpin-dim": ">",
     // Not the tie NoteWorthy puts on /: the slash it pictures has it (see
-    // below). T still ties.
+    // below). t ties.
     "slur-semicolon": ";",
   };
   for (const [id, key] of Object.entries(want)) {

@@ -82,8 +82,8 @@ Mostly the usual, with the usual keys. Three worth knowing:
 The submenus — **Stem**, **Articulation**, **Accidental**, **Beam**, **Cross
 staff**, **Slur and tie** — are all reachable from single keys once you know
 them: <kbd>u</kbd> and <kbd>d</kbd> for stems, <kbd>,</kbd> for staccato,
-<kbd>!</kbd> for an accent, <kbd>b</kbd> to beam, <kbd>S</kbd> to slur,
-<kbd>T</kbd> to tie. The menu is there for the day you forget.
+<kbd>!</kbd> for an accent, <kbd>b</kbd> to beam, <kbd>s</kbd> to slur,
+<kbd>t</kbd> to tie. The menu is there for the day you forget.
 
 **Cross staff** is the piano one: *Write on the staff below* moves a notehead
 down to the other hand while it keeps belonging to the line it is part of.
@@ -100,7 +100,7 @@ The ones that open a real window:
 - **Chord symbol…** (<kbd>c</kbd>) — type `C7#9` and it shows you what it
   made of that before you commit. You can have the name, a fretboard diagram,
   or both.
-- **Text…** (<kbd>t</kbd>) — words beside a note. Crucially, you say *what
+- **Text…** (<kbd>Shift</kbd>+<kbd>T</kbd>) — words beside a note. Crucially, you say *what
   kind* of writing it is, and the kind decides how it is set and where it
   goes. The result is that every "rit." in the score comes out identical
   without you formatting anything.

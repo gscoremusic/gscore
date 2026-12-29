@@ -2684,21 +2684,10 @@ func (e *engraver) setStemDirections(items []*placed, t model.TimeSignature, mea
 	//
 	// Two voices that are the same one note are not an inversion either,
 	// which is what the second half of the test says.
-	inverted := false
-	if multi {
-		lo := map[int][2]int{} // voice -> lowest, highest step
-		for _, p := range items {
-			// Nor a note written across, whose steps are counted against
-			// the other staff's clef: a G on the bass staff's top space
-			// has a higher number than a G in the treble, an octave above
-			// it, and read as the upper voice.
-			if p.rest != nil || p.cross != model.OnOwnStaff {
-				continue
-			}
-			widenReach(lo, p.voice, p.lo, p.hi)
-		}
-		inverted = voicesInverted(lo)
-	}
+	//
+	// And it is asked of the notes that sound together, where there are
+	// any. See voicesInverted.
+	inverted := multi && voicesInverted(items)
 
 	byVoice := func(p *placed) int {
 		// Unless the score itself asked for a direction, which still wins.
@@ -2745,14 +2734,24 @@ func (e *engraver) setStemDirections(items []*placed, t model.TimeSignature, mea
 	// beam already does: one beam, one direction.
 	for _, p := range items {
 		if open, ok := e.continuing(p, items); ok {
+			// The way its notes point. Held over from rests alone it has
+			// no direction yet, and what finishes it here keeps its own.
+			dir := 0
+			for _, q := range sounded(open.g) {
+				dir = q.stemDir
+				break
+			}
+			if dir == 0 {
+				continue
+			}
 			for _, g := range beamGroups(items, t) {
 				if g[0] == p {
 					for _, q := range g {
-						q.stemDir = open.g[0].stemDir
+						q.stemDir = dir
 					}
 				}
 			}
-			p.stemDir = open.g[0].stemDir
+			p.stemDir = dir
 		}
 	}
 	// A rest on a shared staff keeps out of the other voice's way, on the
@@ -2815,17 +2814,102 @@ func widenReach(reach map[int][2]int, voice, lo, hi int) {
 	reach[voice] = r
 }
 
-// voicesInverted says whether the first voice of a bar lies wholly under
-// the second, from how far each reaches: the plain inversion that turns the
-// stems round. See setStemDirections, which spells out why touching is not
-// crossing and two voices on one note are not an inversion.
-func voicesInverted(reach map[int][2]int) bool {
+// voicesInverted says whether the first voice of a bar lies under the
+// second: the plain inversion that turns the stems round. See
+// setStemDirections, which spells out why touching is not crossing and two
+// voices on one note are not an inversion.
+//
+// Asked of the notes the two voices sound together, because that is the
+// only place one line is over the other. It was asked of how far each voice
+// reaches in the whole bar, and a bar is long enough for the two to pass
+// through the same height at different moments without ever crossing: an
+// upper line that ends on a G, over a lower line that had touched the A
+// flat above it three beats earlier, was read as a crossing. One note
+// typed at the end of the upper voice turned every stem and every beam in
+// the bar over.
+//
+// A note one voice sounds while the other is silent has nothing to be
+// compared with at its own moment, and is held to how far the other voice
+// reaches in the bar. So two voices that never sound together are judged
+// as they were, by reach alone; and a first voice that lies under the
+// second for most of a bar, then goes on by itself up among the notes the
+// second has played, is not plainly the lower line and keeps its number.
+func voicesInverted(items []*placed) bool {
+	type sound struct {
+		from, to model.Duration
+		lo, hi   int
+	}
+	var first, second []sound
+	reach := map[int][2]int{} // voice -> lowest, highest step
+	for _, p := range items {
+		// Not a note written across, whose steps are counted against
+		// the other staff's clef: a G on the bass staff's top space
+		// has a higher number than a G in the treble, an octave above
+		// it, and read as the upper voice.
+		if p.rest != nil || p.cross != model.OnOwnStaff {
+			continue
+		}
+		widenReach(reach, p.voice, p.lo, p.hi)
+		var d model.Duration
+		switch {
+		case p.note != nil:
+			d = p.note.Dur
+		case p.chord != nil:
+			d = p.chord.Dur
+		default:
+			continue // a symbol standing in the bar: placed, and not sounded
+		}
+		s := sound{from: p.start, to: p.start.Add(d), lo: p.lo, hi: p.hi}
+		switch p.voice {
+		case 0:
+			first = append(first, s)
+		case 1:
+			second = append(second, s)
+		}
+	}
 	a, ok := reach[0]
 	if !ok {
 		return false
 	}
 	b, ok := reach[1]
-	return ok && a[1] <= b[0] && a[0] < b[1]
+	if !ok || a[0] >= b[1] {
+		return false
+	}
+	overlap := func(x, y sound) bool {
+		return x.from.Cmp(y.to) < 0 && y.from.Cmp(x.to) < 0
+	}
+	for _, x := range first {
+		alone := true
+		for _, y := range second {
+			if !overlap(x, y) {
+				continue
+			}
+			alone = false
+			// The first voice over the second, here: they cross, or the
+			// numbering is right.
+			if x.hi > y.lo {
+				return false
+			}
+		}
+		// Sounding by itself it has nothing to be under, and is held to
+		// the whole of the other voice.
+		if alone && x.hi > b[0] {
+			return false
+		}
+	}
+	for _, y := range second {
+		alone := true
+		for _, x := range first {
+			if overlap(x, y) {
+				alone = false
+				break
+			}
+		}
+		if alone && y.lo < a[1] {
+			return false
+		}
+	}
+	return true
 }
 
 // beamGroupUp is the one rule for which way a beamed group points.
@@ -6221,10 +6305,56 @@ func (e *engraver) separateColumn(col []*placed) {
 		if voicesClear(above.lo-below.hi, below.up, above.down) {
 			continue
 		}
+		// The same note in both, which one notehead can say. See oneHead.
+		if e.oneHead(above.ps, below.ps, above.up, below.up) {
+			continue
+		}
 		for _, p := range below.ps {
 			p.x -= e.noteheadWidth(p.value)
 		}
 	}
+}
+
+/*
+ * One notehead for two voices.
+ *
+ * Where two voices have the same note at the same moment it is written
+ * once, with a stem from each: up for the upper voice and down for the
+ * lower. A held note that is also the first note of the figure under it —
+ * a dotted eighth over three sixteenths that start on it — is one head
+ * with a flag above and the beam below, and that is how it is read: one
+ * sound, belonging to both lines.
+ *
+ * Only where one head can stand for both. The two have to be the same
+ * pitch, not merely on the same line; drawn the same, so a half note and a
+ * quarter are still set side by side, as are two whole notes, which have
+ * no stems to show there are two of them; and stemmed opposite ways, or
+ * the two stems would be one line drawn twice.
+ */
+
+// oneHead says whether two voices' notes at one moment are one notehead.
+// aUp and bUp are whether each voice's stem points up.
+//
+// One stem up and the other down, whichever voice has which: on a unison
+// neither voice is the upper one, and in a bar whose second voice is the
+// upper line it is the second whose stems go up.
+//
+// A note in each and nothing else. A chord that meets the other voice at
+// one of its notes is still set beside it: its other heads, and the marks
+// that are placed by them, were laid out for a column of their own.
+func (e *engraver) oneHead(as, bs []*placed, aUp, bUp bool) bool {
+	if aUp == bUp || len(as) != 1 || len(bs) != 1 {
+		return false
+	}
+	a, b := as[0], bs[0]
+	if a.note == nil || b.note == nil {
+		return false
+	}
+	if a.value <= model.Whole || b.value <= model.Whole || a.scaleOf() != b.scaleOf() {
+		return false
+	}
+	return a.note.Pitch == b.note.Pitch && a.note.QuarterTones() == b.note.QuarterTones() &&
+		smufl.NoteheadGlyphOf(a.value, a.note.Head) == smufl.NoteheadGlyphOf(b.value, b.note.Head)
 }
 
 // stemSteps is how far a stem reaches from its notehead, in staff steps:

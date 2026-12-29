@@ -3835,6 +3835,7 @@ func (e *engraver) voiceShift(clef model.Clef, col slot, inverted bool) float64 
 	type reach struct {
 		lo, hi   int
 		up, down bool
+		ps       []*placed
 	}
 	byVoice := map[int]*reach{}
 	var voices []int
@@ -3844,6 +3845,7 @@ func (e *engraver) voiceShift(clef model.Clef, col slot, inverted bool) float64 
 		if pl.rest != nil {
 			continue
 		}
+		pl.voice = v.voice
 		if w := e.noteheadWidth(pl.value); w > widest {
 			widest = w
 		}
@@ -3859,6 +3861,7 @@ func (e *engraver) voiceShift(clef model.Clef, col slot, inverted bool) float64 
 		if pl.hi > r.hi {
 			r.hi = pl.hi
 		}
+		r.ps = append(r.ps, pl)
 		if pl.value > model.Whole {
 			up := v.voice%2 == 0
 			if inverted {
@@ -3889,7 +3892,8 @@ func (e *engraver) voiceShift(clef model.Clef, col slot, inverted bool) float64 
 	})
 	for i := 1; i < len(voices); i++ {
 		above, below := byVoice[voices[i-1]], byVoice[voices[i]]
-		if !voicesClear(above.lo-below.hi, below.up, above.down) {
+		if !voicesClear(above.lo-below.hi, below.up, above.down) &&
+			!e.oneHead(above.ps, below.ps, above.up, below.up) {
 			return widest
 		}
 	}
@@ -3950,14 +3954,16 @@ func (e *engraver) measureBox(p *model.Part, m *model.Measure, index int) measur
 	// Whether the bar's first voice lies under its second, which turns
 	// the stems round and so changes which voices have to step aside. See
 	// voiceShift.
-	reach := map[int][2]int{}
+	var sounding []*placed
 	for _, en := range entries {
 		pl := e.placedOf(en.clef, en.v.el, en.at)
-		if pl.rest == nil {
-			widenReach(reach, en.v.voice, pl.lo, pl.hi)
-		}
+		pl.voice = en.v.voice
+		// Every note counted, as it always was here: the staves next door
+		// are not known yet, so nor is which notes are written across.
+		pl.cross = model.OnOwnStaff
+		sounding = append(sounding, pl)
 	}
-	inverted := voicesInverted(reach)
+	inverted := voicesInverted(sounding)
 
 	// Room for the clefs written inside the bar, booked in the order they
 	// are read rather than voice by voice, because that is the order they

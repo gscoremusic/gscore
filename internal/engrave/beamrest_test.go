@@ -272,43 +272,68 @@ func TestTheBeamStandsClearOfTheRestUnderIt(t *testing.T) {
 	}
 }
 
-// A beam held over the barline can be taken up by a rest, as by a note.
+// A beam held over the barline can be taken up by a rest, as by a note, and
+// let out from one: the last rest of a bar beamed to the notes that open the
+// next.
 func TestABeamOverTheBarlineCanPassOverARest(t *testing.T) {
 	d := func(n, den int) model.Duration { return model.Duration{Num: n, Den: den} }
-	score := &model.Score{
-		Tempo: model.Tempo{BPM: 60, Unit: d(1, 4)},
-		Parts: []*model.Part{{
-			Clef: model.Treble,
-			Time: model.TimeSignature{Beats: 4, BeatValue: 4},
-			Measures: []*model.Measure{
-				{
-					Voices: []*model.Voice{{Elements: []model.Element{
-						&model.Note{Pitch: pitch(model.StepG, 4), Dur: d(3, 4)},
-						&model.Rest{Dur: d(1, 8)},
-						beamedNote(model.StepA, 4, d(1, 8), model.BeamStart),
-					}}},
-					RightBarline: model.BarSingle,
-				},
-				{
-					Voices: []*model.Voice{{Elements: []model.Element{
-						beamedRest(d(1, 8), model.BeamContinue),
-						beamedNote(model.StepA, 4, d(1, 8), model.BeamStop),
-						&model.Rest{Dur: d(3, 4)},
-					}}},
-					RightBarline: model.BarFinal,
-				},
+	for _, c := range []struct {
+		what          string
+		first, second []model.Element
+	}{
+		{"a rest at the head of the next bar",
+			[]model.Element{
+				&model.Note{Pitch: pitch(model.StepG, 4), Dur: d(3, 4)},
+				&model.Rest{Dur: d(1, 8)},
+				beamedNote(model.StepA, 4, d(1, 8), model.BeamStart),
 			},
-		}},
-	}
-	for _, mode := range []Mode{Paginated, Strip} {
-		opt := DefaultOptions()
-		opt.Mode = mode
-		lay := Engrave(score, opt)
-		if n := flagCount(lay); n != 0 {
-			t.Errorf("mode %v: %d flags, want none: the two eighths are on one beam", mode, n)
+			[]model.Element{
+				beamedRest(d(1, 8), model.BeamContinue),
+				beamedNote(model.StepA, 4, d(1, 8), model.BeamStop),
+				&model.Rest{Dur: d(3, 4)},
+			}},
+		{"a rest at the end of the bar before",
+			[]model.Element{
+				&model.Note{Pitch: pitch(model.StepG, 4), Dur: d(7, 8)},
+				beamedRest(d(1, 8), model.BeamStart),
+			},
+			[]model.Element{
+				beamedNote(model.StepD, 4, d(1, 8), model.BeamContinue),
+				beamedNote(model.StepB, 3, d(1, 8), model.BeamStop),
+				&model.Rest{Dur: d(3, 4)},
+			}},
+	} {
+		score := &model.Score{
+			Tempo: model.Tempo{BPM: 60, Unit: d(1, 4)},
+			Parts: []*model.Part{{
+				Clef: model.Treble,
+				Time: model.TimeSignature{Beats: 4, BeatValue: 4},
+				Measures: []*model.Measure{
+					{Voices: []*model.Voice{{Elements: c.first}}, RightBarline: model.BarSingle},
+					{Voices: []*model.Voice{{Elements: c.second}}, RightBarline: model.BarFinal},
+				},
+			}},
 		}
-		if len(lay.Quads) != 1 {
-			t.Errorf("mode %v: %d beams, want one, over the barline and the rest", mode, len(lay.Quads))
+		for _, mode := range []Mode{Paginated, Strip} {
+			opt := DefaultOptions()
+			opt.Mode = mode
+			lay := Engrave(score, opt)
+			if n := flagCount(lay); n != 0 {
+				t.Errorf("%s, mode %v: %d flags, want none: it is all one beam", c.what, mode, n)
+			}
+			if len(lay.Quads) != 1 {
+				t.Fatalf("%s, mode %v: %d beams, want one, over the barline and the rest", c.what, mode, len(lay.Quads))
+			}
+			bar := -1.0
+			for _, b := range lay.Barlines {
+				if b.Measure == 0 {
+					bar = b.X
+				}
+			}
+			if left, right, _, _ := beamSpan(lay.Quads[0]); left > bar || right < bar {
+				t.Errorf("%s, mode %v: the beam runs %.2f to %.2f and the barline is at %.2f: not over it",
+					c.what, mode, left, right, bar)
+			}
 		}
 	}
 }

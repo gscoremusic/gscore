@@ -70,11 +70,15 @@ test("a keystroke reaches the command it is written against", () => {
     ["+", "", "sharpen"],
     ["-", "", "flatten"],
     ["=", "", "accidental-natural"],
-    // The tie is shift with t, which arrives as a capital T.
-    ["T", "s", "tie"],
+    // The tie and the slur on the bare letters. A word over the music is
+    // shift with t, which arrives as a capital T; the capital S slurs as
+    // it always did; and saving is the command key's alone.
+    ["t", "", "tie"],
+    ["s", "", "slur"],
     ["S", "s", "slur"],
-    ["t", "", "insert-text"],
-    ["s", "", "save"],
+    ["T", "s", "insert-text"],
+    ["s", "c", "save"],
+    ["s", "m", "save"],
     ["b", "", "beam"],
     ["ArrowLeft", "", "cursor-left"],
     ["ArrowLeft", "s", "extend-left"],
@@ -110,20 +114,20 @@ test("every command in the table can be reached by its keys", () => {
 });
 
 test("a changed binding takes effect and gives up the key it had", () => {
-  const f = load({ save: "Mod+s" });
+  const f = load({ tie: "Mod+t" });
   const map = f.boundKeys();
-  assert.equal(map.get("Mod+s")?.id, "save", "the new key should save");
-  assert.equal(map.get("s"), undefined,
+  assert.equal(map.get("Mod+t")?.id, "tie", "the new key should tie");
+  assert.equal(map.get("t"), undefined,
     "the old key should do nothing once the binding has moved off it");
 });
 
 test("a changed binding beats a default sitting on the same key", () => {
-  // Somebody puts Slur on the key Save came with. Save keeps answering to
-  // its own default and so both would be on "s"; the one that was asked for
-  // has to win, or the change does nothing and looks broken.
-  const f = load({ slur: "s" });
+  // Somebody puts Text on the key the tie came with. The tie keeps
+  // answering to its own default and so both would be on "t"; the one that
+  // was asked for has to win, or the change does nothing and looks broken.
+  const f = load({ "insert-text": "t" });
   const map = f.boundKeys();
-  assert.equal(map.get("s")?.id, "slur");
+  assert.equal(map.get("t")?.id, "insert-text");
 });
 
 test("the modifiers on their own are not a keystroke", () => {

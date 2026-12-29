@@ -1297,6 +1297,9 @@ func (e *engraver) slurAt(part *model.Part, m *model.Marks, p *placed, measure i
 		if t.ref == p.index && t.measure == measure {
 			continue // opened by this element, on another notehead
 		}
+		if p.rest != nil && e.tiedPast(part, measure, p, t) {
+			continue // held over this rest, into the note after it
+		}
 		// Arriving where the note of that pitch is drawn, which is not
 		// always this element's own column. A chord held into a bar where
 		// its notes have parted arrives partly in the other voice — and
@@ -1316,6 +1319,46 @@ func (e *engraver) slurAt(part *model.Part, m *model.Marks, p *placed, measure i
 		e.closeTie(t, to, e.y+t.rel)
 		delete(tied.ties, key)
 	}
+}
+
+// tiedPast says an open tie runs on over the rest p to the note after it:
+// the next note of the line has the same notehead and says a tie arrives.
+//
+// A rest ends a tie nobody ends, like any other element — see slurAt. But
+// a tie can be written from a note to the next note of its line with a
+// rest standing between them, most often a rest that is not printed and
+// only keeps a second voice in its place in the bar. The editor ties those
+// two notes and marks both ends, and the curve stopped at the rest, short
+// of the note it was written to.
+func (e *engraver) tiedPast(part *model.Part, measure int, p *placed, t *openSpan) bool {
+	if part == nil || t.cross != model.OnOwnStaff {
+		return false
+	}
+	index := p.order + 1 // its place in its own line: see placed.order
+	for m := measure; m < len(part.Measures); m++ {
+		voices := part.Measures[m].Voices
+		if p.voice >= len(voices) || voices[p.voice] == nil {
+			return false
+		}
+		els := voices[p.voice].Elements
+		for ; index < len(els); index++ {
+			switch x := els[index].(type) {
+			case *model.Rest:
+				continue
+			case *model.Note:
+				return x.Marks.TieStop && e.noteStep(p.clef, x) == t.step
+			case *model.Chord:
+				for _, n := range x.Notes {
+					if (x.Marks.TieStop || n.TieStop) && headStep(p.clef, n) == t.step {
+						return true
+					}
+				}
+				return false
+			}
+		}
+		index = 0
+	}
+	return false
 }
 
 // tieKey files an open tie by the notehead it holds: its step, and which

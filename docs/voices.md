@@ -101,6 +101,23 @@ Ties and slurs follow the stems — the upper voice's curve over the top, the
 lower voice's underneath — so a held note in one line is never arched
 through the other.
 
+Where the two voices have **the same note at the same moment**, it is written
+once: one notehead with a stem each way, up for the upper voice and down for
+the lower. A held note that is also the first note of the figure under it is
+printed that way. The two have to be the same pitch and look the same — a
+half note and a quarter, or a B and a B flat, are set side by side instead,
+and so is a chord that meets the other voice at one of its notes.
+
+<p class="tip"><b>One notehead, two notes.</b> A click on a shared notehead
+picks up the note of the line the pen is on. <b>Click it again</b> for the
+other voice's note, and again for the first: the lit voice button says which
+of the two you hold, and a tie, a slur or a stem direction goes on that one.</p>
+
+<p class="tip"><b>A tie over a rest.</b> <kbd>t</kbd> ties a note to the next
+note of its own line, and a rest between them does not stop it — which is what
+a second voice kept in place by invisible rests needs. The note is held
+through the rest when it is played.</p>
+
 And the **rests** step aside. A rest belongs in the middle of the staff, and
 with two voices there both of them belong there, so each moves off to its own
 voice's side: up for the upper, down for the lower. Where the other voice is

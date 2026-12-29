@@ -110,7 +110,7 @@
     <article>
       <h3>One key per mark</h3>
       <p>
-        <kbd>S</kbd> slur, <kbd>T</kbd> tie, <kbd>b</kbd> beam, <kbd>c</kbd>
+        <kbd>s</kbd> slur, <kbd>t</kbd> tie, <kbd>b</kbd> beam, <kbd>c</kbd>
         chord symbol, <kbd>!</kbd> accent, <kbd>&lt;</kbd> crescendo. Not
         <kbd>Ctrl</kbd>-anything: the letters are free because the music is
         written with the numbers, and every one of them can be rebound.

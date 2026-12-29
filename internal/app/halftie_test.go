@@ -201,3 +201,72 @@ func TestATiedChordHoldsItsFlatOverTheBarline(t *testing.T) {
 		}
 	}
 }
+
+// A tie written over a rest: the note after the rest is the one it runs to.
+// The rest keeps a line of music in its place in the bar — in a second
+// voice it is usually not even printed — and the note is held across it.
+// "How can I add a tie between the A and the next A that comes after the
+// 16th rest?"
+func TestATieOverARestHoldsTheNoteThroughIt(t *testing.T) {
+	h := written(t, "a5", "eighth", "r", "sixteenth", "a5", "eighth",
+		"g5", "sixteenth")
+	// The first A picked up, and T.
+	h.post("/api/tie?tie=on&sel=0:0:0")
+	els := h.app.score.Parts[0].Measures[0].Voices[0].Elements
+	if !els[0].(*model.Note).TieStart || !els[2].(*model.Note).TieStop {
+		t.Fatal("the tie is not written from the A to the A after the rest")
+	}
+
+	// One curve, to the second A and not to the rest.
+	lay := engrave.Engrave(h.app.score, engrave.DefaultOptions())
+	if len(lay.Curves) != 1 {
+		t.Fatalf("got %d curves, want 1", len(lay.Curves))
+	}
+	var rest, second float64
+	for _, hit := range lay.Hits {
+		for _, el := range hit.Elements {
+			switch {
+			case hit.Measure == 0 && el.Index == 1:
+				rest = el.X
+			case hit.Measure == 0 && el.Index == 2:
+				second = el.X
+			}
+		}
+	}
+	if end := lay.Curves[0].X2; end <= rest+1 || end > second {
+		t.Errorf("the tie ends at %.2f; the rest is at %.2f and the A it is "+
+			"tied to at %.2f", end, rest, second)
+	}
+
+	// And one A, from where the first is struck to where the second ends.
+	ev := buildPlayback(h.app.score).Events
+	if len(ev) != 2 {
+		t.Fatalf("%d notes sounded, want 2: the A and the G: %+v", len(ev), ev)
+	}
+	sixteenth := ev[1].Dur
+	if want := 5 * sixteenth; math.Abs(ev[0].Dur-want) > 1e-6 {
+		t.Errorf("the held A lasts %v, want %v: an eighth, the rest and an "+
+			"eighth", ev[0].Dur, want)
+	}
+	if math.Abs(ev[1].Start-(ev[0].Start+ev[0].Dur)) > 1e-6 {
+		t.Errorf("the G is at %v; the A under the tie ends at %v",
+			ev[1].Start, ev[0].Start+ev[0].Dur)
+	}
+}
+
+// Only rests are held through. A tie left open, other notes played, and
+// the same pitch later saying a tie arrives is a file's loose end and not a
+// note held under everything between.
+func TestATieIsNotHeldThroughOtherNotes(t *testing.T) {
+	h := written(t, "a5", "eighth", "g5", "eighth", "a5", "eighth")
+	els := h.app.score.Parts[0].Measures[0].Voices[0].Elements
+	els[0].(*model.Note).TieStart = true
+	els[2].(*model.Note).TieStop = true
+
+	ev := buildPlayback(h.app.score).Events
+	eighth := ev[1].Dur
+	if ev[0].Dur > 2*eighth+1e-6 {
+		t.Errorf("the first A lasts %v, through the G after it (an eighth "+
+			"is %v)", ev[0].Dur, eighth)
+	}
+}

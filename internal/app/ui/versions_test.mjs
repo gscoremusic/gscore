@@ -110,8 +110,8 @@ test("save asks nothing, and the note has a command and a key of its own", () =>
   assert.match(html, /<button data-action="save-note"><span>Save with a note…<\/span><kbd><\/kbd><\/button>/);
   const key = src.match(/\{ id: "save-note", menu: "save-note", keys: "([^"]+)"/);
   assert.ok(key, "save-note is bound to no key");
-  const saveKey = src.match(/\{ id: "save", menu: "save", keys: "([^"]+)", also: "([^"]+)"/);
-  assert.ok(!saveKey.slice(1).includes(key[1]), "it is on Save's own key");
+  const saveKey = src.match(/\{ id: "save", menu: "save", keys: "([^"]+)"/);
+  assert.notEqual(saveKey[1], key[1], "it is on Save's own key");
 });
 
 // A Mac with ⌘ held sends the letter without its shift, and its menu bar

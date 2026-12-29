@@ -336,8 +336,8 @@ Most have a single key. All are in <span class="menu-path">Edit</span> or
 
 | Mark | Key |
 |---|---|
-| Tie | <kbd>T</kbd> or <kbd>/</kbd> |
-| Slur | <kbd>S</kbd> or <kbd>;</kbd> |
+| Tie | <kbd>t</kbd> or <kbd>/</kbd> |
+| Slur | <kbd>s</kbd> or <kbd>;</kbd> |
 | Beam together, or break the beam | <kbd>b</kbd> |
 | Stem up / down | <kbd>u</kbd> / <kbd>d</kbd> |
 | A tie above / below — click the tie first | <kbd>u</kbd> / <kbd>d</kbd> |
@@ -348,7 +348,7 @@ Most have a single key. All are in <span class="menu-path">Edit</span> or
 | Tenuto | <kbd>:</kbd> |
 | Crescendo / diminuendo over the selection | <kbd>&lt;</kbd> / <kbd>&gt;</kbd> |
 | Repeat the bar before | <kbd>r</kbd> |
-| A word over the music | <kbd>t</kbd> |
+| A word over the music | <kbd>Shift</kbd>+<kbd>T</kbd> |
 | Chord symbol | <kbd>c</kbd> |
 | Lyrics | <kbd>l</kbd> |
 
@@ -462,7 +462,7 @@ row of dynamics stays on one line instead of stepping down the page.
 
 ### Words, chord symbols, rehearsal marks
 
-**Text** (<kbd>t</kbd>) asks what *kind* of writing it is, and the kind
+**Text** (<kbd>Shift</kbd>+<kbd>T</kbd>) asks what *kind* of writing it is, and the kind
 decides how it is set and where it goes — so every "rit." in a score comes out
 identical without you formatting anything.
 
@@ -768,8 +768,9 @@ the kit, the bass drum, snare and hi-hat on the keys under your fingers.
 | Gather several drums with the mouse, then write them as one beat | <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+click each pad, then <kbd>Enter</kbd>; <kbd>Esc</kbd> lets them go |
 | Change a drum to the next on its line — closed and open hi-hat, snare and side stick, ride and bell | <kbd>+</kbd> / <kbd>−</kbd> |
 
-On a drum staff <kbd>Shift</kbd>+<kbd>S</kbd> and <kbd>Shift</kbd>+<kbd>T</kbd>
-are drums; the slur and the tie are still on <kbd>;</kbd> and <kbd>/</kbd>.
+On a drum staff <kbd>s</kbd> and <kbd>t</kbd>, with <kbd>Shift</kbd> or
+without, are drums; the slur and the tie are still on <kbd>;</kbd> and
+<kbd>/</kbd>.
 
 ## Playing
 
@@ -1222,7 +1223,8 @@ it is for.</figcaption>
 
 | | |
 |---|---|
-| <kbd>n</kbd> <kbd>o</kbd> <kbd>s</kbd> <kbd>p</kbd> | new, open, save, print |
+| <kbd>n</kbd> <kbd>o</kbd> <kbd>p</kbd> | new, open, print |
+| <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>S</kbd> | save |
 | <kbd>Shift</kbd>+<kbd>P</kbd> | export as PDF |
 | <kbd>e</kbd> | export as SVG |
 | <kbd>Shift</kbd>+<kbd>H</kbd> | export as a web page |

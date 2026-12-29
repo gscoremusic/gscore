@@ -801,12 +801,44 @@ function elementAt(hit, x, y) {
     if (dx > 0.6 || dy > 1.2) continue;
 
     const d = dx * dx + dy * dy;
-    if (d < bestDist) {
+    // Two lines of music on one note are written as one notehead, and are
+    // exactly as near as each other: the line the pen is on has it. See
+    // sharingHead for how the other is reached.
+    const level = best !== null && Math.abs(d - bestDist) < 1e-9;
+    if (level ? (el.voice || 0) === (state.voice || 0) : d < bestDist) {
       best = el;
       bestDist = d;
     }
   }
   return best;
+}
+
+// sharingHead is the note of another line of music written on the very
+// notehead el is, or null.
+//
+// Where two voices have the same note at the same moment it is drawn once,
+// with a stem each way, so one notehead is two notes and a click on it can
+// only say one of them. "When I click on the note head it only shows the
+// first voice": the second voice's note could not be picked up at all, and
+// so could not be tied or slurred to the note after it.
+function sharingHead(hit, el) {
+  if (!el || el.kind !== "note") return null;
+  return (hit.elements || []).find((o) =>
+    o !== el && o.kind === "note" && (o.voice || 0) !== (el.voice || 0) &&
+    Math.abs(o.x - el.x) < 0.01 && Math.abs(o.y - el.y) < 0.01) || null;
+}
+
+// underClick is the note a click on el picks up: el, or — when el is
+// already the one thing picked up and shares its notehead with a note of
+// another voice — that other note. Clicking the notehead again is how the
+// note behind it is reached, and again brings the first one back.
+function underClick(hit, el) {
+  const sel = state.selection;
+  const other = sharingHead(hit, el);
+  if (!other || !sel || !sel.replace || (state.multi || []).length) return el;
+  const picked = sel.part === hit.part && sel.measure === hit.measure &&
+    (sel.voice || 0) === (el.voice || 0) && sel.at === el.index + 1;
+  return picked ? other : el;
 }
 
 // awayFromElement is how far a point is from an element, horizontally and
@@ -1331,7 +1363,7 @@ function setupCanvasClicks() {
         await addPitch(hit, el, step);
         return;
       }
-      select(hit, el, step);
+      select(hit, underClick(hit, el), step);
       return;
     }
 

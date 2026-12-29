@@ -182,6 +182,71 @@ func TestVoicesThatTouchAtOnePitchAreStillNotCrossed(t *testing.T) {
 	}
 }
 
+// Nor is coming down to where the other line has been.
+//
+// The lines were compared by their whole reach over the bar, so an upper
+// line that ended on a G, under an A flat the lower line had touched two
+// beats earlier, read as a crossing. Typing that G turned every stem in the
+// bar round. What a reader sees is the two lines at one moment, and at
+// every moment here the second voice is the upper one.
+func TestTheUpperLineMayComeDownToWhereTheLowerOneHasBeen(t *testing.T) {
+	quarter := model.Duration{Num: 1, Den: 4}
+	for _, mode := range []Mode{Paginated, Strip} {
+		opt := DefaultOptions()
+		opt.Mode = mode
+		lay := Engrave(twoVoices(
+			[]model.Element{
+				noteAt(model.StepC, 5, quarter), noteAt(model.StepA, 5, quarter),
+				noteAt(model.StepE, 5, quarter), noteAt(model.StepE, 5, quarter),
+			},
+			[]model.Element{
+				noteAt(model.StepD, 6, quarter), noteAt(model.StepA, 5, quarter),
+				// Under the A the first voice has left, over the E it is on.
+				noteAt(model.StepG, 5, quarter), noteAt(model.StepG, 5, quarter),
+			},
+		), opt)
+
+		low, high := outerHeads(t, lay)
+		if stemThrough(t, lay, low) {
+			t.Errorf("mode %v: the lower line stems up, into the line above it",
+				mode)
+		}
+		if !stemThrough(t, lay, high) {
+			t.Errorf("mode %v: the upper line stems down, into the line below it",
+				mode)
+		}
+	}
+}
+
+// A note sounding by itself has no other line to be under, so it is held to
+// everything the other line plays in the bar. A first voice that sits under
+// the second for three beats and then goes on alone, up among the notes the
+// second played or over them, is not plainly the lower line, and the
+// numbering stands (Black and Tan Fantasy, bar 28: the last chord of the
+// right hand).
+func TestANoteSoundingAloneDoesNotTurnTheBarRound(t *testing.T) {
+	quarter := model.Duration{Num: 1, Den: 4}
+	opt := DefaultOptions()
+	opt.Mode = Strip
+	lay := Engrave(twoVoices(
+		[]model.Element{
+			noteAt(model.StepE, 4, quarter), noteAt(model.StepE, 4, quarter),
+			noteAt(model.StepE, 4, quarter), noteAt(model.StepE, 5, quarter),
+		},
+		[]model.Element{
+			noteAt(model.StepA, 4, quarter), noteAt(model.StepA, 4, quarter),
+			noteAt(model.StepD, 5, quarter),
+		},
+	), opt)
+
+	// The E on the last beat, which the first voice plays alone.
+	_, high := outerHeads(t, lay)
+	if !stemThrough(t, lay, high) {
+		t.Error("a first voice that ends alone over the second voice's " +
+			"notes was read as the lower line")
+	}
+}
+
 // And a real crossing is not an inversion. The numbering is what tells the
 // reader which line is which, so where the lines genuinely cross it is the
 // numbering that settles the stems.
@@ -219,9 +284,35 @@ func TestAUnisonInTwoVoicesIsNotAnInversion(t *testing.T) {
 		[]model.Element{noteAt(model.StepB, 4, half), noteAt(model.StepB, 4, half)},
 	), opt)
 
+	// One notehead for the two of them, with a stem from each: up for the
+	// first voice and down for the second. Had the bar been taken for an
+	// inversion the first voice would stem down, the two stems would be in
+	// each other's way, and the notes would be set side by side instead.
 	low, _ := outerHeads(t, lay)
-	if !stemThrough(t, lay, low) {
-		t.Error("the first voice of a unison stems down")
+	heads, up, down := 0, 0, 0
+	for _, g := range lay.Glyphs {
+		if has(g.Name, "notehead") && math.Abs(g.X-low.X) < 0.01 {
+			heads++
+		}
+	}
+	for _, l := range lay.Lines {
+		if math.Abs(l.X1-l.X2) > 0.01 || l.X1 < low.X-0.3 || l.X1 > low.X+2 {
+			continue
+		}
+		if top, bottom := math.Min(l.Y1, l.Y2), math.Max(l.Y1, l.Y2); low.Y < top-0.2 || low.Y > bottom+0.2 {
+			continue
+		}
+		if l.Y2 < l.Y1 {
+			up++
+		} else {
+			down++
+		}
+	}
+	if heads != 2 {
+		t.Errorf("%d noteheads where the first unison is, want the two voices' in one place", heads)
+	}
+	if up != 1 || down != 1 {
+		t.Errorf("%d stems up and %d down from the unison, want one of each", up, down)
 	}
 }
 

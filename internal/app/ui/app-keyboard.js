@@ -1123,9 +1123,17 @@ const KEY_BINDINGS = [
     } },
 
   // Marks on the notes.
-  { id: "tie", menu: "tie", keys: "T", group: "Marks",
+  //
+  // The tie and the slur on the bare letters, with no shift to hold: they
+  // are written all day, and the letters were spent on things that are
+  // not. A word over the music is the rarer of the two that want t, so it
+  // has the capital; and saving has the key every program saves with, and
+  // does not need s as well. Asked for in those words.
+  //
+  // The capital S still slurs, as it did, for the hands that learned it.
+  { id: "tie", menu: "tie", keys: "t", group: "Marks",
     label: "Tie", run: () => action("tie") },
-  { id: "slur", menu: "slur", keys: "S", group: "Marks",
+  { id: "slur", menu: "slur", keys: "s", also: "S", group: "Marks",
     label: "Slur", run: () => action("slur") },
   { id: "beam", menu: "beam-join", keys: "b", group: "Marks",
     label: "Beam the selected notes together — on one note, break the beam before it",
@@ -1136,7 +1144,7 @@ const KEY_BINDINGS = [
     label: "Stem down, or a tie below", run: () => action("stem-down") },
   { id: "repeat-bar", menu: "repeat-bar", keys: "r", group: "Marks",
     label: "Repeat the bar before", run: () => action("repeat-bar") },
-  { id: "insert-text", menu: "insert-text", keys: "t", group: "Marks",
+  { id: "insert-text", menu: "insert-text", keys: "T", group: "Marks",
     label: "Write a word over the music", run: () => action("insert-text") },
   { id: "insert-chord", menu: "insert-chord", keys: "c", group: "Marks",
     label: "Chord symbol", run: () => action("insert-chord") },
@@ -1342,11 +1350,10 @@ const KEY_BINDINGS = [
     label: "New score", run: () => action("new") },
   { id: "open", menu: "open", keys: "o", group: "The file",
     label: "Open", run: () => action("open") },
-  // And the key every other program on the machine saves with, which is
-  // Mod — ⌘ on a Mac, Ctrl everywhere else. The bare letter stays: it is
-  // how the rest of these read, and taking it away would move the key
-  // under the hands of anybody already using it.
-  { id: "save", menu: "save", keys: "s", also: "Mod+s", group: "The file",
+  // The key every other program on the machine saves with, which is Mod —
+  // ⌘ on a Mac, Ctrl everywhere else — and that one alone. The bare s
+  // saved too, once; it slurs now. See the tie and the slur.
+  { id: "save", menu: "save", keys: "Mod+s", group: "The file",
     label: "Save", run: () => action("save") },
   // Save with shift held: the same key, and a line asked for to say what
   // this version is. See saveWithNote.
@@ -2058,9 +2065,9 @@ function setupKeys() {
       }
     }
     // And Shift with a pad's letter adds that drum to the beat just written:
-    // the bass drum under the hi-hat. Shift+S and Shift+T are slur and tie
-    // everywhere else; on a drum staff they are drums, and the tie and the
-    // slur are still on / and ;.
+    // the bass drum under the hi-hat. s and t, with shift or without, are
+    // the slur, the tie and a word everywhere else; on a drum staff they
+    // are drums, and the tie and the slur are still on / and ;.
     if (e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && state.selection &&
         isDrumStaff(state.selection.part) && e.key.length === 1 &&
         drumPadForKey(e.key.toLowerCase())) {

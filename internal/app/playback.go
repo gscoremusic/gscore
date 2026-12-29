@@ -783,6 +783,9 @@ type holding struct {
 	// the end of a tie takes it up: a note held into the other voice is
 	// written that way, and is walked after the rest of this one's bar.
 	next bool
+	// struck says a note of its own line has been played since it was
+	// left, so nothing but rests does not lie between it and now.
+	struck bool
 }
 
 // passed says the line being walked has got past el: whatever was held into
@@ -795,9 +798,11 @@ func (h *held) passed(el model.Element) {
 	default:
 		return
 	}
+	_, rest := el.(*model.Rest)
 	for _, n := range h.notes {
 		if n.voice == h.voice && n.turn != h.turn {
 			n.next = false
+			n.struck = n.struck || !rest
 		}
 	}
 }
@@ -891,13 +896,21 @@ func addNote(out *Playback, open *held, m *model.Marks, tied tie, p model.Pitch,
 	if ok && (tied.from || n.next && n.voice == open.voice && n.turn != open.turn) {
 		// A tie is one sound, not two, so extend what is already running.
 		e := &out.Events[n.event]
+		// Through the rests written between the two, where there are
+		// any: a tie over a rest is a note held, and the rest — most
+		// often one that is not printed, keeping a second voice in its
+		// place — is room on the page and not a silence. Added up as
+		// the two notes alone, it was let go a rest early.
+		if gap := start - (e.Start + e.Dur); gap > 1e-9 && !n.struck {
+			e.Dur += gap
+		}
 		e.Dur += dur
 		// The breath after it is a breath, however long it was held. Left
 		// as the fraction its first piece was given, a sixteenth tied to a
 		// whole note was let go an eighth of the whole early.
 		e.Gate = breath(n.gate, e.Dur)
 		if tied.on {
-			n.voice, n.turn, n.next = open.voice, open.turn, true
+			n.voice, n.turn, n.next, n.struck = open.voice, open.turn, true, false
 		} else {
 			delete(open.notes, pitch)
 		}
