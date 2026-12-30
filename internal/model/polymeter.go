@@ -594,6 +594,20 @@ func joinCarried(units []unit) []unit {
 	return out
 }
 
+// Rejoin puts a piece marked Carried back on the element it was cut from,
+// and says whether it did: a is then as long as both and b is no longer
+// wanted. It is what Regrid does before it cuts again, for a command that
+// changes the length of a note and has to see the whole of it first — the
+// note as it was written, and not the piece of it that lies in one bar.
+func Rejoin(a, b Element) bool {
+	mk := marksOf(b)
+	if mk == nil || !mk.Carried || !joins(a, b) {
+		return false
+	}
+	join(a, b, a.Duration().Add(b.Duration()))
+	return true
+}
+
 // joins says b is the rest of a: the same pitches, tied over, or both rests.
 func joins(a, b Element) bool {
 	switch x := a.(type) {
@@ -675,6 +689,19 @@ func cut(el Element, at, dur Duration, edges []Duration, colOf func(Duration) in
 			spans = append(spans, span{k, t, stop.Sub(t)})
 			t = stop
 			continue
+		}
+		// A note that lies inside one bar and is one written value stays
+		// that value, with every dot it was given. Spelling it again as
+		// the pieces below — which carry one dot at most — turned a
+		// double-dotted quarter into a dotted quarter tied to a
+		// sixteenth, on the staves of a polymetric score and nowhere
+		// else, and nobody had asked for the tie.
+		if t.Cmp(at) == 0 && stop.Cmp(end) == 0 {
+			if _, _, ok := dur.Written(); ok {
+				spans = append(spans, span{k, t, dur})
+				t = stop
+				continue
+			}
 		}
 		for _, d := range writable(stop.Sub(t)) {
 			spans = append(spans, span{k, t, d})

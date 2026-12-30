@@ -901,6 +901,81 @@ func (a *App) found(p *model.Part, from, voice int, el model.Element) (measure, 
 	return findElement(p, from, voice, el)
 }
 
+// wholeNote puts a note of a polymetric score back in one piece before its
+// length is changed, and hands back the note and the bar it begins in.
+//
+// The element may be any piece of it: the one that is struck, or one tied
+// on after a cut. The pieces are joined into the first, which is the note
+// as it was written, and the score cuts it again where it has to once the
+// edit is done — see model.Score.Regrid.
+//
+// Unless the pieces together are a length no note value spells, a quarter
+// tied to a sixteenth. Then there is no one note to give a dot to, and what
+// is on the page is what is meant: the piece asked about is let go of its
+// neighbours, the tie between them becomes one that was written, and the
+// piece is changed alone.
+func wholeNote(p *model.Part, measure, voice int, el model.Element) (model.Element, int) {
+	if len(p.Meters) == 0 {
+		return el, measure
+	}
+	type place struct {
+		bar int
+		el  model.Element
+	}
+	var run []place
+	at := -1
+	for i, m := range p.Measures {
+		if voice >= len(m.Voices) || m.Voices[voice] == nil {
+			continue
+		}
+		for _, e := range m.Voices[voice].Elements {
+			if e == el {
+				at = len(run)
+			}
+			run = append(run, place{i, e})
+		}
+	}
+	if at < 0 {
+		return el, measure
+	}
+	first, last := at, at
+	for first > 0 && carried(run[first].el) {
+		first--
+	}
+	for last+1 < len(run) && carried(run[last+1].el) {
+		last++
+	}
+	if first == last {
+		return el, measure
+	}
+	whole := run[first].el.Duration()
+	for _, pl := range run[first+1 : last+1] {
+		whole = whole.Add(pl.el.Duration())
+	}
+	if _, _, ok := whole.Reduced().Written(); !ok {
+		for _, pl := range run[at:min(at+2, last+1)] {
+			if mk := marksOfElement(pl.el); mk != nil {
+				mk.Carried = false
+			}
+		}
+		return el, measure
+	}
+	head := run[first]
+	for _, pl := range run[first+1 : last+1] {
+		if !model.Rejoin(head.el, pl.el) {
+			break
+		}
+		v := p.Measures[pl.bar].Voices[voice]
+		for i, e := range v.Elements {
+			if e == pl.el {
+				v.Elements = append(v.Elements[:i], v.Elements[i+1:]...)
+				break
+			}
+		}
+	}
+	return head.el, head.bar
+}
+
 // carried says an element is the tied-on rest of the one before it. See
 // model.Marks.Carried.
 func carried(el model.Element) bool {
@@ -8143,6 +8218,14 @@ func (a *App) handleDot(w http.ResponseWriter, r *http.Request) {
 		at = len(v.Elements)
 	}
 	el := v.Elements[at-1]
+
+	// In a polymetric score a note may lie on the page in pieces, cut and
+	// tied where another staff's barline falls or where its length is no
+	// single value. The dot belongs to the note and not to one piece of
+	// it. Dotting a piece left the pieces after it tied on, and the score
+	// read the lot back as one note: the second dot on a dotted quarter
+	// tied to its sixteenth gave a half note.
+	el, measIdx = wholeNote(p, measIdx, vi, el)
 
 	// A note inside a tuplet is written as one thing and lasts another: a
 	// thirty-second in twelve-in-the-time-of-eight is stored as a

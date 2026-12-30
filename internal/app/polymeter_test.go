@@ -357,3 +357,93 @@ func TestAStaffsOwnMeterIsUndone(t *testing.T) {
 		t.Errorf("undone, the bass is in %d/4, want 4/4 again", got)
 	}
 }
+
+// altoLine is the alto's music bar by bar: each length, "~" where it is
+// tied over, "+" before a piece carried on from a cut.
+func altoLine(h *harness) string {
+	var bars []string
+	for _, m := range h.app.score.Parts[0].Measures {
+		var els []string
+		for _, el := range m.Voices[0].Elements {
+			w := el.Duration().String()
+			if carried(el) {
+				w = "+" + w
+			}
+			if n, ok := el.(*model.Note); ok && n.TieStart {
+				w += "~"
+			}
+			els = append(els, w)
+		}
+		bars = append(bars, strings.Join(els, " "))
+	}
+	return strings.Join(bars, " | ")
+}
+
+// The dot goes round on a staff of a polymetric score as it does anywhere:
+// one, two, three, and none again. The second dot used to come out as a
+// dotted quarter tied to a sixteenth, and the third press then dotted the
+// dotted quarter alone with the sixteenth still tied on — a half note.
+func TestTheDotGoesRoundInAPolymetricScore(t *testing.T) {
+	h := threeMeters(t)
+	h.post("/api/insert?part=0&measure=0&at=-1&dur=quarter&kind=note&pitch=a4")
+	h.post("/api/insert?part=0&measure=0&at=-1&dur=eighth&kind=note&pitch=b4")
+	for _, want := range []string{"3/8 1/8", "7/16 1/8", "15/32 1/8", "1/4 1/8"} {
+		h.post("/api/dot?part=0&measure=0&at=1")
+		got := altoLine(h)
+		if got, _, _ = strings.Cut(got, " |"); got != want {
+			t.Fatalf("the alto reads %q, want %q", got, want)
+		}
+	}
+}
+
+// A note cut at another staff's barline is one note, and the dot is given
+// to the whole of it whichever piece was picked up.
+func TestTheDotIsGivenToTheWholeOfANoteCutAtABarline(t *testing.T) {
+	h := threeMeters(t)
+	for range 3 {
+		h.post("/api/insert?part=0&measure=0&at=-1&dur=quarter&kind=note&pitch=a4")
+	}
+	h.post("/api/insert?part=0&measure=0&at=-1&dur=half&kind=note&pitch=b4")
+	if got, want := altoLine(h), "1/4 1/4 1/4 1/4~ | +1/4"; !strings.HasPrefix(got, want) {
+		t.Fatalf("before any dot the alto reads %q, want %q", got, want)
+	}
+	// The piece that is struck: a dotted half, cut at the bass's barline
+	// and again at the alto's own, a beat later.
+	h.post("/api/dot?part=0&measure=0&at=4")
+	if got, want := altoLine(h), "1/4 1/4 1/4 1/4~ | +1/4~ | +1/4"; !strings.HasPrefix(got, want) {
+		t.Fatalf("dotted, the alto reads %q, want %q", got, want)
+	}
+	// And the piece tied on after the barline: the second dot, on the
+	// same note.
+	h.post("/api/dot?part=0&measure=1&at=1")
+	total := model.Duration{Num: 0, Den: 1}
+	for i, m := range h.app.score.Parts[0].Measures {
+		for j, el := range m.Voices[0].Elements {
+			if (i == 0 && j == 3) || carried(el) {
+				total = total.Add(el.Duration())
+			}
+		}
+	}
+	if want := (model.Duration{Num: 7, Den: 8}); total.Cmp(want) != 0 {
+		t.Errorf("dotted twice the note lasts %s, want %s: %s", total, want, altoLine(h))
+	}
+}
+
+// A quarter tied to a sixteenth is no one note, so there is nothing to
+// give a dot to but the piece picked up — and the sixteenth is then let go
+// of it, or the two would be read back as one note with one dot too many.
+func TestTheDotOnALengthNoNoteSpellsIsGivenToThePiece(t *testing.T) {
+	h := threeMeters(t)
+	h.post("/api/insert?part=0&measure=0&at=-1&dur=quarter&kind=note&pitch=a4")
+	h.post("/api/insert?part=0&measure=0&at=-1&dur=eighth&kind=note&pitch=b4")
+	els := h.app.score.Parts[0].Measures[0].Voices[0].Elements
+	setDuration(els[0], model.Duration{Num: 5, Den: 16})
+	h.app.score.Regrid()
+	if got, want := altoLine(h), "1/4~ +1/16 1/8"; !strings.HasPrefix(got, want) {
+		t.Fatalf("five sixteenths read %q, want %q", got, want)
+	}
+	h.post("/api/dot?part=0&measure=0&at=1")
+	if got, want := altoLine(h), "3/8~ 1/16 1/8"; !strings.HasPrefix(got, want) {
+		t.Errorf("dotted, the alto reads %q, want %q", got, want)
+	}
+}
