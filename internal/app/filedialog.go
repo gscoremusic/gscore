@@ -784,7 +784,7 @@ func (a *App) renderPDF(w io.Writer, r *http.Request) error {
 	// turned it on, so carrying it can only ever give them what they asked
 	// for. Somebody who marks the beats to practise a passage and then
 	// prints it is printing it to practise from.
-	beatMarks := a.engraveOpt.ShowBeatMarks
+	beatMarks, beatStyle := a.engraveOpt.ShowBeatMarks, a.engraveOpt.BeatMarkStyle
 	a.mu.RUnlock()
 
 	q := r.URL.Query()
@@ -831,7 +831,7 @@ func (a *App) renderPDF(w io.Writer, r *http.Request) error {
 	// black would be the one copy they cannot use.
 	eopt.ColourNotes = ColourNotes()
 	eopt.NoteColours = NoteColours()
-	eopt.ShowBeatMarks = beatMarks
+	eopt.ShowBeatMarks, eopt.BeatMarkStyle = beatMarks, beatStyle
 	// As it sounds, or as it is read. A copy is moved to concert pitch and
 	// that copy is drawn; what is saved in the file is untouched.
 	concert := q.Get("concert") == "1"

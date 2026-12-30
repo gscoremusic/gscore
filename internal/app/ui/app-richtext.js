@@ -1322,6 +1322,29 @@ function midiForStep(clef, step) {
   return (octave + 1) * 12 + semis;
 }
 
+// nextBeatStyle changes how far the beat marks reach, to the next of the
+// three ways: the arrows alone, a line down from each through every staff,
+// a band of colour for each beat. It is what a click on an arrow does.
+//
+// Over the top staff an arrow says where the beat is on the top staff. To
+// read a bass at the foot of the system against it, counting six to the
+// others' seven, the beat has to be seen down there as well.
+async function nextBeatStyle() {
+  const res = await fetch("/api/view?beatstyle=next", { method: "POST" });
+  if (!res.ok) {
+    tellRefusal("Could not change the beat marks: " + (await res.text()).trim());
+    return;
+  }
+  const d = await res.json();
+  state.view.beatstyle = d.beatstyle || "arrows";
+  await refreshScore();
+  status({
+    lines: "Beats marked with a line down every staff — click an arrow again for bands of colour",
+    bands: "Beats marked with bands of colour — click an arrow again for the arrows alone",
+  }[state.view.beatstyle] ||
+    "Beats marked with arrows — click one to draw them down every staff");
+}
+
 // setView turns one of the drawing options on or off. These change how the
 // score is drawn, not what it says, so they belong to the view and not to the
 // file.

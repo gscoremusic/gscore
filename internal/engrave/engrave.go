@@ -344,6 +344,11 @@ type Layout struct {
 	// always found a note instead.
 	Strips []StripPos `json:"strips"`
 
+	// Beats are where the arrows of the beat marks were drawn, so one can
+	// be clicked: that is how the marks are changed from arrows to lines
+	// down the system to bands. See BeatStyle.
+	Beats []BeatPos `json:"beats,omitempty"`
+
 	// Barlines are where each measure ends, so one can be clicked and
 	// changed. A barline is drawn between two bars and belongs to neither as
 	// far as the eye is concerned, which is why it needs saying where it is
@@ -1070,6 +1075,10 @@ type Options struct {
 	// A reading aid and not notation, so it is off by default and drawn in a
 	// colour of its own. See beatmark.go.
 	ShowBeatMarks bool
+	// BeatMarkStyle is how far those marks reach: the arrows alone, or a
+	// line or a band down every staff of the system as well. Nothing
+	// without ShowBeatMarks. See BeatStyle.
+	BeatMarkStyle BeatStyle
 
 	// ColourNotes draws each notehead in a colour that says which note it
 	// is, so that a reader who cannot yet name a line by looking at it can
@@ -1674,6 +1683,11 @@ type engraver struct {
 	// when there is an outline for the row to clear. See beatmark.go.
 	collectBeats bool
 	beatMarks    []float64
+	// sysBeats is the beats of the system being drawn, for what is drawn
+	// down its staves from them: where they are, where the foot of the
+	// row of arrows is, and where the line ends. See drawBeatGuides.
+	sysBeats                []float64
+	sysBeatFoot, sysBeatEnd float64
 
 	// ledgers are the ledger lines as they were drawn, so that one can be
 	// pulled back off its neighbour once everything is placed. See
@@ -5422,6 +5436,11 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 	// The words for the whole system, now that the top staff's own reach
 	// is known and nothing else will be added to any staff's outline.
 	e.placeSystemTexts()
+
+	// The beats, down through every staff, now there is a last one.
+	if n := len(parts); n > 0 && n <= len(staffTops) {
+		e.drawBeatGuides(staffTops[n-1] + partH(parts[n-1]))
+	}
 
 	// The names and the brace reach across every staff of the system, so they
 	// are drawn once the staves' positions are all known.

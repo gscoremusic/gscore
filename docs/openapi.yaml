@@ -6194,6 +6194,18 @@ paths:
             What is stored does not change: writing on a transposing staff
             still goes in as what its player reads.
           schema: { type: string, enum: ["0", "1"] }
+        - name: beatmarks
+          in: query
+          description: An arrow over every beat, over the top staff of each system.
+          schema: { type: string, enum: ["0", "1"] }
+        - name: beatstyle
+          in: query
+          description: >-
+            How far down the system the beat marks reach: the arrows alone,
+            a line from each arrow through every staff, or a band of colour
+            for each beat. `next` is the one after the one it is now, round
+            to the arrows again.
+          schema: { type: string, enum: [arrows, lines, bands, next] }
       responses:
         "200":
           description: What it shows now.
@@ -6208,6 +6220,8 @@ paths:
                   multirest: { type: boolean }
                   tempomark: { type: boolean }
                   concert: { type: boolean }
+                  beatmarks: { type: boolean }
+                  beatstyle: { type: string, enum: [arrows, lines, bands] }
                   changed:
                     type: array
                     description: Which of them this request actually changed.

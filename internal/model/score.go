@@ -1456,6 +1456,9 @@ type ViewState struct {
 	MultiRests     bool `json:"multiRests,omitempty"`
 	TempoMark      bool `json:"tempoMark,omitempty"`
 	BeatMarks      bool `json:"beatMarks,omitempty"`
+	// BeatStyle is how far the beat marks reach down the system: nothing
+	// for the arrows alone, "lines" or "bands". See engrave.BeatStyle.
+	BeatStyle string `json:"beatStyle,omitempty"`
 
 	// ConcertPitch shows the score as it sounds rather than as each player
 	// reads it. A view and not a change: what is stored stays as written.

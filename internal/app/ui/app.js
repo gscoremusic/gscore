@@ -316,6 +316,9 @@ const state = {
   // turned off.
   // Where each measure's closing barline was drawn, so one can be clicked.
   barlines: [],
+  // Where each arrow of the beat marks was drawn, likewise: a click on one
+  // changes how far down the system the beats are shown.
+  beats: [],
   // The clef, key and meter at the head of each system, likewise.
   headers: [],
   // The band over each bar, which is how a whole bar is picked up.

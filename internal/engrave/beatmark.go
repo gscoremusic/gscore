@@ -72,6 +72,76 @@ func beatMarkHalf() float64 { return beatMarkHalfIn(smufl.Default()) }
 // beatMarkHalf is beatMarkHalfIn in the font this score is drawn in.
 func (e *engraver) beatMarkHalf() float64 { return beatMarkHalfIn(e.font) }
 
+// BeatStyle is how far the row of beat marks reaches into the music.
+//
+// An arrow over the top staff says where a beat is on the top staff. Read
+// against a bass five staves further down, counting six against the
+// others' seven, it says very little: the eye has to carry a point on the
+// page straight down through a piano part to find what falls under it.
+// So the beat can be drawn down the system as well — as a line, which is
+// enough to lay a ruler along, or as bands of two colours turn about,
+// which show at a glance which beat every note of every staff is in.
+type BeatStyle int
+
+const (
+	// BeatArrows is the row of arrows and nothing else.
+	BeatArrows BeatStyle = iota
+	// BeatLines draws a line down from each arrow through every staff.
+	BeatLines
+	// BeatBands shades each beat, from its arrow to the next, down every
+	// staff, in two colours turn about.
+	BeatBands
+)
+
+var beatStyleNames = [...]string{"arrows", "lines", "bands"}
+
+func (b BeatStyle) String() string {
+	if b < 0 || int(b) >= len(beatStyleNames) {
+		return beatStyleNames[0]
+	}
+	return beatStyleNames[b]
+}
+
+// BeatStyleNamed is the style a name stands for, and whether it is one.
+func BeatStyleNamed(name string) (BeatStyle, bool) {
+	for i, n := range beatStyleNames {
+		if n == name {
+			return BeatStyle(i), true
+		}
+	}
+	return BeatArrows, false
+}
+
+// Next is the style after this one, round to the first again: what a
+// click on an arrow changes it to.
+func (b BeatStyle) Next() BeatStyle {
+	return BeatStyle((int(b) + 1) % len(beatStyleNames))
+}
+
+// beatLineWeight is how heavy the line down from an arrow is, in staff
+// spaces: a little more than a stem, so that it is found among them, in a
+// colour no stem is drawn in.
+const beatLineWeight = 0.16
+
+// beatBandColours are the two the bands are shaded in, turn about: the
+// arrows' blue and an amber, far enough apart to be told from each other
+// at the edge of the eye.
+var beatBandColours = [2]string{beatMarkColour, "#f0a030"}
+
+// beatBandClear is how much shows through a band: most of it. Pale enough
+// to read black notes on, and a wash rather than paint, so that what the
+// editor shades behind the music — the staff being written on, the bars
+// picked up — is still seen through it.
+const beatBandClear = 0.72
+
+// BeatPos is where one arrow of the row was drawn, so it can be clicked:
+// the beat it is over, and the top and the foot of the arrow.
+type BeatPos struct {
+	X      float64 `json:"x"`
+	Top    float64 `json:"top"`
+	Bottom float64 `json:"bottom"`
+}
+
 // beatAnchor is a moment in a bar and the x the drawing put it at.
 type beatAnchor struct {
 	at model.Duration
@@ -203,6 +273,11 @@ func (e *engraver) drawBeatMarks(x0, x1 float64) {
 	if !e.opt.ShowBeatMarks || len(marks) == 0 {
 		return
 	}
+	// Kept for what is drawn down the system from them, once the system
+	// has a foot to draw down to. See drawBeatGuides, which is also where
+	// they are let go: this is asked of every staff, and the ones under
+	// the top staff have no beats of their own to say.
+	e.sysBeats, e.sysBeatEnd = marks, x1
 	e.wait(waitingMark{
 		x0: x0, x1: x1, height: beatMarkHeight, gap: beatMarkGap,
 		rank: rankBeatMark,
@@ -211,6 +286,7 @@ func (e *engraver) drawBeatMarks(x0, x1 float64) {
 			// like every other glyph, and a row of them hung from their left
 			// edges points half an arrow to the right of everything it means.
 			half := e.beatMarkHalf()
+			e.sysBeatFoot = y
 			for _, x := range marks {
 				e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
 					Name:   beatMarkGlyph,
@@ -219,7 +295,56 @@ func (e *engraver) drawBeatMarks(x0, x1 float64) {
 					Size:   beatMarkSize,
 					Colour: beatMarkColour,
 				})
+				e.lay.Beats = append(e.lay.Beats, BeatPos{
+					X: x, Top: y - beatMarkHeight, Bottom: y,
+				})
 			}
 		},
 	})
+}
+
+// drawBeatGuides carries the beats of a system down through its staves,
+// to bottom, which is the last staff's bottom line: a line from each
+// arrow, or a band from each to the next. See BeatStyle.
+//
+// Under the music, as a highlighter is. A line struck over the noteheads
+// it passes through would be read as a stem, and a band laid over them
+// would be read through with difficulty.
+//
+// Called once the whole system is drawn: the arrows are placed when the
+// top staff is finished, and only the last staff says how far down there
+// is to go.
+func (e *engraver) drawBeatGuides(bottom float64) {
+	marks := e.sysBeats
+	e.sysBeats = nil
+	if len(marks) == 0 || bottom <= e.sysBeatFoot {
+		return
+	}
+	top := e.sysBeatFoot
+	switch e.opt.BeatMarkStyle {
+	case BeatLines:
+		for _, x := range marks {
+			e.lay.Shapes = append(e.lay.Shapes, Shape{
+				X: []float64{x, x}, Y: []float64{top, bottom},
+				Thickness: beatLineWeight, Colour: beatMarkColour, Beneath: true,
+			})
+		}
+	case BeatBands:
+		for i, x := range marks {
+			// As far as the next beat, and the last of the line as far as
+			// the line goes.
+			to := e.sysBeatEnd
+			if i+1 < len(marks) {
+				to = marks[i+1]
+			}
+			if to <= x {
+				continue
+			}
+			e.lay.Shapes = append(e.lay.Shapes, Shape{
+				X: []float64{x, to, to, x}, Y: []float64{top, top, bottom, bottom},
+				Closed: true, Fill: beatBandColours[i%2], Beneath: true,
+				Transparency: beatBandClear,
+			})
+		}
+	}
 }

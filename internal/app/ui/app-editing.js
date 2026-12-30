@@ -77,6 +77,7 @@ async function loadHits() {
   state.tuplets = d.tuplets || [];
   state.graces = d.graces || [];
   state.barlines = d.barlines || [];
+  state.beats = d.beats || [];
   state.headers = d.headers || [];
   state.strips = d.strips || [];
   state.stripIndex = indexStrips(state.strips);
@@ -659,6 +660,19 @@ function barlineAt(x, y) {
   return null;
 }
 
+// beatMarkAt finds the arrow of the beat marks a click landed on.
+//
+// A little wider than the arrow, which is small on purpose, and no taller:
+// the band over the bar is just above it and the music just below.
+function beatMarkAt(x, y) {
+  for (const b of state.beats || []) {
+    if (Math.abs(x - b.x) > 0.9) continue;
+    if (y < b.top - 0.3 || y > b.bottom + 0.3) continue;
+    return b;
+  }
+  return null;
+}
+
 // hitAt finds the measure under a point given in staff spaces.
 function hitAt(x, y) {
   // As far as the music actually goes, not a guess at it.
@@ -1100,6 +1114,15 @@ function setupCanvasClicks() {
         return;
       }
       await endOctaveLineOn(line, at, el);
+      return;
+    }
+
+    // An arrow of the beat marks carries the beats down the system: a
+    // line from each through every staff, then a band of colour for each
+    // beat, then the arrows alone again. Asked first, since the arrows
+    // stand in the room just under the band that picks up a bar.
+    if (!e.shiftKey && beatMarkAt(x, y)) {
+      await nextBeatStyle();
       return;
     }
 

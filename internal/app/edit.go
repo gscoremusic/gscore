@@ -77,6 +77,7 @@ func (a *App) handleHits(w http.ResponseWriter, r *http.Request) {
 		"tuplets":     lay.Tuplets,
 		"graces":      lay.Graces,
 		"barlines":    lay.Barlines,
+		"beats":       lay.Beats,
 		"strips":      lay.Strips,
 		"headers":     lay.Headers,
 		"staffHeight": 4.0,
@@ -5673,6 +5674,22 @@ func (a *App) handleView(w http.ResponseWriter, r *http.Request) {
 		a.engraveOpt.ShowBeatMarks = v == "1"
 		changed = append(changed, "beatmarks")
 	}
+	// And how far down the system they reach: the arrows alone, a line
+	// from each through every staff, or a band of colour for each beat.
+	// "next" is the one after the one it is, round to the arrows again,
+	// which is what a click on an arrow asks for. See engrave.BeatStyle.
+	if v := q.Get("beatstyle"); v != "" {
+		st, ok := engrave.BeatStyleNamed(v)
+		if v == "next" {
+			st, ok = a.engraveOpt.BeatMarkStyle.Next(), true
+		}
+		if !ok {
+			http.Error(w, "the beats are marked with arrows, lines or bands", http.StatusBadRequest)
+			return
+		}
+		a.engraveOpt.BeatMarkStyle = st
+		changed = append(changed, "beatstyle")
+	}
 
 	// Showing the score as it sounds rather than as each player reads it.
 	// Not an engraving option: it is a different score on the screen, made
@@ -5713,6 +5730,7 @@ func (a *App) handleView(w http.ResponseWriter, r *http.Request) {
 		"multirest": a.engraveOpt.MultiRests,
 		"tempomark": a.engraveOpt.ShowTempoMark,
 		"beatmarks": a.engraveOpt.ShowBeatMarks,
+		"beatstyle": a.engraveOpt.BeatMarkStyle.String(),
 		"concert":   a.concert,
 		// Whether the noteheads are coloured for *this* score, which is not
 		// the same question as whether the person's own settings colour

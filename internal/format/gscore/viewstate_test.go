@@ -65,6 +65,7 @@ func TestTheViewSurvivesTheFile(t *testing.T) {
 		MultiRests:     true,
 		TempoMark:      true,
 		BeatMarks:      true,
+		BeatStyle:      "bands",
 		ConcertPitch:   true,
 		ColourNotes:    true,
 		NoteColours: map[string]string{
@@ -82,6 +83,9 @@ func TestTheViewSurvivesTheFile(t *testing.T) {
 		!got.View.TempoMark || !got.View.BeatMarks ||
 		!got.View.ConcertPitch || !got.View.ColourNotes {
 		t.Errorf("an option was lost: %+v", *got.View)
+	}
+	if got.View.BeatStyle != "bands" {
+		t.Errorf("the beats came back drawn as %q, want bands", got.View.BeatStyle)
 	}
 	if len(got.View.NoteColours) != 7 {
 		t.Fatalf("%d colours came back, want 7", len(got.View.NoteColours))

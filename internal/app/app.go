@@ -1762,7 +1762,7 @@ func (a *App) handlePrint(w http.ResponseWriter, r *http.Request) {
 	// Carried from the editor for the same reason the PDF carries it: the
 	// marks are off unless asked for, so printing them can only be what
 	// was asked for. See renderPDF.
-	beatMarks := a.engraveOpt.ShowBeatMarks
+	beatMarks, beatStyle := a.engraveOpt.ShowBeatMarks, a.engraveOpt.BeatMarkStyle
 	a.mu.RUnlock()
 
 	what := r.URL.Query().Get("what")
@@ -1849,7 +1849,7 @@ func (a *App) handlePrint(w http.ResponseWriter, r *http.Request) {
 	// And prints the noteheads in whatever colours they are being read in.
 	eopt.ColourNotes = ColourNotes()
 	eopt.NoteColours = NoteColours()
-	eopt.ShowBeatMarks = beatMarks
+	eopt.ShowBeatMarks, eopt.BeatMarkStyle = beatMarks, beatStyle
 	// As wide as the paper the score says it is printed on allows, rather
 	// than a fixed number that was right for one size of paper. A score
 	// set up for A3 landscape and printed at a hundred and fifty spaces

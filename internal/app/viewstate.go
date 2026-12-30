@@ -56,6 +56,7 @@ func (a *App) applyView() {
 	a.engraveOpt.MultiRests = v.MultiRests
 	a.engraveOpt.ShowTempoMark = v.TempoMark
 	a.engraveOpt.ShowBeatMarks = v.BeatMarks
+	a.engraveOpt.BeatMarkStyle, _ = engrave.BeatStyleNamed(v.BeatStyle)
 	a.concert = v.ConcertPitch
 	if v.Paginated {
 		a.engraveOpt.Mode = engrave.Paginated
@@ -85,6 +86,10 @@ func (a *App) rememberView() {
 		TempoMark:      a.engraveOpt.ShowTempoMark,
 		BeatMarks:      a.engraveOpt.ShowBeatMarks,
 		ConcertPitch:   a.concert,
+	}
+	// The arrows alone are what a file says by saying nothing.
+	if st := a.engraveOpt.BeatMarkStyle; st != engrave.BeatArrows {
+		v.BeatStyle = st.String()
 	}
 	// The colours as they are actually being drawn, which is the score's own
 	// where it has any and the person's where it has not. Recorded either

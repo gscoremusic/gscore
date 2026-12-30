@@ -985,7 +985,11 @@ is the same music; only what is drawn over it has changed.</figcaption>
   [things only Gscore does](only-gscore.md#6-colours-that-teach-reading-and-print).
 - **Metronome marking** — an arrow over every beat, where the beat falls in
   that bar. The same rule the metronome click counts by, so what you see and
-  what you hear cannot disagree.
+  what you hear cannot disagree. The arrows stand over the top staff. To read
+  a staff lower down against them, click any arrow: a line is drawn from every
+  arrow down through all the staves of the system. Click again and each beat
+  is shaded instead, in two colours turn about; a third click is the arrows
+  alone again. The choice is kept in the score with the other drawing options.
 - **Tempo marking** — the "Andante ♩ = 58" over the first bar. Taking it off
   does not change the speed.
 - **Concert pitch** — the score as it sounds.

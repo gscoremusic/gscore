@@ -267,3 +267,107 @@ func TestAPolymetricStaffIsBeatenInItsOwnMeter(t *testing.T) {
 		seen[k] = true
 	}
 }
+
+// twoStaves is one bar of four quarters on a treble staff over a bass.
+func twoStaves() *model.Score {
+	s := beatBars(model.TimeSignature{Beats: 4, BeatValue: 4}, 1,
+		func(int) []model.Element { return quarters(4) })
+	second := &model.Part{Clef: model.Bass, Time: model.TimeSignature{Beats: 4, BeatValue: 4}}
+	second.Measures = append(second.Measures, &model.Measure{
+		Voices:       []*model.Voice{{Elements: quarters(4)}},
+		RightBarline: model.BarSingle,
+	})
+	s.Parts = append(s.Parts, second)
+	return s
+}
+
+// lastStaffBottom is the bottom line of the lowest staff drawn.
+func lastStaffBottom(lay *Layout) float64 {
+	low := 0.0
+	for _, b := range lay.Barlines {
+		low = math.Max(low, b.Bottom)
+	}
+	return low
+}
+
+// Asked for a way to read a bass at the foot of a system against the
+// arrows over its top staff: a line from each arrow down every staff.
+func TestTheBeatsAreDrawnDownTheSystemAsLines(t *testing.T) {
+	opt := beatOptions()
+	if lay := Engrave(twoStaves(), opt); len(lay.Shapes) != 0 {
+		t.Fatalf("%d shapes drawn with the arrows alone, want none", len(lay.Shapes))
+	}
+	opt.BeatMarkStyle = BeatLines
+	lay := Engrave(twoStaves(), opt)
+	marks := beatMarksOf(lay)
+	if len(marks) != 4 || len(lay.Shapes) != 4 {
+		t.Fatalf("%d arrows and %d lines, want 4 of each", len(marks), len(lay.Shapes))
+	}
+	bottom := lastStaffBottom(lay)
+	for i, sh := range lay.Shapes {
+		// Under the point of its arrow, from the arrow to the last staff.
+		if x := marks[i].X + beatMarkHalf(); math.Abs(sh.X[0]-x) > 0.001 || sh.X[0] != sh.X[1] {
+			t.Errorf("line %d runs from x %.2f to %.2f, want straight down at %.2f", i, sh.X[0], sh.X[1], x)
+		}
+		if math.Abs(sh.Y[0]-marks[i].Y) > 0.001 || math.Abs(sh.Y[1]-bottom) > 0.001 {
+			t.Errorf("line %d runs from y %.2f to %.2f, want %.2f to %.2f", i, sh.Y[0], sh.Y[1], marks[i].Y, bottom)
+		}
+		if !sh.Beneath || sh.Colour != beatMarkColour || sh.Fill != "" {
+			t.Errorf("line %d: beneath %v, colour %q, fill %q", i, sh.Beneath, sh.Colour, sh.Fill)
+		}
+	}
+}
+
+// And as bands: each beat shaded from its arrow to the next, in two
+// colours turn about, down to the last staff.
+func TestTheBeatsAreDrawnDownTheSystemAsBands(t *testing.T) {
+	opt := beatOptions()
+	opt.BeatMarkStyle = BeatBands
+	lay := Engrave(twoStaves(), opt)
+	marks := beatMarksOf(lay)
+	if len(marks) != 4 || len(lay.Shapes) != 4 {
+		t.Fatalf("%d arrows and %d bands, want 4 of each", len(marks), len(lay.Shapes))
+	}
+	bottom := lastStaffBottom(lay)
+	for i, sh := range lay.Shapes {
+		left, right := sh.X[0], sh.X[1]
+		if x := marks[i].X + beatMarkHalf(); math.Abs(left-x) > 0.001 {
+			t.Errorf("band %d begins at %.2f, want its beat at %.2f", i, left, x)
+		}
+		if i+1 < len(marks) {
+			if next := marks[i+1].X + beatMarkHalf(); math.Abs(right-next) > 0.001 {
+				t.Errorf("band %d ends at %.2f, want the next beat at %.2f", i, right, next)
+			}
+		} else if right <= left {
+			t.Errorf("the last band runs from %.2f to %.2f", left, right)
+		}
+		if math.Abs(sh.Y[0]-marks[i].Y) > 0.001 || math.Abs(sh.Y[2]-bottom) > 0.001 {
+			t.Errorf("band %d runs from y %.2f to %.2f, want %.2f to %.2f", i, sh.Y[0], sh.Y[2], marks[i].Y, bottom)
+		}
+		if !sh.Beneath || !sh.Closed || sh.Thickness != 0 || sh.Fill != beatBandColours[i%2] {
+			t.Errorf("band %d: beneath %v, closed %v, outline %.2f, fill %q", i, sh.Beneath, sh.Closed, sh.Thickness, sh.Fill)
+		}
+		// A wash, and not paint: what the editor shades behind the music
+		// has to show through it.
+		if sh.Transparency < 0.5 || sh.Transparency >= 1 {
+			t.Errorf("band %d lets %.2f through", i, sh.Transparency)
+		}
+	}
+	if lay.Shapes[0].Fill == lay.Shapes[1].Fill {
+		t.Error("two beats side by side are shaded alike")
+	}
+}
+
+// Nothing is drawn down the system when the marks are off, whatever way
+// they were last shown; and every arrow says where it is, to be clicked.
+func TestTheBeatsDownTheSystemGoWithTheMarks(t *testing.T) {
+	opt := beatOptions()
+	opt.BeatMarkStyle = BeatBands
+	if lay := Engrave(twoStaves(), opt); len(lay.Beats) != 4 {
+		t.Errorf("%d arrows to click, want 4", len(lay.Beats))
+	}
+	opt.ShowBeatMarks = false
+	if lay := Engrave(twoStaves(), opt); len(lay.Shapes) != 0 || len(lay.Beats) != 0 {
+		t.Errorf("%d shapes and %d arrows with the marks off", len(lay.Shapes), len(lay.Beats))
+	}
+}

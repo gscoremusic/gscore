@@ -226,6 +226,7 @@ type viewDoc struct {
 	MultiRests     bool              `json:"multiRests,omitempty"`
 	TempoMark      bool              `json:"tempoMark,omitempty"`
 	BeatMarks      bool              `json:"beatMarks,omitempty"`
+	BeatStyle      string            `json:"beatStyle,omitempty"`
 	ConcertPitch   bool              `json:"concertPitch,omitempty"`
 	ColourNotes    bool              `json:"colourNotes,omitempty"`
 	NoteColours    map[string]string `json:"noteColours,omitempty"`
@@ -890,7 +891,7 @@ func encodeScore(s *model.Score) *scoreDoc {
 		d := &viewDoc{
 			Paginated: v.Paginated, StaffNames: v.StaffNames,
 			MeasureNumbers: v.MeasureNumbers, MultiRests: v.MultiRests,
-			TempoMark: v.TempoMark, BeatMarks: v.BeatMarks,
+			TempoMark: v.TempoMark, BeatMarks: v.BeatMarks, BeatStyle: v.BeatStyle,
 			ConcertPitch: v.ConcertPitch, ColourNotes: v.ColourNotes,
 		}
 		// Copied rather than shared: the score goes on being edited after
@@ -1455,7 +1456,7 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 		st := &model.ViewState{
 			Paginated: v.Paginated, StaffNames: v.StaffNames,
 			MeasureNumbers: v.MeasureNumbers, MultiRests: v.MultiRests,
-			TempoMark: v.TempoMark, BeatMarks: v.BeatMarks,
+			TempoMark: v.TempoMark, BeatMarks: v.BeatMarks, BeatStyle: v.BeatStyle,
 			ConcertPitch: v.ConcertPitch, ColourNotes: v.ColourNotes,
 		}
 		if len(v.NoteColours) > 0 {
