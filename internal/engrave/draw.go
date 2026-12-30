@@ -478,6 +478,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 		_, right := e.barlineRoom(b.m.RightBarline)
 		x = e.barlineAt(end, right)
 		e.drawBarline(e.barStyle(part, b.index, b.m), x)
+		e.drawHiddenBarline(b.m.RightBarline, x, e.anothersBarline(part, b.index))
 		e.lay.Barlines = append(e.lay.Barlines, BarlinePos{
 			Part: e.partIndex, Measure: b.index, X: x,
 			Top: e.y, Bottom: e.y + e.staffH(),
@@ -750,6 +751,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 	// bar of the piece until something is written in it.
 	if !b.ahead {
 		e.drawBarline(e.barStyle(part, b.index, b.m), x)
+		e.drawHiddenBarline(b.m.RightBarline, x, e.anothersBarline(part, b.index))
 		e.lay.Barlines = append(e.lay.Barlines, BarlinePos{
 			Part: e.partIndex, Measure: b.index, X: x,
 			Top: e.y, Bottom: e.y + e.staffH(),

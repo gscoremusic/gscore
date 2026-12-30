@@ -288,6 +288,7 @@ func (e *engraver) drawMultiRest(part *model.Part, b measureBox, left, right flo
 	}
 
 	e.drawBarline(run.close, bx)
+	e.drawHiddenBarline(run.close, bx, false)
 	e.lay.Barlines = append(e.lay.Barlines, BarlinePos{
 		Part: e.partIndex, Measure: b.index + run.count - 1, X: bx,
 		Top: e.y, Bottom: e.y + e.staffH(),

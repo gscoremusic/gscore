@@ -92,6 +92,30 @@ func TestInlineSizeBeatsTheStylesheet(t *testing.T) {
 // They moved out of Lines and into Quads to get their ends cut vertically. A
 // renderer that was not told would stop drawing them, silently and only in
 // its own output format.
+// A line drawn in a colour of its own keeps it.
+//
+// The stylesheet says a line is black, and any rule in a stylesheet beats a
+// presentation attribute: said as stroke="…", the grey stem of a hidden
+// note and the grey of an invisible barline were both drawn in ink.
+func TestALinesOwnColourBeatsTheStylesheet(t *testing.T) {
+	out := render(t, &engrave.Layout{
+		Width: 10, Height: 10,
+		Lines: []engrave.Line{
+			{X1: 1, Y1: 1, X2: 1, Y2: 5, Thickness: 0.1, Colour: "#b0b0b0"},
+			{X1: 3, Y1: 1, X2: 3, Y2: 5, Thickness: 0.1},
+		},
+	})
+	if !strings.Contains(out, `style="stroke:#b0b0b0"`) {
+		t.Errorf("the grey line does not say its colour in a style:\n%s", out)
+	}
+	if strings.Contains(out, `stroke="#b0b0b0"`) {
+		t.Error("the grey line says its colour as an attribute, which the stylesheet overrides")
+	}
+	if n := strings.Count(out, "stroke:#b0b0b0"); n != 1 {
+		t.Errorf("%d lines drawn grey, want the one", n)
+	}
+}
+
 func TestBeamsAreFilledQuads(t *testing.T) {
 	lay := &engrave.Layout{
 		Width: 20, Height: 20,

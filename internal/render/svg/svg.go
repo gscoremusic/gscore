@@ -207,9 +207,14 @@ func Render(w io.Writer, lay *engrave.Layout, opt Options) error {
 		if ln.Dash > 0 {
 			dash = fmt.Sprintf(` stroke-dasharray="%.2f %.2f"`, ln.Dash*s, ln.Dash*s*0.8)
 		}
+		// In a style and not as an attribute, for the reason a glyph's
+		// colour is: the stylesheet's own rule for a line is black, and a
+		// presentation attribute loses to any rule at all. Said as an
+		// attribute, the grey stem of a hidden note and the grey of an
+		// invisible barline were both drawn in ink.
 		colour := ""
 		if ln.Colour != "" {
-			colour = fmt.Sprintf(` stroke="%s"`, ln.Colour)
+			colour = fmt.Sprintf(` style="stroke:%s"`, html.EscapeString(ln.Colour))
 		}
 		fmt.Fprintf(&b, `<line x1="%.2f" y1="%.2f" x2="%.2f" y2="%.2f" stroke-width="%.2f"%s%s/>`+"\n",
 			ln.X1*s, ln.Y1*s, ln.X2*s, ln.Y2*s, ln.Thickness*s, dash, colour)

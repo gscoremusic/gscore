@@ -655,6 +655,11 @@ func (a *App) renderTo(w io.Writer, r *http.Request) error {
 	a.mu.RLock()
 	score := a.score
 	eopt := a.engraving()
+	// What is hidden is drawn in grey where the score is written, to be
+	// found again, and nowhere else: this is a file for somebody to read.
+	// It drew with the editor's own options, grey and all, so a note or a
+	// barline made invisible was in the drawing it was hidden from.
+	eopt.ShowHidden = false
 	symbols := a.symbols
 	a.mu.RUnlock()
 
@@ -687,6 +692,11 @@ func (a *App) renderPage(w io.Writer, r *http.Request) error {
 	a.mu.RLock()
 	score := a.score
 	eopt := a.engraving()
+	// What is hidden is drawn in grey where the score is written, to be
+	// found again, and nowhere else: this is a file for somebody to read.
+	// It drew with the editor's own options, grey and all, so a note or a
+	// barline made invisible was in the drawing it was hidden from.
+	eopt.ShowHidden = false
 	symbols := a.symbols
 	a.mu.RUnlock()
 

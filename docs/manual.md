@@ -712,7 +712,9 @@ draws its own barlines solid, and where another staff's bar ends a dashed line
 runs through it, so you can see where the others are. To take a line off one
 staff, click it on that staff and choose **Invisible on this staff**: the other
 staves keep it, and the dashed line between the staves stops at the ones that
-still draw it. To bring it back, click the same place on that staff and choose
+still draw it. An invisible barline, in this or any score, is drawn in grey
+while you are writing, so that you can see where it is and click it; it is
+never printed or exported. To bring it back, click it on that staff and choose
 **Dashed**. Each staff numbers its own bars above itself. A change of meter on
 one staff, such as the bass going into 2/4 for a bar, moves only that staff's barlines. A note held over a dashed
 line is drawn as two notes tied across it, as such scores are written by hand.

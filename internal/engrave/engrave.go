@@ -1129,7 +1129,8 @@ type Options struct {
 
 	// ShowHidden draws the notes and rests that are hidden, in grey, so
 	// that the editor can show what is there to be picked up. A printed
-	// page leaves them out, which is what hiding one means.
+	// page leaves them out, which is what hiding one means. And a barline
+	// made invisible, likewise: see drawHiddenBarline.
 	ShowHidden bool
 
 	// WriteAhead draws one empty bar past the end of the music, so there is
@@ -5849,6 +5850,30 @@ func (e *engraver) drawBarline(style model.BarlineStyle, x float64) {
 		// own, which is one stroke further along here.
 		e.repeatDots(x + 1.1 + d.BarlineSeparation + d.ThickBarlineThickness/2)
 	}
+}
+
+// drawHiddenBarline draws a barline somebody made invisible, in grey, for
+// the editor: see Options.ShowHidden. Broken where it is another staff's
+// barline in a polymetric score, as it would be drawn if it were shown.
+//
+// An invisible barline is still a barline — it ends a bar, and it is
+// clicked to be shown again — and with nothing drawn there was no telling
+// where on the staff to click for it, or that the bars either side were
+// two bars at all. Grey, as a hidden note is, and for the same reason:
+// there, and plainly not ink. The printed page leaves it out, which is
+// what making it invisible means.
+func (e *engraver) drawHiddenBarline(style model.BarlineStyle, x float64, anothers bool) {
+	if style != model.BarNone || !e.opt.ShowHidden {
+		return
+	}
+	ln := Line{
+		X1: x, Y1: e.y, X2: x, Y2: e.y + e.staffH(),
+		Thickness: e.opt.Defaults.ThinBarlineThickness, Colour: hiddenColour,
+	}
+	if anothers {
+		ln.Dash = polyDash
+	}
+	e.lay.Lines = append(e.lay.Lines, ln)
 }
 
 // barStroke is one of the vertical lines a barline is drawn with: how far it
