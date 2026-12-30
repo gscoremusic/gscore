@@ -8176,6 +8176,69 @@ func leaveTremolo(el model.Element) {
 	mk.Tuplet = nil
 }
 
+// handleCloseGap closes a gap on a staff of a polymetric score: the first
+// one at or after the bar asked about, or the empty bars that bar is one
+// of. See model.Score.GapFrom.
+//
+// A gap is a bar that holds less than it lasts, with more music after it —
+// see model.Gap. It is drawn as a red rest, and this is what is done about
+// one: the music after it is brought back to where the gap began. Asked for
+// by name, from the Bar menu, and never done unasked: the silence may be
+// where somebody means to write the note that is missing.
+func (a *App) handleCloseGap(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	q := r.URL.Query()
+	partIdx, _ := strconv.Atoi(q.Get("part"))
+	measIdx, _ := strconv.Atoi(q.Get("measure"))
+	if measIdx < 0 {
+		measIdx = 0
+	}
+
+	a.lock()
+	defer a.mu.Unlock()
+
+	if partIdx < 0 || partIdx >= len(a.score.Parts) {
+		http.Error(w, "there is no such staff", http.StatusBadRequest)
+		return
+	}
+	if !a.score.Polymetric() {
+		http.Error(w, "the staves of this score count in one meter, where a bar is "+
+			"as long as what is written in it: there is no gap to close",
+			http.StatusBadRequest)
+		return
+	}
+	p := a.score.Parts[partIdx]
+	found, ok := a.score.GapFrom(p, measIdx)
+	if !ok {
+		said := "this staff has no gap"
+		if measIdx > 0 {
+			said = "this staff has no gap from this bar on"
+		}
+		http.Error(w, said, http.StatusBadRequest)
+		return
+	}
+	// The first voice is what moves. A second one after the gap has
+	// silences of its own that are meant, and would be left behind.
+	for _, m := range p.Measures[found.Measure:] {
+		for _, v := range m.Voices[min(1, len(m.Voices)):] {
+			if v != nil && len(v.Elements) > 0 {
+				http.Error(w, "this staff has a second voice after the gap, and closing "+
+					"it would move the first voice away from the second",
+					http.StatusBadRequest)
+				return
+			}
+		}
+	}
+	gap, _ := a.score.CloseGap(p, measIdx)
+	writeJSON(w, map[string]any{
+		"status": "ok", "measure": gap.Measure, "dur": gap.Dur.String(),
+		"left": a.score.OpenGaps(p),
+	})
+}
+
 // handleDot lengthens the selected note by half, or takes that back.
 //
 // The dot is part of how long a note is: a dotted half is a half and a

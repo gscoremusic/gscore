@@ -752,6 +752,7 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 		"/api/flute":            a.handleFlute,
 		"/api/splitmeasure":     a.handleSplitMeasure,
 		"/api/joinmeasure":      a.handleJoinMeasure,
+		"/api/closegap":         a.handleCloseGap,
 		"/api/clearmeasure":     a.handleClearMeasure,
 		"/api/measurerepeat":    a.handleMeasureRepeat,
 		"/api/barline":          a.handleBarline,

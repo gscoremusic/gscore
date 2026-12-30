@@ -727,9 +727,19 @@ In such a score every bar is exactly as long as its meter, whatever
 barlines of one staff are what cut the bars of the others, so they cannot be
 left to drift. Whatever is written past the end of a bar goes over the barline
 and pushes the rest of that staff along with it. A bar written short keeps its
-gap, though, and nothing after it moves back to fill it. To close one, select
-everything on the staff from the note after the gap to the end, cut it, click
-the last note before the gap and paste: the music is laid out again from there.
+gap, though, and nothing after it moves back to fill it: everything after the
+gap is that much late. While you are writing, a gap is drawn as a red rest as
+long as what is missing, in the bar that is short; it is never printed or
+exported, and it cannot be picked up, because it is not in the score. Write
+the missing note there, or put the cursor in that bar and choose
+<span class="menu-path">Bar → Close the gap</span>: the music after the gap
+moves back to where the gap began. From a bar with no gap of its own, the
+command closes the next one on that staff. The music moves as far as the next
+gap and no further, so what was already in place after that stays in place and
+that gap grows by as much; choose the command again to close it in turn, until
+the staff has none left. Empty bars with music after them are closed the same
+way. A staff with a second voice after the gap is left alone, since only the
+first voice would move.
 
 **Parts** are the separate documents the score is printed as, one per stand.
 The menu builds itself from the score; a score with none offers to make them,

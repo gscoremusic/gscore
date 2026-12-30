@@ -631,6 +631,33 @@ async function removeMeasure() {
 }
 
 // removeMeasures takes several bars out at once, as one step to undo.
+// closeGap closes a gap on the staff the cursor is on: the one in its bar,
+// or the next one after it.
+//
+// A gap is a bar of a polymetric score that holds less than it lasts, with
+// more music after it; the score draws a red rest in it. The music after
+// it comes back to where the gap began — as far as the next gap, which
+// grows by as much, so asking again and again walks the silence down to the
+// end of the staff. The bar is left picked up, which shows where it
+// happened and is where the next asking starts from.
+async function closeGap() {
+  const sel = state.selection;
+  const part = sel?.part ?? 0;
+  const p = new URLSearchParams({
+    part: String(part), measure: String(sel?.measure ?? 0),
+  });
+  const res = await fetch("/api/closegap?" + p.toString(), { method: "POST" });
+  if (!res.ok) {
+    tellRefusal("Could not close a gap: " + (await res.text()).trim());
+    return;
+  }
+  const d = await res.json();
+  await refreshScore();
+  selectMeasure(part, d.measure);
+  status(`Gap closed in bar ${barNumberOf(d.measure)}` +
+    (d.left > 0 ? ` \u00b7 ${d.left} more on this staff` : " \u00b7 none left on this staff"));
+}
+
 async function removeMeasures(list) {
   const named = list.map((m) => barNumberOf(m)).join(", ");
   if (list.some((m) => barHasMusic(m))) {
@@ -1755,6 +1782,7 @@ async function action(name) {
       break;
     case "insert-measures": await insertMeasuresDialog(); break;
     case "remove-measure": await removeMeasure(); break;
+    case "close-gap": await closeGap(); break;
     case "flute-chart": await fluteDialog(); break;
     case "delete":
       await deleteSelected();

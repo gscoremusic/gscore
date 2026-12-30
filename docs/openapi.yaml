@@ -4029,6 +4029,35 @@ paths:
                   measure: { type: integer }
         "400": { $ref: "#/components/responses/Error" }
 
+  /api/closegap:
+    post:
+      tags: [structure]
+      summary: Close a gap on a staff of a polymetric score
+      description: >-
+        A gap is a bar that holds less than it lasts, with more music after
+        it on that staff; the editor draws a red rest in it. This closes the
+        first one at or after the bar given, or the empty bars that bar is
+        one of: the music after it moves back to where the silence began, as
+        far as the next silence, which grows by as much. Refused in a score
+        of one meter, on a staff with no gap, and where a second voice
+        follows the gap.
+      parameters:
+        - $ref: "#/components/parameters/part"
+        - $ref: "#/components/parameters/measure"
+      responses:
+        "200":
+          description: What was closed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  measure: { type: integer, description: "The bar the silence began in." }
+                  dur: { type: string, description: "How long it was, as a fraction of a whole note." }
+                  left: { type: integer, description: "How many the staff still has." }
+        "400": { $ref: "#/components/responses/Error" }
+
   /api/clearmeasure:
     post:
       tags: [structure]

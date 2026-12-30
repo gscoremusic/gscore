@@ -204,3 +204,77 @@ func TestAMeterChangeOnOneStaffMovesOnlyItsOwnBarlines(t *testing.T) {
 		t.Errorf("from twelve the bass is finishing its fourth bar, which ends at fourteen: %+v", bars[4])
 	}
 }
+
+// gapsOf is a staff's gaps: the bar each is in, counted from one, and its
+// length in quarters.
+func gapsOf(s *Score, p *Part) string {
+	var out []string
+	for _, g := range s.Gaps(p) {
+		out = append(out, fmt.Sprintf("%d:%s", g.Measure+1, quarters(g.Dur)))
+	}
+	return strings.Join(out, " ")
+}
+
+// A bar that holds less than it lasts leaves a silence nobody wrote, and
+// closing it brings back the music after it — as far as the next silence,
+// which grows by as much, and no further.
+func TestAGapIsFoundAndClosed(t *testing.T) {
+	s := threeStaves(4)
+	alto := s.Parts[0]
+	s.SetStaffMeter(alto, 0, TimeSignature{Beats: 5, BeatValue: 4})
+	// The bars end at 4, 5, 8 and 10: the bass's barlines and the alto's.
+	if got, want := beats(s), "4 5 8 10"; !strings.HasPrefix(got, want) {
+		t.Fatalf("the bars end at %s, want %s", got, want)
+	}
+	c := func(d Duration) Element { return &Note{Pitch: Pitch{Step: StepC, Octave: 5}, Dur: d} }
+	half := Duration{Num: 1, Den: 2}
+	alto.Measures[0].Voices[0].Elements = []Element{c(quarter), c(quarter), c(quarter)}
+	alto.Measures[1].Voices[0].Elements = []Element{c(quarter)}
+	alto.Measures[2].Voices[0].Elements = []Element{c(half)}
+	alto.Measures[3].Voices[0].Elements = []Element{c(quarter), c(quarter)}
+	s.Regrid()
+	if got, want := line(alto), "1 1 1 | 1 | 2 | 1 1"; !strings.HasPrefix(got, want) {
+		t.Fatalf("written short the alto reads %q, want %q", got, want)
+	}
+	// A beat missing from the first bar and one from the third. The last
+	// bar is where the music ends, and that is not a gap.
+	if got, want := gapsOf(s, alto), "1:1 3:1"; got != want {
+		t.Fatalf("the gaps are %q, want %q", got, want)
+	}
+
+	// The first one closed: the quarter and the half move back a beat,
+	// the half now over the barline at five, and the two quarters after
+	// the second gap stay where they were.
+	if g, ok := s.CloseGap(alto, 0); !ok || g.Measure != 0 {
+		t.Fatalf("closing the first gap closed %+v, %v", g, ok)
+	}
+	if got, want := line(alto), "1 1 1 1 | 1~ | +1 | 1 1"; !strings.HasPrefix(got, want) {
+		t.Errorf("with the first gap closed the alto reads %q, want %q", got, want)
+	}
+	if got, want := gapsOf(s, alto), "3:2"; got != want {
+		t.Errorf("the gaps are then %q, want %q", got, want)
+	}
+
+	// Asked from the first bar again, it is the next one that closes.
+	if g, ok := s.CloseGap(alto, 0); !ok || g.Measure != 2 {
+		t.Fatalf("closing the next gap closed %+v, %v", g, ok)
+	}
+	if got, want := line(alto), "1 1 1 1 | 1~ | +1 1 1 | "; !strings.HasPrefix(got, want) {
+		t.Errorf("with both closed the alto reads %q, want %q", got, want)
+	}
+	if _, ok := s.CloseGap(alto, 0); ok || gapsOf(s, alto) != "" {
+		t.Errorf("there is still a gap: %q", gapsOf(s, alto))
+	}
+}
+
+// A score in one meter has bars that are as long as what is written in
+// them, and no gaps.
+func TestAnOrdinaryScoreHasNoGaps(t *testing.T) {
+	s := threeStaves(3)
+	p := s.Parts[0]
+	p.Measures[0].Voices[0].Elements = []Element{&Note{Pitch: Pitch{Step: StepC, Octave: 5}, Dur: quarter}}
+	p.Measures[1].Voices[0].Elements = []Element{&Note{Pitch: Pitch{Step: StepC, Octave: 5}, Dur: quarter}}
+	if got := s.Gaps(p); got != nil {
+		t.Errorf("gaps in a score of one meter: %+v", got)
+	}
+}

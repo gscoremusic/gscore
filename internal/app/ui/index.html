@@ -560,6 +560,13 @@
            meter a bar ends when it is full; with them left loose nothing
            ends one, and this is how you say where. -->
       <button data-action="split-measure"><span>Barline here</span><kbd>⇥</kbd></button>
+      <!-- Where the staves count in meters of their own, a bar written
+           short leaves a silence nobody wrote and everything after it
+           late. It is drawn as a red rest, and this brings the music
+           after it back: the gap in the bar the cursor is in, or the next
+           one on that staff. Asked for and never done unasked — the gap
+           may be where the missing note is about to be written. -->
+      <button data-action="close-gap"><span>Close the gap</span></button>
       <hr>
       <button data-action="repeat-bar"><span>Repeat the bar before</span><kbd>R</kbd></button>
       <button data-action="repeat-2bars"><span>Repeat the two bars before</span></button>

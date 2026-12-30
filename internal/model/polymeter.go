@@ -770,6 +770,198 @@ func cut(el Element, at, dur Duration, edges []Duration, colOf func(Duration) in
 	return out
 }
 
+// Gap is a silence on a staff of a polymetric score that nobody wrote: a
+// bar that holds less than it lasts, with more music after it.
+//
+// The bars of such a score are the stretches between barlines, each as
+// long as it is whatever is written in it, and a staff's music is laid
+// into them from each barline on. So a bar written short leaves the end of
+// it silent, with no rest to say so, and everything after it that much
+// later than it was meant — which is how a staff comes to run past the
+// end of the piece with every note of it right. The end of the music is
+// not a gap: the bar somebody is still writing is short because it is not
+// finished.
+type Gap struct {
+	// Measure is the bar that holds too little.
+	Measure int
+	// Dur is how much it is short by.
+	Dur Duration
+}
+
+// Gaps finds the gaps in a staff's first voice, in order.
+func (s *Score) Gaps(p *Part) []Gap {
+	if !s.Polymetric() {
+		return nil
+	}
+	last := -1
+	for i, m := range p.Measures {
+		if len(firstVoice(m)) > 0 {
+			last = i
+		}
+	}
+	if last < 1 {
+		return nil
+	}
+	edges := s.ColumnEdges(last + 1)
+	var out []Gap
+	for i := 0; i < last; i++ {
+		els := firstVoice(p.Measures[i])
+		if len(els) == 0 {
+			continue
+		}
+		short := edges[i+1].Sub(edges[i])
+		for _, el := range els {
+			short = short.Sub(el.Duration())
+		}
+		if short.Num > 0 {
+			out = append(out, Gap{Measure: i, Dur: short})
+		}
+	}
+	return out
+}
+
+func firstVoice(m *Measure) []Element {
+	if m == nil || len(m.Voices) == 0 || m.Voices[0] == nil {
+		return nil
+	}
+	return m.Voices[0].Elements
+}
+
+// GapFrom is the silence CloseGap would close, asked from a bar: where it
+// begins and how long it is, and false where there is none.
+//
+// The first silence at or after that bar with music after it: a gap, or
+// bars with nothing in them. From an empty bar it is the silence that bar
+// is part of — the empty bars around it, and what the bar before them was
+// short by. An empty bar is not shown as a gap, since a bar of rest is as
+// often meant as not; but it is closed like one when it is what is asked
+// about, because a gap that is closed can leave one behind, where the
+// silence it was added to has grown to fill a bar, and asking again has
+// to go on from there.
+func (s *Score) GapFrom(p *Part, from int) (Gap, bool) {
+	g, _, ok := s.gapFrom(p, from)
+	return g, ok
+}
+
+// gapFrom is GapFrom, and the bar the music after the silence starts in.
+func (s *Score) gapFrom(p *Part, from int) (gap Gap, next int, ok bool) {
+	if !s.Polymetric() || from < 0 {
+		return Gap{}, 0, false
+	}
+	last := -1
+	for i, m := range p.Measures {
+		if len(firstVoice(m)) > 0 {
+			last = i
+		}
+	}
+	edges := s.ColumnEdges(len(p.Measures))
+	short := func(i int) Duration {
+		d := edges[i+1].Sub(edges[i])
+		for _, el := range firstVoice(p.Measures[i]) {
+			d = d.Sub(el.Duration())
+		}
+		return d
+	}
+	empty := func(i int) bool { return len(firstVoice(p.Measures[i])) == 0 }
+
+	at := -1
+	switch {
+	case from >= last:
+	case empty(from):
+		// The first of the empty bars this is one of, or the bar before
+		// them where that one stops short.
+		at = from
+		for at > 0 && empty(at-1) {
+			at--
+		}
+		if at > 0 && short(at-1).Num > 0 {
+			at--
+		}
+	default:
+		for i := from; i < last; i++ {
+			if empty(i) || short(i).Num > 0 {
+				at = i
+				break
+			}
+		}
+	}
+	if at < 0 {
+		return Gap{}, 0, false
+	}
+	gap = Gap{Measure: at, Dur: Duration{Num: 0, Den: 1}}
+	next = at
+	if !empty(at) {
+		gap.Dur = short(at)
+		next++
+	}
+	for next <= last && empty(next) {
+		gap.Dur = gap.Dur.Add(edges[next+1].Sub(edges[next]))
+		next++
+	}
+	return gap, next, true
+}
+
+// OpenGaps counts the silences a staff has for CloseGap to close.
+func (s *Score) OpenGaps(p *Part) int {
+	n := 0
+	for from := 0; ; n++ {
+		_, next, ok := s.gapFrom(p, from)
+		if !ok {
+			return n
+		}
+		from = next
+	}
+}
+
+// CloseGap closes a silence on a staff, the one GapFrom finds from a bar:
+// the music that follows it moves back to begin where the silence did. It
+// hands back what it closed, and false where there was nothing to close.
+//
+// The music that moves is what follows without a break — as far as the
+// next gap, or an empty bar, or the end. What comes after that stays where
+// it is, so the silence is not lost: it is added to the one the music
+// stopped at. Closing the gaps of a staff one after another walks the
+// silence down to the end of it, and nothing that was in place before a
+// gap is ever disturbed by closing it.
+//
+// Only the first voice moves. A second one has silences of its own that
+// are meant, and whoever calls this is expected to have looked for one.
+func (s *Score) CloseGap(p *Part, from int) (Gap, bool) {
+	gap, next, ok := s.gapFrom(p, from)
+	if !ok {
+		return Gap{}, false
+	}
+	m := p.Measures[gap.Measure]
+	if len(m.Voices) == 0 {
+		m.Voices = []*Voice{{}}
+	}
+	if m.Voices[0] == nil {
+		m.Voices[0] = &Voice{}
+	}
+	into := m.Voices[0]
+	edges := s.ColumnEdges(len(p.Measures))
+	for j := next; j < len(p.Measures); j++ {
+		els := firstVoice(p.Measures[j])
+		if len(els) == 0 {
+			break
+		}
+		short := edges[j+1].Sub(edges[j])
+		for _, el := range els {
+			short = short.Sub(el.Duration())
+		}
+		into.Elements = append(into.Elements, els...)
+		p.Measures[j].Voices[0].Elements = nil
+		if short.Num > 0 {
+			break
+		}
+	}
+	s.Regrid()
+	return gap, true
+}
+
+// Spell is a length as the note values that write it: see writable.
+func Spell(d Duration) []Duration { return writable(d) }
+
 // writable spells a length as the fewest note values, each with at most one
 // dot, longest first. What no note value spells — a tuplet's fraction — is
 // left as it is at the end.

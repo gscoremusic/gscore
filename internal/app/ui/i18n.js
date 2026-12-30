@@ -107,6 +107,7 @@ const MESSAGES = {
   "Concert pitch, or back to written pitch": "Son réel, ou retour au son écrit",
   "Barline": "Barre de mesure",
   "Barline here": "Barre de mesure ici",
+  "Close the gap": "Refermer le trou",
   "Barlines": "Barres de mesure",
   "Bass": "Clé de fa",
   "Beam": "Ligature",

@@ -349,6 +349,10 @@ type Layout struct {
 	// down the system to bands. See BeatStyle.
 	Beats []BeatPos `json:"beats,omitempty"`
 
+	// Gaps are the red rests drawn where a staff of a polymetric score
+	// holds less than its bar lasts: see gap.go.
+	Gaps []GapPos `json:"gaps,omitempty"`
+
 	// Barlines are where each measure ends, so one can be clicked and
 	// changed. A barline is drawn between two bars and belongs to neither as
 	// far as the eye is concerned, which is why it needs saying where it is
@@ -1337,20 +1341,32 @@ func Engrave(s *model.Score, opt Options) *Layout {
 	// rather than by each of the dozen callers that build Options. See
 	// withScoreSettings.
 	opt = withScoreSettings(s, opt)
-	lay := engraveWith(s, opt, nil)
+	// Where the score is being written, the silences nobody wrote are
+	// shown: see gap.go.
+	gaps := gapView{score: s}
+	if opt.ShowHidden {
+		gaps = viewOfGaps(s)
+	}
+	lay := engraveView(gaps, opt, nil)
 	// Again, knowing where the ink went. The room over each system was
 	// reserved from a count of what might be written there; this is what
 	// was. See room.go — it is worth a page or two on a song.
 	if room := roomAbove(lay); len(room) > 0 {
-		lay = engraveWith(s, opt, room)
+		lay = engraveView(gaps, opt, room)
 	}
 	return lay
 }
 
 func engraveWith(s *model.Score, opt Options, room map[int]need) *Layout {
+	return engraveView(gapView{score: s}, opt, room)
+}
+
+// engraveView engraves the score as the editor is shown it: see gapView.
+func engraveView(gaps gapView, opt Options, room map[int]need) *Layout {
+	s := gaps.score
 	font := smufl.FontNamed(opt.MusicFont)
 	face := smufl.TextFaceNamed(opt.ChordFont)
-	e := &engraver{opt: opt, score: s, room: room, font: font, chordFace: face,
+	e := &engraver{opt: opt, score: s, gaps: gaps, room: room, font: font, chordFace: face,
 		pickup:   opensWithPickup(s),
 		spans:    map[[2]int]*openSpans{},
 		clefs:    map[*model.Part][]model.Clef{},
@@ -1532,6 +1548,9 @@ type engraver struct {
 	// nextRef numbers elements in reading order. It starts at 1 so that zero
 	// can mean "belongs to no element".
 	nextRef int
+	// gaps is the score as it is drawn where it is being written, with a
+	// red rest in each of its gaps, and which rests those are. See gap.go.
+	gaps gapView
 	// partIndex is whose staff is being drawn, for the hit regions.
 	partIndex int
 	// staffMirrors says the staff being drawn shows another staff's music
@@ -1940,8 +1959,11 @@ type slot struct {
 
 // measureBox is a measure with its computed widths.
 type measureBox struct {
-	m       *model.Measure
-	index   int
+	m     *model.Measure
+	index int
+	// gap is how much of the first voice is the red rest of a gap, which
+	// is drawn in the bar and is not in it: see gap.go.
+	gap     model.Duration
 	slots   []slot
 	ideal   float64
 	minimum float64
@@ -3922,7 +3944,7 @@ func (e *engraver) voiceShift(clef model.Clef, col slot, stems map[flagAt]int) f
 // a Ref for each of its elements.
 func (e *engraver) measureBox(p *model.Part, m *model.Measure, index int) measureBox {
 	sp := e.opt.Spacings
-	box := measureBox{m: m}
+	box := measureBox{m: m, gap: e.gaps.short[m]}
 
 	// Everything every voice holds, with the moment it starts at.
 	type entry struct {
@@ -4005,8 +4027,13 @@ func (e *engraver) measureBox(p *model.Part, m *model.Measure, index int) measur
 		colClef := entries[i].clef
 		for ; j < len(entries) && entries[j].at.Cmp(col.at) == 0; j++ {
 			en := entries[j]
-			en.v.index = e.nextRef
-			e.nextRef++
+			// A rest standing for a gap is not in the score and takes no
+			// number: the numbers are the ones playback and the editor
+			// count for themselves, from the score.
+			if !e.gapRest(en.v.el) {
+				en.v.index = e.nextRef
+				e.nextRef++
+			}
 			col.elems = append(col.elems, en.v)
 			col.lead = math.Max(col.lead, en.lead)
 			col.tuck = math.Max(col.tuck, en.tuck)

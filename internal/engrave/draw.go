@@ -645,6 +645,15 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 		Ahead:       b.ahead,
 	}
 	for _, p := range items {
+		// The red rest of a gap is there to be seen. It is not in the
+		// score, so there is nothing a click on it could pick up.
+		if p.rest != nil && e.gapRest(p.rest) {
+			e.lay.Gaps = append(e.lay.Gaps, GapPos{
+				Part: e.partIndex, Measure: b.index, X: p.x,
+				Top: e.y, Bottom: e.y + e.staffH(),
+			})
+			continue
+		}
 		kind := "rest"
 		y := e.y + stepY(middleStep)
 		y2 := y
@@ -824,7 +833,16 @@ func fullVoicesOf(part *model.Part, b measureBox) []int {
 	}
 	var out []int
 	for i, v := range b.m.Voices {
-		if v != nil && v.Duration().Cmp(bar) >= 0 {
+		if v == nil {
+			continue
+		}
+		// Less the red rest shown in a gap, which is nothing written:
+		// the bar has that much room in it still.
+		d := v.Duration()
+		if i == 0 && b.gap.Num > 0 {
+			d = d.Sub(b.gap)
+		}
+		if d.Cmp(bar) >= 0 {
 			out = append(out, i)
 		}
 	}
@@ -1653,6 +1671,14 @@ func (e *engraver) drawHeads(part *model.Part, p *placed) {
 	defer func() {
 		if p.hidden() {
 			e.greyFrom(glyphs, lines)
+			// The rest of a gap in red, and not the grey of what somebody
+			// hid: it says something is missing, and is not a thing put
+			// there. See gap.go.
+			if p.rest != nil && e.gapRest(p.rest) {
+				for i := glyphs; i < len(e.lay.Glyphs); i++ {
+					e.lay.Glyphs[i].Colour = gapColour
+				}
+			}
 		}
 	}()
 	// The notehead, its accidental, its dots and its ledger lines all go

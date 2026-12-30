@@ -1690,6 +1690,8 @@ const MENU_ICONS = {
   // of the music looks like once the spare bars after it have gone.
   "remove-measure": "\ue032",      // barlineFinal
   "split-measure": "\ue036",       // barlineDashed
+  // The rest that is drawn in the gap, which is what the entry takes away.
+  "close-gap": "\ue4e6",           // rest8th
   "track-barlines": "\ue030",      // barlineSingle
 
   // The guitar frame, which is the one of these the font really has.
