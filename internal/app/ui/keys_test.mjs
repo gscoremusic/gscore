@@ -166,7 +166,8 @@ test("repeat is on a key, and keeps only what is done to the music", () => {
     src.slice(at, src.indexOf("\n}", src.indexOf("function repeatable(", at)) + 2) +
     "\nreturn repeatable;")();
   for (const name of ["tuplet-3", "tuplet-none", "tie", "slur", "artic-accent",
-    "dyn-mf", "acc-sharp", "hairpin-cresc", "ending-1", "jump-dc", "paste"]) {
+    "dyn-mf", "acc-sharp", "hairpin-cresc", "ending-1", "jump-dc", "paste",
+    "head-brackets", "head-run-brackets", "head-x"]) {
     assert.ok(repeatable(name), name + " should be kept for Repeat");
   }
   for (const name of ["repeat-last", "undo", "redo", "copy", "cut", "jump",

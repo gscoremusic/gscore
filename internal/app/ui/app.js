@@ -1540,6 +1540,10 @@ let lastAction = null;
 const REPEATABLE = new RegExp("^(" + [
   "tuplet-", "tremolo-", "slur", "tie", "beam-", "pitch-", "octave-", "acc-",
   "hairpin-", "ending-", "sign-", "jump-", "bar-", "stem-", "hidden$",
+  // The notehead: its shape, and the brackets round it. Left out, a
+  // notehead put in brackets was not kept, and Repeat did again whatever
+  // had been done before it — a beam broken two notes away.
+  "head-",
   "dyn-", "artic-", "breath-", "cross-", "tab-", "repeat-", "trill",
   "pedal", "arpeggio-", "grace", "gliss", "staff-line", "string-",
   "fingering", "review-(good|check|fix|none)$", "insert-note$",
