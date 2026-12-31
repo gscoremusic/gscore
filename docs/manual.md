@@ -1097,21 +1097,71 @@ own way is listed there too, without a warning in front of the score.
 
 ### A work in several movements
 
-A Dorico project of several flows, and a `.gscore` saved with several
-movements in it, can be opened two ways: each movement in a tab of its own,
-named for the movement, or one under another in one tab, the way a book of
-tunes is. The first time, Gscore asks, and can be told to do the same every
-time; <span class="menu-path">File → Settings…</span> changes the
-answer, back to being asked included. A book of tunes — an ABC file — is
-always one document.
+Several scores can live in one `.gscore` file: the movements of a sonata, a
+set of studies, a book of songs. Each is a score of its own, with its own
+title, staves, key and meter, and the file keeps them in order. Gscore calls
+them the movements of a work.
 
-<span class="menu-path">File → Save tabs together…</span> saves scores that
-are open in tabs as the movements of one work, in one `.gscore`. The window
-lists what is open: the movements that came out of the same file are ticked,
-in their order, and anything else open is there to be added. Tick the ones
-that belong, move them into order with the arrows, and save. From then on
-they are the movements of that file: saving any one of them saves the whole
-work, and a movement whose tab is closed is kept as the file has it.
+**To make one**, have each score open in a tab of its own, then save the tabs
+together:
+
+1. Write or open the first score.
+2. Choose <span class="menu-path">File → New score…</span> or
+   <span class="menu-path">File → Open…</span> for the next one. A score
+   brought in while another is open, and has something in it, opens in a new
+   tab beside it.
+3. Choose <span class="menu-path">File → Save tabs together…</span>, tick the
+   scores that belong to the work, put them in order with the arrows, and
+   save. The score in front is ticked to begin with; the others are listed
+   under it.
+
+<figure class="shot">
+<img src="images/book-tabs.png" alt="The Gscore window with two tabs under
+the menu bar, one for each of two songs. The second tab is in front and shows
+its score.">
+<figcaption><b>Two scores, two tabs.</b> Each is still a score by itself,
+until they are saved together.</figcaption>
+</figure>
+
+<figure class="shot">
+<img src="images/dialog-together.png" alt="The Save tabs together window,
+listing the two open scores, both ticked, each with an up and a down arrow,
+and Cancel and Save buttons.">
+<figcaption><b>File → Save tabs together.</b> The scores ticked become the
+movements of one file, in the order listed.</figcaption>
+</figure>
+
+The window lists what is open. The movements that came out of the same file
+are ticked already, in their order, and anything else open is listed under
+them, to be added. From then on the scores ticked are the movements of that
+file: each tab is named for its movement, saving any one of them saves the
+whole work, and a movement whose tab is closed is kept as the file has it.
+
+**To add a score later**, open or start it in a new tab the same way. Then go
+back to a tab that is one of the work's movements and choose
+<span class="menu-path">File → Save tabs together…</span> from there: the
+movements are ticked and the new score is listed under them. Tick it, move it
+to its place, and save; the work's own file is the one offered, and saving
+there replaces it with the longer work. Asked from the new tab instead, the
+window starts with that score alone ticked and offers a file named for it. A
+new tab is not part of the work until this is done: until then it is a score
+by itself.
+
+**Opening such a file**, Gscore asks how: each movement in a tab of its own,
+named for the movement, or one under another in one tab, the way a book of
+tunes is. It can be told to do the same every time;
+<span class="menu-path">File → Settings…</span> changes the answer, back to
+being asked included. A Dorico project of several flows is opened the same
+two ways. A book of tunes — an ABC file — is always one document.
+
+<figure class="shot">
+<img src="images/dialog-movements.png" alt="A window headed This file holds 2
+movements, with two choices, Each in a tab of its own, and One under another
+in this tab, a box to tick to do this every time without asking, and an Open
+button.">
+<figcaption><b>Opening a file of several movements.</b> In tabs, or all down
+one page.</figcaption>
+</figure>
 
 Saving together is something asked for, not what saving does.
 <span class="menu-path">File → Save as…</span> in any one tab still saves
