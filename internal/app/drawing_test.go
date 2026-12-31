@@ -110,3 +110,33 @@ func TestADrawingIsRestyled(t *testing.T) {
 		}
 	}
 }
+
+// A drawing beside the staff is kept as one in the margin, moved across by
+// spaces and not by bars, and still one in the margin after its line is
+// changed.
+func TestADrawingInTheMargin(t *testing.T) {
+	h := newHarness(t)
+	h.bars(2)
+	h.postBody("/api/drawing?op=add&part=0&measure=0",
+		`{"shape":"rect","margin":true,"points":[{"x":-9,"y":-1},{"x":-3,"y":3}]}`)
+	d := h.app.score.Parts[0].Measures[0].Drawings[0]
+	if !d.Margin {
+		t.Fatalf("kept as %+v, not in the margin", d)
+	}
+	h.post("/api/drawing?op=move&part=0&measure=0&index=0&dx=0.02&spaces=1.5&dy=-0.5")
+	d = h.app.score.Parts[0].Measures[0].Drawings[0]
+	if d.Points[0].X != -7.5 || d.Points[1].X != -1.5 || d.Points[0].Y != -1.5 {
+		t.Errorf("moved to %+v, want a space and a half across", d.Points)
+	}
+	if msg := h.postFails("/api/drawing?op=move&part=0&measure=0&index=0&dx=0.02&dy=0"); msg == "" {
+		t.Error("moved across by bars, which a drawing in the margin is not measured in")
+	}
+	h.postBody("/api/drawing?op=style&part=0&measure=0&index=0", `{"stroke":"dashed","colour":"#cc0000"}`)
+	d = h.app.score.Parts[0].Measures[0].Drawings[0]
+	if !d.Margin || d.Colour != "#cc0000" {
+		t.Errorf("after changing its line: %+v", d)
+	}
+	if svg := h.get("/score.svg"); !strings.Contains(svg, `data-drawing="0:0:0"`) {
+		t.Error("the box is not on the page")
+	}
+}

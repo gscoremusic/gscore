@@ -1019,6 +1019,7 @@ const MESSAGES = {
   "Tuplet bracket thickness": "Épaisseur du crochet de n-olet",
   "Space between staves": "Espace entre les portées",
   "Space between systems": "Espace entre les systèmes",
+  "Room left of the staves": "Place à gauche des portées",
   "Key, time and tempo": "Tonalité, mesure et tempo",
   "Cover and notes": "Couverture et notes",
   "Bracket": "Accolade",

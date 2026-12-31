@@ -675,6 +675,20 @@ so it stays on the same music when the bars are spaced differently, is saved
 in the `.gscore` file, prints in the PDF, and comes back with
 <kbd>⌘Z</kbd> like any other change.
 
+**Beside the staves.** A drawing may also be started in the margin to the left
+of a staff — where a box round a word to the players goes, with an arrow to
+each staff it is about. Start it left of the staff's first bar; an arrow begun
+there can end on the staff. Such a drawing belongs to the staff it is beside
+and is measured in staff spaces from where that staff's lines begin, so it
+keeps its size and its place whatever is written in the first bar. It is
+picked up, moved, restyled, saved and printed like any other.
+
+The names of the staves stand in that margin too. For more room,
+<span class="menu-path">File → Page setup…</span> has **Room left of the
+staves**: so many staff spaces kept blank at the left of every system, outside
+the names, with the staves starting that much further in. Drawings beside the
+staves move with them.
+
 ## Staves and parts
 
 <span class="menu-path">Score → Score setup…</span> is the fast start: pick
@@ -890,7 +904,10 @@ last chose, and choosing it again stops it.
 
 <span class="menu-path">File → Page setup…</span> sets the paper, and it is
 kept with the score, because the paper decides how wide a system may be and so
-how the music is laid out — not only how it is printed.
+how the music is laid out — not only how it is printed. Under **Layout** in
+the same window are the most bars to a line, the space between staves and
+between systems, and the room kept blank to the left of the staves, for
+[drawings beside them](#drawing-on-the-score).
 
 <span class="menu-path">Score → Engraving…</span> is every spacing the
 engraver uses, in staff spaces, each with a picture showing in red the

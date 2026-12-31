@@ -75,11 +75,20 @@ func (e *engraver) drawDrawings() {
 			place := func(pt model.DrawPoint) (float64, float64) {
 				return barX(bars, home, pi, mi, pt.X), home.StaffTop + pt.Y
 			}
+			// One drawn in the margin is measured from where the staff's
+			// lines begin, in staff spaces: see model.Drawing.Margin.
+			margin := func(pt model.DrawPoint) (float64, float64) {
+				return home.StaffLeft + pt.X, home.StaffTop + pt.Y
+			}
 			for di, d := range m.Drawings {
 				if !d.Valid() {
 					continue
 				}
-				e.drawOne(d, place, fmt.Sprintf("%d:%d:%d", pi, mi, di))
+				at := place
+				if d.Margin {
+					at = margin
+				}
+				e.drawOne(d, at, fmt.Sprintf("%d:%d:%d", pi, mi, di))
 			}
 		}
 	}

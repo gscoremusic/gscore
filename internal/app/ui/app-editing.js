@@ -2356,7 +2356,7 @@ async function pageSetupDialog() {
   // hint inside it.
   const layout = await readLayout();
   const layoutBox = { barsPerLine: "#ps-bars", staffGap: "#ps-staffgap",
-    systemGap: "#ps-systemgap" };
+    systemGap: "#ps-systemgap", leftRoom: "#ps-leftroom" };
   for (const [name, sel] of Object.entries(layoutBox)) {
     const k = layout.knobs[name];
     const box = $(sel);

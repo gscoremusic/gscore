@@ -82,6 +82,17 @@ func (a *App) changeDrawing(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		// One in the margin is measured across in staff spaces, not in
+		// bars, and is moved by so many of those.
+		if d.Margin {
+			across, err := strconv.ParseFloat(q.Get("spaces"), 64)
+			if err != nil || math.IsNaN(across) || math.Abs(across) > 1000 {
+				http.Error(w, "how far across, in spaces? This drawing is in the margin",
+					http.StatusBadRequest)
+				return
+			}
+			dx = across
+		}
 		for i := range d.Points {
 			d.Points[i].X += dx
 			d.Points[i].Y += dy

@@ -3823,12 +3823,17 @@ paths:
         `taper`, `thick`, `arrowStart`, `arrowEnd`, `fill`, `fillColour`,
         `transparency`, `colour` in the body — and never its shape or points.
         `move` moves every point of one drawing `dx` bars across and `dy`
-        staff spaces down. `remove` takes one drawing off a bar by its place
+        staff spaces down. A drawing with `margin` set is beside its staff,
+        in the margin to the left of it: its points are measured across in
+        staff spaces from where the staff's lines begin on the system the bar
+        is on, negative to the left, and `move` takes `spaces` for how far
+        across instead of `dx`. `remove` takes one drawing off a bar by its place
         in the bar's list.
         `clear` takes every drawing off the bars named.
       parameters:
         - { name: op, in: query, required: true, schema: { type: string, enum: [add, style, move, remove, clear] } }
         - { name: dx, in: query, description: "Bars across, for `move`.", schema: { type: number } }
+        - { name: spaces, in: query, description: "Staff spaces across, for `move` of a drawing in the margin.", schema: { type: number } }
         - { name: dy, in: query, description: "Staff spaces down, for `move`.", schema: { type: number } }
         - $ref: "#/components/parameters/part"
         - $ref: "#/components/parameters/measure"
@@ -3854,6 +3859,7 @@ paths:
                 fillColour: { type: string, description: "#rgb or #rrggbb." }
                 transparency: { type: number, minimum: 0, maximum: 1 }
                 colour: { type: string, description: "#rgb or #rrggbb." }
+                margin: { type: boolean, description: "Beside the staff: x is in staff spaces from where the staff's lines begin." }
       responses:
         "200":
           description: Where the drawing went, or how many were taken away.

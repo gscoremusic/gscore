@@ -249,3 +249,87 @@ func TestAGrowingWaveOpensOut(t *testing.T) {
 		t.Errorf("swings %.2f at the start and %.2f at the end", a, b)
 	}
 }
+
+// A drawing in the margin is measured from where the staff's lines begin,
+// in staff spaces, and not in bars: a box beside the staff stays the size
+// it was drawn and where it was drawn when notes are written into the
+// first bar and widen it.
+func TestADrawingInTheMarginIsMeasuredFromTheStaff(t *testing.T) {
+	box := model.Drawing{Shape: model.DrawRect, Margin: true,
+		Points: []model.DrawPoint{{X: -9, Y: -1}, {X: -3, Y: 3}}}
+	arrow := model.Drawing{Shape: model.DrawLine, Margin: true, ArrowEnd: true,
+		Points: []model.DrawPoint{{X: -3, Y: 1}, {X: -0.5, Y: 2}}}
+	s := twoBars(box, arrow)
+	lay := Engrave(s, DefaultOptions())
+	home := hitOf(lay, 0)
+	if home.StaffLeft <= 0 || home.StaffLeft > home.XMin {
+		t.Fatalf("the staff begins at %.2f, its first bar at %.2f", home.StaffLeft, home.XMin)
+	}
+	edges := func(lay *Layout, id string) (lo, hi float64) {
+		lo, hi = math.Inf(1), math.Inf(-1)
+		for _, sh := range lay.Shapes {
+			if sh.ID != id {
+				continue
+			}
+			for _, x := range sh.X {
+				lo, hi = math.Min(lo, x), math.Max(hi, x)
+			}
+		}
+		return lo, hi
+	}
+	lo, hi := edges(lay, "0:0:0")
+	if math.Abs(lo-(home.StaffLeft-9)) > 1e-9 || math.Abs(hi-(home.StaffLeft-3)) > 1e-9 {
+		t.Errorf("the box runs %.2f to %.2f, want %.2f to %.2f",
+			lo, hi, home.StaffLeft-9, home.StaffLeft-3)
+	}
+	if _, tip := edges(lay, "0:0:1"); tip >= home.StaffLeft {
+		t.Errorf("the arrow ends at %.2f, past where the staff begins at %.2f", tip, home.StaffLeft)
+	}
+
+	// Sixteen notes in the first bar make it wider; the box does not move.
+	sx := model.Duration{Num: 1, Den: 16}
+	var many []model.Element
+	for i := 0; i < 16; i++ {
+		many = append(many, &model.Note{Pitch: model.Pitch{Step: model.StepC, Octave: 5}, Dur: sx})
+	}
+	s.Parts[0].Measures[0].Voices[0].Elements = many
+	wide := Engrave(s, DefaultOptions())
+	if w := hitOf(wide, 0); w.XMax-w.XMin <= home.XMax-home.XMin {
+		t.Fatalf("the bar did not widen: %.2f then %.2f", home.XMax-home.XMin, w.XMax-w.XMin)
+	}
+	lo2, hi2 := edges(wide, "0:0:0")
+	left := hitOf(wide, 0).StaffLeft
+	if math.Abs((lo2-left)-(lo-home.StaffLeft)) > 1e-9 || math.Abs((hi2-lo2)-(hi-lo)) > 1e-9 {
+		t.Errorf("the box moved or changed size: %.2f–%.2f from the staff at %.2f, was %.2f–%.2f from %.2f",
+			lo2, hi2, left, lo, hi, home.StaffLeft)
+	}
+}
+
+// Room asked for to the left of the staves moves every staff in by that
+// much and leaves the room blank, and a drawing in the margin goes with
+// the staff it is beside.
+func TestRoomLeftOfTheStavesMovesThemIn(t *testing.T) {
+	box := model.Drawing{Shape: model.DrawRect, Margin: true,
+		Points: []model.DrawPoint{{X: -9, Y: -1}, {X: -3, Y: 3}}}
+	s := twoBars(box)
+	plain := Engrave(s, DefaultOptions())
+	opt := DefaultOptions()
+	opt.Spacings.LeftRoom = 12
+	roomy := Engrave(s, opt)
+	was, now := hitOf(plain, 0), hitOf(roomy, 0)
+	if math.Abs(now.StaffLeft-was.StaffLeft-12) > 1e-9 || math.Abs(now.XMin-was.XMin-12) > 1e-9 {
+		t.Errorf("the staff begins at %.2f and its first bar at %.2f, were %.2f and %.2f: want twelve spaces further in",
+			now.StaffLeft, now.XMin, was.StaffLeft, was.XMin)
+	}
+	if len(plain.Shapes) == 0 || len(roomy.Shapes) != len(plain.Shapes) {
+		t.Fatalf("%d shapes, then %d", len(plain.Shapes), len(roomy.Shapes))
+	}
+	if d := roomy.Shapes[0].X[0] - plain.Shapes[0].X[0]; math.Abs(d-12) > 1e-9 {
+		t.Errorf("the box moved %.2f, want twelve with its staff", d)
+	}
+	// And the score may ask for it itself, by the name a file keeps it under.
+	s.Engraving = map[string]float64{"leftRoom": 12}
+	if got := hitOf(Engrave(s, DefaultOptions()), 0).StaffLeft; math.Abs(got-now.StaffLeft) > 1e-9 {
+		t.Errorf("asked for by the score, the staff begins at %.2f, want %.2f", got, now.StaffLeft)
+	}
+}

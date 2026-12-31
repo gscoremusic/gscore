@@ -1205,6 +1205,27 @@ func TestADrawingSurvivesARoundTrip(t *testing.T) {
 	}
 }
 
+// A drawing beside the staff comes back as one in the margin, measured in
+// spaces from the staff and not in bars, and with it the room the score
+// keeps to the left of its staves for such drawings.
+func TestADrawingInTheMarginSurvivesARoundTrip(t *testing.T) {
+	s := model.NewScore()
+	d := model.Drawing{Shape: model.DrawRect, Margin: true,
+		Points: []model.DrawPoint{{X: -9, Y: -1}, {X: -3, Y: 3}}}
+	arrow := model.Drawing{Shape: model.DrawLine, Margin: true, ArrowEnd: true,
+		Points: []model.DrawPoint{{X: -3, Y: 1}, {X: -0.5, Y: 2}}}
+	s.Parts[0].Measures[0].Drawings = []model.Drawing{d, arrow}
+	s.Engraving = map[string]float64{"leftRoom": 12}
+	back := roundTrip(t, s)
+	got := back.Parts[0].Measures[0].Drawings
+	if len(got) != 2 || !reflect.DeepEqual(got[0], d) || !reflect.DeepEqual(got[1], arrow) {
+		t.Errorf("came back as %+v", got)
+	}
+	if back.Engraving["leftRoom"] != 12 {
+		t.Errorf("the room left of the staves came back as %v", back.Engraving)
+	}
+}
+
 // A chord split between two staves keeps each note on the staff it was
 // written on. The notes of a chord were saved with their pitches and none
 // of their own marks, and one chord with a stem through both hands' staves

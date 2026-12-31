@@ -61,6 +61,18 @@ type Drawing struct {
 	// Colour is a CSS colour, empty for the ink of the page. A red circle
 	// is half of what a rehearsal mark in pencil is for.
 	Colour string `json:"colour,omitempty"`
+
+	// Margin says the drawing is in the room to the left of its staff,
+	// where the staff's name is: a box round a word to the player, an
+	// arrow from it to the staff it is about.
+	//
+	// Its points are then measured across in staff spaces from where the
+	// staff's lines begin, on the system its bar is on — negative to the
+	// left of them — and not in bars. There is no bar out there to be so
+	// far along, and measured by the width of the first bar of the line a
+	// box drawn there grew and shrank every time a note was written in
+	// that bar.
+	Margin bool `json:"margin,omitempty"`
 }
 
 // DrawPoint is one point of a drawing.

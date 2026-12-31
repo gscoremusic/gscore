@@ -488,11 +488,12 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 		e.lay.Hits = append(e.lay.Hits, Hit{
 			Part: e.partIndex, Measure: b.index,
 			XMin: start, XMax: x, StaffTop: e.y, StaffHeight: e.staffH(),
-			Clef:   e.clef.String(),
-			Fifths: part.KeyAt(b.index).Fifths,
-			Beats:  part.TimeAt(b.index).Beats,
-			Full:   barIsFull(part, b),
-			Repeat: b.m.Repeat,
+			StaffLeft: e.staffLeft,
+			Clef:      e.clef.String(),
+			Fifths:    part.KeyAt(b.index).Fifths,
+			Beats:     part.TimeAt(b.index).Beats,
+			Full:      barIsFull(part, b),
+			Repeat:    b.m.Repeat,
 		})
 		return end
 	}
@@ -634,6 +635,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 	hit := Hit{
 		Part: e.partIndex, Measure: b.index,
 		XMin: start, XMax: reach, StaffTop: e.y,
+		StaffLeft:   e.staffLeft,
 		StaffHeight: e.staffH(),
 		Clef:        e.clef.String(),
 		KeyChange:   b.m.Key != nil,

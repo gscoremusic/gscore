@@ -780,6 +780,10 @@ type Hit struct {
 	// StaffTop is the y of the staff's top line; a click's distance below it
 	// gives the staff step, and the clef turns that into a pitch.
 	StaffTop float64 `json:"staffTop"`
+	// StaffLeft is the x where this staff's lines begin on the system the
+	// bar is on, after the names and the bracket: what a drawing in the
+	// margin is measured from. See model.Drawing.Margin.
+	StaffLeft float64 `json:"staffLeft"`
 	// StaffHeight is from that line to the bottom one. A staff of pitches
 	// is four spaces; a tablature is as many as its strings need, set
 	// further apart. Anything drawing a box round a staff has to be told
@@ -1553,6 +1557,8 @@ type engraver struct {
 	gaps gapView
 	// partIndex is whose staff is being drawn, for the hit regions.
 	partIndex int
+	// staffLeft is where the staves of the system being drawn begin.
+	staffLeft float64
 	// staffMirrors says the staff being drawn shows another staff's music
 	// rather than holding its own, so that what belongs over the pair and
 	// not over each half of it is written once. See waitChord.
@@ -3690,7 +3696,9 @@ func metronomeGlyph(d model.Duration) (string, int) {
 // right and the clefs stayed where they were, printed through the brace.
 // Anything that takes room in front of the staves belongs here, once.
 func (e *engraver) leadWidth(parts []*model.Part, first bool) float64 {
-	w := e.labelWidth(parts, first)
+	// The room a score keeps clear to the left of its staves comes first,
+	// outside the names: see Spacings.LeftRoom.
+	w := e.opt.Spacings.LeftRoom + e.labelWidth(parts, first)
 	if len(e.score.Groups) > 0 {
 		// The one column a score without nesting takes, and then the
 		// extra the nesting needs: a brace inside a bracket stands in
@@ -5131,6 +5139,10 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 
 	// Which staves say the rehearsal letter again, besides the top one.
 	repeatOn := e.markRepeatStaves()
+
+	// Where every staff of this system begins, for the bars to say: a
+	// drawing in the margin is measured from it.
+	e.staffLeft = left + lead
 
 	for pi, p := range parts {
 		// The letter again, over the top staff of this family. Queued

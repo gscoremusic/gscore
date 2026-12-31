@@ -82,6 +82,14 @@ type Spacings struct {
 	StaffGap  float64
 	SystemGap float64
 
+	// LeftRoom is blank room kept to the left of every system, outside the
+	// staves' names and their bracket: the staves begin that much further
+	// in, on every line. None unless a score asks for it. It is where a box
+	// of words to the players goes, with arrows to the staves it is about
+	// — see model.Drawing.Margin — and such a box wants more room than the
+	// names leave.
+	LeftRoom float64
+
 	// VoltaHook is how far the ends of a repeat's bracket turn down, and
 	// VoltaGap the air between the bracket and whatever is under it.
 	//

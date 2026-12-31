@@ -481,6 +481,52 @@ function drawBarAt(p, music = false) {
   return best;
 }
 
+// rowStart is where the music of a bar's row begins: the start of the first
+// bar on that staff of that system. Left of it are the clef, the bracket
+// and the staff's name — the margin.
+function rowStart(h) {
+  let first = h;
+  for (const o of allBars()) {
+    if (sameRow(o, h) && o.x0 < first.x0) first = o;
+  }
+  return { first, x: barSpan(first)[0] };
+}
+
+// marginBarAt is the bar a drawing begun in the margin belongs to: the
+// first bar of the staff the point is beside, on the nearest staff. Null
+// where the point is not left of any staff's music.
+//
+// A drawing could only be begun over a bar, so the room beside the staves
+// — where a box round a word to the player goes, with an arrow to the
+// staff it is about — could be drawn into from a bar and never started in.
+function marginBarAt(p) {
+  if (!p) return null;
+  let best = null;
+  let bestD = Infinity;
+  const seen = new Set();
+  for (const h of drawBars()) {
+    const key = h.part + ":" + h.staffTop.toFixed(2);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const { first, x } = rowStart(h);
+    if (first.ahead || p.x >= x) continue;
+    const bottom = first.staffTop + staffHeightOf(first);
+    const d = p.y < first.staffTop ? first.staffTop - p.y : Math.max(0, p.y - bottom);
+    if (d < bestD) {
+      best = first;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+// toMargin turns a point on the page into one measured from where the
+// staff's lines begin: across in staff spaces, as a drawing in the margin
+// is kept. See model.Drawing.Margin.
+function toMargin(home, p) {
+  return { x: p.x - (home.staffLeft || 0), y: p.y - home.staffTop };
+}
+
 // toBars turns a point on the page into one measured from the bar the
 // drawing belongs to.
 function toBars(home, p) {
@@ -508,7 +554,17 @@ function toBars(home, p) {
 // gridPoint is the nearest place on the grid: the nearest half beat across
 // and the nearest half space down.
 function gridPoint(p, home) {
-  const h = drawBarAt(p) || home;
+  const over = drawBarAt(p);
+  // In the margin there are no beats to be on: half a space each way,
+  // counted from where the staff's lines begin.
+  if (!over && home && p.x < rowStart(home).x) {
+    const left = home.staffLeft || 0;
+    return {
+      x: left + Math.round((p.x - left) * 2) / 2,
+      y: home.staffTop + Math.round((p.y - home.staffTop) * 2) / 2,
+    };
+  }
+  const h = over || home;
   if (!h) return p;
   const [a, b] = barSpan(h);
   const n = Math.max(1, h.beats || 4) * 2;
@@ -649,15 +705,17 @@ async function drawDown(e) {
     return;
   }
 
-  const home = drawBarAt(raw, true);
+  // Over a bar, or in the margin beside a staff: see marginBarAt.
+  const beside = drawBarAt(raw, true) ? null : marginBarAt(raw);
+  const home = beside || drawBarAt(raw, true);
   if (!home) {
-    status("Start a drawing over a bar");
+    status("Start a drawing over a bar, or beside a staff");
     return;
   }
   // Drawing the next one puts the last one down.
   if (drawMode.picked) pickDrawing(null);
   const p = placePoint(raw, e, home);
-  drawMode.live = { home, points: [p, { ...p }], down: true, centre: false };
+  drawMode.live = { home, margin: !!beside, points: [p, { ...p }], down: true, centre: false };
   drawMode.hover = home;
   drawGrid();
   drawPreview();
@@ -778,10 +836,11 @@ function drawingOf(live) {
   const d = {
     shape: tool === "arrow" ? "line" : tool,
     points: points.map((p) => {
-      const q = toBars(live.home, p);
+      const q = live.margin ? toMargin(live.home, p) : toBars(live.home, p);
       return { x: Math.round(q.x * 10000) / 10000, y: Math.round(q.y * 1000) / 1000 };
     }),
   };
+  if (live.margin) d.margin = true;
   if (drawMode.stroke) d.stroke = drawMode.stroke;
   if (drawMode.taper && !drawClosed(tool)) d.taper = drawMode.taper;
   if (drawMode.thick) d.thick = true;
@@ -991,6 +1050,9 @@ async function flushNudge() {
     op: "move", part, measure, index,
     dx: String(Math.round((dx / ((b - a) || 1)) * 1e5) / 1e5),
     dy: String(dy),
+    // And in spaces, which is how one drawn in the margin is kept: the
+    // server knows which it is.
+    spaces: String(dx),
   });
   const res = await fetch("/api/drawing?" + q.toString(), { method: "POST" });
   if (!res.ok) tellRefusal("Could not move it: " + (await res.text()).trim());
