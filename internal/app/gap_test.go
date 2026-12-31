@@ -20,6 +20,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -148,7 +149,9 @@ func TestClosingGapsOverAndOverClosesThemAll(t *testing.T) {
 	if got, want := altoLine(h), "1/4 1/4 1/4 1/4 | 1/4 | 1/4 | "; !strings.HasPrefix(got, want) {
 		t.Errorf("with every gap closed the alto reads %q, want %q", got, want)
 	}
-	if said := h.postFails("/api/closegap?part=0&measure=0"); !strings.Contains(said, "no gap") {
+	// What is left is the bar the music stops in, a beat short, with
+	// nothing after it to bring back.
+	if said := h.postFails("/api/closegap?part=0&measure=0"); !strings.Contains(said, "nothing comes after it") {
 		t.Errorf("with nothing left to close it said %q", said)
 	}
 }
@@ -172,5 +175,34 @@ func TestAGapThatIsNotThereIsNotClosed(t *testing.T) {
 	}})
 	if said := h.postFails("/api/closegap?part=0&measure=0"); !strings.Contains(said, "second voice") {
 		t.Errorf("a staff of two voices was refused with %q", said)
+	}
+}
+
+// The bar a staff's music stops in can be short with nothing after it. That
+// is not something to close — there is no music to bring back — and the
+// answer says so. It used to say the staff had no gap, to somebody looking
+// at a last bar a beat short of its repeat sign.
+func TestTheShortBarAtTheEndIsNotClosedAndSaysWhy(t *testing.T) {
+	h := gapped(t)
+	alto := h.app.score.Parts[0]
+	last := h.app.score.MeasureCount() - 1
+	alto.Measures[last].Voices[0].Elements = []model.Element{
+		&model.Note{Pitch: model.Pitch{Step: model.StepA, Octave: 4}, Dur: model.Duration{Num: 1, Den: 16}},
+	}
+	h.app.score.Regrid()
+	said := h.postFails(fmt.Sprintf("/api/closegap?part=0&measure=%d", last))
+	if !strings.Contains(said, "nothing comes after it") {
+		t.Errorf("a staff short in its last bar was refused with %q", said)
+	}
+	// And it is drawn: time is missing there, at the end of the piece.
+	lay := engrave.Engrave(h.app.score, h.app.engraving())
+	shown := false
+	for _, g := range lay.Gaps {
+		if g.Part == 0 && g.Measure == last {
+			shown = true
+		}
+	}
+	if !shown {
+		t.Errorf("the short last bar has no red rest: %+v", lay.Gaps)
 	}
 }

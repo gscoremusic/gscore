@@ -8217,6 +8217,14 @@ func (a *App) handleCloseGap(w http.ResponseWriter, r *http.Request) {
 		if measIdx > 0 {
 			said = "this staff has no gap from this bar on"
 		}
+		// The bar its music stops in may still be short, and somebody
+		// looking at that bar is right that something is missing. There
+		// is nothing after it to bring back, which is all this does —
+		// and "no gap" said to them was simply untrue.
+		if _, short := a.score.ShortAtEnd(p); short {
+			said = "the last bar of this staff's music is short, but nothing comes " +
+				"after it to bring back. Write the notes that are missing there"
+		}
 		http.Error(w, said, http.StatusBadRequest)
 		return
 	}

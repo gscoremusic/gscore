@@ -788,7 +788,13 @@ type Gap struct {
 	Dur Duration
 }
 
-// Gaps finds the gaps in a staff's first voice, in order.
+// Gaps finds the gaps in a staff's first voice, in order, for showing.
+//
+// And with them the last bar of the piece, where the staff's music stops
+// short of the final barline. Nothing comes after that to be late, and
+// CloseGap has nothing to bring back; but it is time missing all the same,
+// and at the end of the piece nobody is still on their way to writing it
+// in a later bar.
 func (s *Score) Gaps(p *Part) []Gap {
 	if !s.Polymetric() {
 		return nil
@@ -799,12 +805,15 @@ func (s *Score) Gaps(p *Part) []Gap {
 			last = i
 		}
 	}
-	if last < 1 {
+	if last < 0 {
 		return nil
 	}
 	edges := s.ColumnEdges(last + 1)
 	var out []Gap
-	for i := 0; i < last; i++ {
+	for i := 0; i <= last; i++ {
+		if i == last && last != s.MeasureCount()-1 {
+			break
+		}
 		els := firstVoice(p.Measures[i])
 		if len(els) == 0 {
 			continue
@@ -818,6 +827,29 @@ func (s *Score) Gaps(p *Part) []Gap {
 		}
 	}
 	return out
+}
+
+// ShortAtEnd is the bar a staff's music stops in, where that bar holds
+// less than it lasts: the gap with nothing after it.
+func (s *Score) ShortAtEnd(p *Part) (Gap, bool) {
+	if !s.Polymetric() {
+		return Gap{}, false
+	}
+	last := -1
+	for i, m := range p.Measures {
+		if len(firstVoice(m)) > 0 {
+			last = i
+		}
+	}
+	if last < 0 {
+		return Gap{}, false
+	}
+	edges := s.ColumnEdges(last + 1)
+	short := edges[last+1].Sub(edges[last])
+	for _, el := range firstVoice(p.Measures[last]) {
+		short = short.Sub(el.Duration())
+	}
+	return Gap{Measure: last, Dur: short}, short.Num > 0
 }
 
 func firstVoice(m *Measure) []Element {

@@ -4039,8 +4039,9 @@ paths:
         first one at or after the bar given, or the empty bars that bar is
         one of: the music after it moves back to where the silence began, as
         far as the next silence, which grows by as much. Refused in a score
-        of one meter, on a staff with no gap, and where a second voice
-        follows the gap.
+        of one meter, on a staff with no gap, where the only short bar is
+        the one the staff's music stops in, and where a second voice follows
+        the gap.
       parameters:
         - $ref: "#/components/parameters/part"
         - $ref: "#/components/parameters/measure"

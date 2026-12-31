@@ -738,7 +738,9 @@ command closes the next one on that staff. The music moves as far as the next
 gap and no further, so what was already in place after that stays in place and
 that gap grows by as much; choose the command again to close it in turn, until
 the staff has none left. Empty bars with music after them are closed the same
-way. A staff with a second voice after the gap is left alone, since only the
+way. A red rest in the last bar of the piece is time missing at the very end:
+there is nothing after it to bring back, so the command leaves it and says so,
+and the notes that are missing are to be written there. A staff with a second voice after the gap is left alone, since only the
 first voice would move.
 
 **Parts** are the separate documents the score is printed as, one per stand.

@@ -267,6 +267,34 @@ func TestAGapIsFoundAndClosed(t *testing.T) {
 	}
 }
 
+// The bar a staff's music stops in is not a gap while there are bars after
+// it still to write, and is one in the last bar of the piece — shown, since
+// time is missing there, though there is nothing after it to bring back.
+func TestTheEndOfTheMusicIsAGapOnlyInTheLastBar(t *testing.T) {
+	s := threeStaves(2)
+	alto := s.Parts[0]
+	s.SetStaffMeter(alto, 0, TimeSignature{Beats: 5, BeatValue: 4})
+	c := func() Element { return &Note{Pitch: Pitch{Step: StepC, Octave: 5}, Dur: quarter} }
+	alto.Measures[0].Voices[0].Elements = []Element{c(), c()}
+	s.Regrid()
+	if got := gapsOf(s, alto); got != "" {
+		t.Errorf("a staff still being written has gaps %q", got)
+	}
+	if g, ok := s.ShortAtEnd(alto); !ok || g.Measure != 0 || g.Dur.Cmp(Duration{Num: 1, Den: 2}) != 0 {
+		t.Errorf("where its music stops it is short by %+v, %v", g, ok)
+	}
+	n := s.MeasureCount()
+	alto.Measures[n-1].Voices[0].Elements = []Element{c()}
+	s.Regrid()
+	t.Logf("%d bars ending at %s; the alto reads %q", n, beats(s), line(alto))
+	if got, want := gapsOf(s, alto), "1:2 3:2"; got != want {
+		t.Errorf("with a note in the last bar the gaps are %q, want %q", got, want)
+	}
+	if _, ok := s.CloseGap(alto, n-1); ok {
+		t.Error("the end of the music was closed, with nothing after it to bring back")
+	}
+}
+
 // A score in one meter has bars that are as long as what is written in
 // them, and no gaps.
 func TestAnOrdinaryScoreHasNoGaps(t *testing.T) {
