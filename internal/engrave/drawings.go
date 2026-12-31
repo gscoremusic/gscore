@@ -14,8 +14,10 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 
 	"github.com/stricaud/gscore/internal/model"
+	"github.com/stricaud/gscore/internal/textmetric"
 )
 
 // Drawings made over the music by hand. See model.Drawing.
@@ -154,6 +156,10 @@ func (e *engraver) drawOne(d model.Drawing, place func(model.DrawPoint) (float64
 	for i, p := range d.Points {
 		pts[i][0], pts[i][1] = place(p)
 	}
+	if d.Shape == model.DrawText {
+		e.drawWords(d, pts[0], id)
+		return
+	}
 	path, closed := outline(d.Shape, pts)
 	if len(path) < 2 {
 		return
@@ -210,6 +216,56 @@ func (e *engraver) drawOne(d model.Drawing, place func(model.DrawPoint) (float64
 	case model.StrokeDotted:
 		e.lay.Shapes[s].Dotted = true
 	}
+}
+
+// Words drawn by hand: how far the first line's baseline is below the top
+// of the words, and how far apart the lines are, both by the type size.
+const (
+	drawTextRise = 0.8
+	drawTextLead = 1.2
+)
+
+// drawWords sets a drawing that is words, its top left corner at at: one
+// text to a line, each naming the drawing, and round them all a box that
+// draws nothing, for the editor to pick them up by.
+func (e *engraver) drawWords(d model.Drawing, at [2]float64, id string) {
+	size := d.Size
+	if size == 0 {
+		size = model.DrawTextSize
+	}
+	lines := strings.Split(strings.ReplaceAll(d.Text, "\r\n", "\n"), "\n")
+	// Blank lines at the end are a Return too many, not a line.
+	for len(lines) > 1 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	style := textmetric.Style{Bold: d.Thick, Italic: d.Italic, Family: d.Face}
+	wide := 0.0
+	for _, line := range lines {
+		wide = math.Max(wide, textmetric.Width(line, size, style))
+	}
+	// Ranged within the width of the longest line, so the words stay
+	// where they were put whichever way their lines are ranged.
+	x, anchor := at[0], "start"
+	switch d.Align {
+	case model.DrawCentred:
+		x, anchor = at[0]+wide/2, "middle"
+	case model.DrawRangedRight:
+		x, anchor = at[0]+wide, "end"
+	}
+	for i, line := range lines {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		e.lay.Texts = append(e.lay.Texts, Text{
+			S: line, X: x, Y: at[1] + size*(drawTextRise+drawTextLead*float64(i)),
+			Size: size, Anchor: anchor, Bold: d.Thick, Italic: d.Italic, Face: d.Face,
+			Colour: d.Colour, Drawing: id,
+		})
+	}
+	high := size * (1 + drawTextLead*float64(len(lines)-1))
+	box := [][2]float64{at, {at[0] + wide, at[1]}, {at[0] + wide, at[1] + high}, {at[0], at[1] + high}}
+	s := e.addShape(box, true, 0, "", "", id)
+	e.lay.Shapes[s].Area = true
 }
 
 func inkOr(c string) string {

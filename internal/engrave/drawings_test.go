@@ -333,3 +333,82 @@ func TestRoomLeftOfTheStavesMovesThemIn(t *testing.T) {
 		t.Errorf("asked for by the score, the staff begins at %.2f, want %.2f", got, now.StaffLeft)
 	}
 }
+
+// Words drawn by hand are set a line to a text, each naming the drawing,
+// from the corner they were put at; round them is a box that draws nothing,
+// for the editor to pick them up by.
+func TestWordsAreSetLineByLine(t *testing.T) {
+	words := model.Drawing{Shape: model.DrawText, Text: "For drums\nsolo only\n", Size: 1.5,
+		Thick: true, Italic: true, Face: model.FontSans, Colour: "#c00",
+		Points: []model.DrawPoint{{X: 0.25, Y: -6}}}
+	s := twoBars(words)
+	lay := Engrave(s, DefaultOptions())
+	home := hitOf(lay, 0)
+	var lines []Text
+	for _, x := range lay.Texts {
+		if x.Drawing == "0:0:0" {
+			lines = append(lines, x)
+		}
+	}
+	if len(lines) != 2 || lines[0].S != "For drums" || lines[1].S != "solo only" {
+		t.Fatalf("set as %+v", lines)
+	}
+	left := home.XMin + 0.25*(home.XMax-home.XMin)
+	for i, l := range lines {
+		if math.Abs(l.X-left) > 1e-9 || l.Anchor != "start" || l.Size != 1.5 ||
+			!l.Bold || !l.Italic || l.Face != model.FontSans || l.Colour != "#c00" {
+			t.Errorf("line %d: %+v", i, l)
+		}
+	}
+	top := home.StaffTop - 6
+	if lines[0].Y <= top || lines[0].Y > top+1.5 || math.Abs(lines[1].Y-lines[0].Y-1.5*drawTextLead) > 1e-9 {
+		t.Errorf("baselines at %.2f and %.2f, under a top at %.2f", lines[0].Y, lines[1].Y, top)
+	}
+	var area *Shape
+	for i := range lay.Shapes {
+		if lay.Shapes[i].ID == "0:0:0" {
+			area = &lay.Shapes[i]
+		}
+	}
+	if area == nil || !area.Area || !area.Closed || area.Thickness != 0 || area.Fill != "" {
+		t.Fatalf("the box to pick them up by: %+v", area)
+	}
+	if area.X[0] != left || area.Y[0] != top || area.X[1] <= left || area.Y[2] < lines[1].Y {
+		t.Errorf("the box runs %v by %v, round words from %.2f, %.2f", area.X, area.Y, left, top)
+	}
+
+	// Ranged right or centred, the lines stay inside the same box.
+	for align, anchor := range map[model.DrawAlign]string{model.DrawCentred: "middle", model.DrawRangedRight: "end"} {
+		words.Align = align
+		lay := Engrave(twoBars(words), DefaultOptions())
+		want := (area.X[0] + area.X[1]) / 2
+		if align == model.DrawRangedRight {
+			want = area.X[1]
+		}
+		for _, x := range lay.Texts {
+			if x.Drawing != "" && (x.Anchor != anchor || math.Abs(x.X-want) > 1e-9) {
+				t.Errorf("%s: a line at %.2f from its %s, want %.2f", align, x.X, x.Anchor, want)
+			}
+		}
+	}
+}
+
+// Words with nothing in them, or set in a way this version does not know,
+// are not a drawing.
+func TestWordsThatCannotBeSetAreNotDrawn(t *testing.T) {
+	at := []model.DrawPoint{{X: 0.5, Y: -4}}
+	for _, d := range []model.Drawing{
+		{Shape: model.DrawText, Text: "  \n ", Points: at},
+		{Shape: model.DrawText, Text: "a", Points: nil},
+		{Shape: model.DrawText, Text: "a", Size: 40, Points: at},
+		{Shape: model.DrawText, Text: "a", Face: "wingdings", Points: at},
+		{Shape: model.DrawText, Text: "a", Align: "justified", Points: at},
+	} {
+		if d.Valid() {
+			t.Errorf("%+v is taken for a drawing", d)
+		}
+	}
+	if !(model.Drawing{Shape: model.DrawText, Text: "a", Points: at}).Valid() {
+		t.Error("one word is not taken for a drawing")
+	}
+}

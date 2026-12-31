@@ -638,6 +638,16 @@ score…</span> does the same.
   triangle): a colour, lines, crossed lines or dots,
   in a colour of its own, and as see-through as you like. A fill is drawn
   under the notes, so a see-through one works as a highlighter.
+- **Words** (the **T**): click where they begin and type, on the page, in
+  the size and face they will have; <kbd>Return</kbd> starts a new line.
+  Click anywhere else, or press <kbd>⌘</kbd> and <kbd>Return</kbd>, to keep
+  them; <kbd>Esc</kbd> gives them up. Under **Words** in the panel are the
+  font (serif, sans or mono), the size, bold, italic, and whether the lines
+  are ranged left, centred or ranged right; the line's colour is theirs too.
+  Those can be chosen before typing, while typing, or for words picked up
+  afterwards. Click words with the **T** in hand to change what they say;
+  emptied, they are taken away. A rectangle drawn round them and an arrow
+  from it make a boxed note to the players.
 - The **pointer**, first in the row, draws nothing: click a drawing with it
   to pick the drawing up. With the pencil put away, clicking a drawing's line
   picks it up too (a click on a note still picks up the note). While a
@@ -697,7 +707,10 @@ family and gives the piano its two staves.
 
 After that, <span class="menu-path">Staff</span> adds, removes, hides,
 reorders, and joins staves with a brace (one instrument) or a bracket (a
-family). **Set instrument…** decides what a staff sounds like and what counts
+family). Staves that carry the same name are named once when they are joined,
+between them, the way a piano's two are: pick up a bar on each (or drag across
+them), then <span class="menu-path">Staff → Join staves</span>.
+**Set instrument…** decides what a staff sounds like and what counts
 as out of its range. **Instrument key…** sets the key the instrument is in by
 itself — in B♭, a major ninth lower — for a part the list does not have in
 that key; only that staff's notes and signature move.

@@ -10,6 +10,8 @@
 
 package model
 
+import "strings"
+
 // Drawing is something somebody drew over the music by hand: a circle
 // round a passage that keeps going wrong, an arrow to where the eye has to
 // go next, a line under the bars that belong together.
@@ -73,7 +75,35 @@ type Drawing struct {
 	// box drawn there grew and shrank every time a note was written in
 	// that bar.
 	Margin bool `json:"margin,omitempty"`
+
+	// Text is the words of a drawing that is words — DrawText — and Size
+	// the size they are set at, in staff spaces, or zero for the usual.
+	// A line break in Text is a new line on the page. Thick sets them
+	// bold and Colour is the colour they are in; nothing else above
+	// applies to words.
+	//
+	// Its one point is the top left corner of the words, however their
+	// lines are ranged.
+	Text string  `json:"text,omitempty"`
+	Size float64 `json:"size,omitempty"`
+	// Face is the family the words are set in: empty for the score's own
+	// serif, FontSans or FontMono. Italic slants them.
+	Face   string `json:"face,omitempty"`
+	Italic bool   `json:"italic,omitempty"`
+	// Align is how lines of different lengths are ranged within the width
+	// of the longest: from the left where it is empty, or DrawCentred or
+	// DrawRangedRight.
+	Align DrawAlign `json:"align,omitempty"`
 }
+
+// DrawAlign is how the lines of words in a drawing are ranged.
+type DrawAlign string
+
+const (
+	DrawRangedLeft  DrawAlign = ""
+	DrawCentred     DrawAlign = "centre"
+	DrawRangedRight DrawAlign = "right"
+)
 
 // DrawPoint is one point of a drawing.
 //
@@ -102,6 +132,18 @@ const (
 	// its first point is where they meet and its second the middle of the
 	// mouth.
 	DrawWedge DrawShape = "wedge"
+	// DrawText is words: a note to the players, written where it is meant.
+	// See Drawing.Text.
+	DrawText DrawShape = "text"
+)
+
+// What words in a drawing may be: so long, and set so small or so large,
+// in staff spaces. DrawTextSize is the size they are set at untold.
+const (
+	DrawTextLimit    = 2000
+	DrawTextSize     = 1.8
+	DrawTextSmallest = 0.5
+	DrawTextLargest  = 12
 )
 
 // DrawStroke is how a drawing's line is drawn.
@@ -149,6 +191,25 @@ func (d Drawing) Valid() bool {
 	switch d.Shape {
 	case DrawArc:
 		need = 3
+	case DrawText:
+		// One point, where the words begin, and words to put there.
+		need = 1
+		if strings.TrimSpace(d.Text) == "" || len(d.Text) > DrawTextLimit {
+			return false
+		}
+		if d.Size != 0 && (d.Size < DrawTextSmallest || d.Size > DrawTextLargest) {
+			return false
+		}
+		switch d.Face {
+		case "", FontSans, FontMono:
+		default:
+			return false
+		}
+		switch d.Align {
+		case DrawRangedLeft, DrawCentred, DrawRangedRight:
+		default:
+			return false
+		}
 	case DrawFreehand, DrawLine, DrawPolyline, DrawRect, DrawEllipse, DrawWedge:
 	default:
 		return false

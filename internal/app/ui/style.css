@@ -4241,6 +4241,23 @@ dialog .templates-card:hover, dialog .templates-card:focus-visible {
 .draw-grid line.half { opacity: .15; }
 .draw-guides .guide { stroke: #e0218a; stroke-width: 1; stroke-dasharray: 4 3; }
 .draw-guides .guide-at { fill: none; stroke: #e0218a; stroke-width: 1.5; }
+/* The box words are typed in, over the page where they will stand: in the
+   face they are drawn in, with nothing round them to push them off the
+   place clicked. */
+.draw-words {
+  position: fixed;
+  z-index: 50;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 1.5px dashed var(--accent);
+  outline-offset: 3px;
+  background: rgba(255, 255, 255, .92);
+  font-family: "Times New Roman", Times, "Liberation Serif", serif;
+  resize: none;
+  overflow: hidden;
+  white-space: pre;
+}
 .draw-picked .picked-box { fill: rgba(47,111,159,.08); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 3; }
 .ruler {
   position: fixed;

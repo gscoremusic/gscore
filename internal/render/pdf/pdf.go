@@ -1052,7 +1052,8 @@ func (r *renderer) drawQuads(top, bottom float64) {
 // music, when fills is set, and everything else otherwise.
 func (r *renderer) drawShapes(top, bottom float64, fills bool) {
 	for _, sh := range r.lay.Shapes {
-		if sh.Beneath != fills || len(sh.X) < 2 {
+		// An area is the editor's, to point at words by: never printed.
+		if sh.Beneath != fills || len(sh.X) < 2 || sh.Area {
 			continue
 		}
 		shown := false

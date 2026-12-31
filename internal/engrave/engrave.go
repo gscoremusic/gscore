@@ -150,6 +150,10 @@ type Text struct {
 	// the score's own: a chord symbol in Petaluma Script. It was measured
 	// in that face, so it has to be drawn in it.
 	Face string `json:"face,omitempty"`
+	// Drawing names the drawing these words are, where they are one made
+	// by hand — see model.DrawText — as Shape.ID names a drawn shape's, so
+	// the editor can pick them up.
+	Drawing string `json:"drawing,omitempty"`
 }
 
 // TextRun is one piece of a line of text, in one style. Size is the type
@@ -206,6 +210,10 @@ type Shape struct {
 	// ID names the drawing this is part of — "part:measure:index" — so the
 	// editor can point at it.
 	ID string
+	// Area is a shape that draws nothing: the box round words drawn by
+	// hand, there for the editor to point at them by — a word is hit only
+	// on the ink of its letters otherwise. Never printed.
+	Area bool `json:"area,omitempty"`
 }
 
 // Curve is a slur or a tie, drawn as a quadratic arc.

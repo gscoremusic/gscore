@@ -2378,6 +2378,13 @@ async function joinStaves(symbol) {
     first: String(first), last: String(last), symbol,
   });
   if (symbol === "brace") p.set("barlines", "1");
+  // Staves that all carry one name are one instrument on several staves,
+  // and joined they are named once, between them, as a piano's two are —
+  // not "Violin" written against each staff of the same violins.
+  if (symbol !== "none") {
+    const names = new Set(parts.slice(first, last + 1).map((x) => (x.name || "").trim()));
+    if (names.size === 1 && [...names][0]) p.set("name", [...names][0]);
+  }
   const res = await fetch("/api/group?" + p.toString(), { method: "POST" });
   if (!res.ok) {
     tellRefusal("Could not join them: " + (await res.text()).trim());

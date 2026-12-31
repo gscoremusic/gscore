@@ -216,6 +216,14 @@ func (a *App) drawingAt(part, measure int, index string) (*model.Drawing, error)
 var drawingLook = map[string]bool{
 	"stroke": true, "taper": true, "thick": true, "arrowStart": true, "arrowEnd": true,
 	"fill": true, "fillColour": true, "transparency": true, "colour": true,
+	// And of words, what they say and how large: they are still the same
+	// words in the same place.
+	"text": true, "size": true, "face": true, "italic": true, "align": true,
+}
+
+// drawingWords is the part of that look only words have.
+var drawingWords = map[string]bool{
+	"text": true, "size": true, "face": true, "italic": true, "align": true,
 }
 
 // restyle gives a drawing the look asked for, field by field, and says
@@ -232,6 +240,9 @@ func restyle(d model.Drawing, look map[string]json.RawMessage) (model.Drawing, e
 	for k, v := range look {
 		if !drawingLook[k] {
 			return d, editError("a drawing's " + k + " is not something to restyle")
+		}
+		if drawingWords[k] && d.Shape != model.DrawText {
+			return d, editError("only words have a " + k)
 		}
 		fields[k] = v
 	}

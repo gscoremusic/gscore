@@ -3822,6 +3822,10 @@ paths:
         line. `style` changes how one drawing is drawn — any of `stroke`,
         `taper`, `thick`, `arrowStart`, `arrowEnd`, `fill`, `fillColour`,
         `transparency`, `colour` in the body — and never its shape or points.
+        A drawing of shape `text` is words: one point, the top left corner of
+        the first line, and `text`, whose line breaks are new lines; `style`
+        may change its `text`, `size`, `face`, `italic` and `align` as well,
+        `thick` sets it bold and `colour` is the colour of the words.
         `move` moves every point of one drawing `dx` bars across and `dy`
         staff spaces down. A drawing with `margin` set is beside its staff,
         in the margin to the left of it: its points are measured across in
@@ -3846,7 +3850,12 @@ paths:
               type: object
               required: [shape, points]
               properties:
-                shape: { type: string, enum: [freehand, line, polyline, arc, rect, ellipse, wedge] }
+                shape: { type: string, enum: [freehand, line, polyline, arc, rect, ellipse, wedge, text] }
+                text: { type: string, description: "The words, for `text`. A line break is a new line." }
+                size: { type: number, description: "Type size of the words in staff spaces, 0.5 to 12; 0 or absent for the usual 1.8." }
+                face: { type: string, enum: ["", sans, mono], description: "The family the words are set in; empty is the score's serif." }
+                italic: { type: boolean }
+                align: { type: string, enum: ["", centre, right], description: "How lines of different lengths are ranged." }
                 points:
                   type: array
                   items: { type: object, properties: { x: { type: number }, y: { type: number } } }

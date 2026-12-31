@@ -1058,6 +1058,21 @@
           <input type="range" id="draw-transparency" min="0" max="95" step="5" value="0">
           <span class="small" id="draw-transparency-value">0%</span>
         </div>
+        <div class="draw-label">Words</div>
+        <div class="draw-row">
+          <select id="draw-text-face" aria-label="Font of the words" title="Font of the words">
+            <option value="">Serif</option>
+            <option value="sans">Sans</option>
+            <option value="mono">Mono</option>
+          </select>
+          <select id="draw-text-size" aria-label="Size of the words" title="Size of the words">
+            <option value="1.2">Small</option>
+            <option value="1.8">Medium</option>
+            <option value="2.6">Large</option>
+            <option value="3.8">Very large</option>
+          </select>
+        </div>
+        <div class="draw-grid" id="draw-words-list"></div>
         <div class="draw-row small">
           <label><input type="checkbox" id="draw-snap" checked> Snap to the grid</label>
           <label><input type="checkbox" id="draw-guides" checked> Guides</label>

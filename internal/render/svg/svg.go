@@ -376,8 +376,14 @@ func Render(w io.Writer, lay *engrave.Layout, opt Options) error {
 			}
 			inner = runs.String()
 		}
-		fmt.Fprintf(&b, `<text class="t" xml:space="preserve" x="%.2f" y="%.2f" font-size="%.2f" text-anchor="%s" style="%s">%s</text>`+"\n",
-			t.X*s, t.Y*s, t.Size*s, anchor, style, inner)
+		// Words drawn by hand say which drawing they are, for the editor
+		// to pick them up by.
+		named := ""
+		if opt.Interactive && t.Drawing != "" {
+			named = fmt.Sprintf(` data-drawing="%s"`, html.EscapeString(t.Drawing))
+		}
+		fmt.Fprintf(&b, `<text class="t" xml:space="preserve" x="%.2f" y="%.2f" font-size="%.2f" text-anchor="%s" style="%s"%s>%s</text>`+"\n",
+			t.X*s, t.Y*s, t.Size*s, anchor, style, named, inner)
 	}
 
 	if !opt.Fragment {
@@ -497,6 +503,17 @@ func writeShapes(b *strings.Builder, lay *engrave.Layout, opt Options, win *Box,
 		}
 		if sh.Closed {
 			d.WriteString(" Z")
+		}
+		// The box round words drawn by hand: nothing to see, and there
+		// only where there is an editor to point with. Filled with no
+		// colour and not with nothing, which is what makes it something a
+		// click lands on.
+		if sh.Area {
+			if opt.Interactive && sh.ID != "" {
+				fmt.Fprintf(b, `<path class="drawn-hit" d="%s" fill="transparent" stroke="none" data-drawing="%s"/>`+"\n",
+					d.String(), html.EscapeString(sh.ID))
+			}
+			continue
 		}
 		fill := "none"
 		if sh.Fill != "" {

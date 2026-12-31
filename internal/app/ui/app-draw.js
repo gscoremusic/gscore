@@ -61,6 +61,17 @@ const drawMode = {
   // Everything a point can come into line with, gathered once per drawing
   // of the score. See alignmentTargets.
   targets: null,
+  // How words are set: their size in staff spaces, their face — nothing
+  // for the score's serif, "sans" or "mono" — slanted or not, and how
+  // their lines are ranged: "" from the left, "centre" or "right". Bold is
+  // the thick pen.
+  textSize: 1.8,
+  textFace: "",
+  italic: false,
+  align: "",
+  // The words being typed: where, for which drawing if they are one
+  // already there, and the box they are typed in. See openWords.
+  words: null,
   // The drawing picked up, by the name it is drawn under — "part:measure:
   // index" — so that Delete can take it away. And eat, the click that
   // picked it up, so the editor does not go on to pick up a note there too.
@@ -84,6 +95,7 @@ const DRAW_TOOLS = [
   ["rect", "Rectangle", '<rect x="3.5" y="5.5" width="14" height="10" rx=".5"/>'],
   ["ellipse", "Ellipse", '<path d="M3 10.5a7.5 5 0 1 0 15 0a7.5 5 0 1 0-15 0"/>'],
   ["wedge", "Wedge", '<path d="M18 5 3 10.5 18 16"/>'],
+  ["text", "Words", '<path d="M4.5 7V5h12v2M10.5 5v11.5M8 16.5h5"/>'],
   ["glasses", "Glasses — watch here", '<circle cx="6.5" cy="12" r="3"/><circle cx="14.5" cy="12" r="3"/>' +
     '<path d="M9.5 11.5q1-1.5 2 0M3.5 11 2 9.5M17.5 11 19 9.5"/>'],
   ["eraser", "Eraser", '<path d="m4 14 7-8 6 5-6 7H7z"/><path d="M7 18h11"/>'],
@@ -94,6 +106,15 @@ const DRAW_PENS = [
   ["thick", "Thick", '<path d="M3 10.5h15" stroke-width="3.2"/>'],
   ["start", "Arrowhead at the start", '<path d="M5 10.5h13"/><path d="M8 7 4 10.5 8 14"/>'],
   ["end", "Arrowhead at the end", '<path d="M3 10.5h13"/><path d="M13 7l4 3.5-4 3.5"/>'],
+];
+
+// How words are set. The pictures are letters and lines of text.
+const DRAW_WORDS = [
+  ["bold", "Bold", '<path d="M6.5 4.5h5a3 3 0 0 1 0 6h-5zM6.5 10.5h6a3 3 0 0 1 0 6h-6z" stroke-width="2.2"/>'],
+  ["italic", "Italic", '<path d="M9 4.5h6M6 16.5h6M12.5 4.5l-4 12"/>'],
+  ["left", "Lines ranged left", '<path d="M3 5.5h15M3 9h9M3 12.5h13M3 16h7"/>'],
+  ["centre", "Lines centred", '<path d="M3 5.5h15M6 9h9M4 12.5h13M7 16h7"/>'],
+  ["right", "Lines ranged right", '<path d="M3 5.5h15M9 9h9M5 12.5h13M11 16h7"/>'],
 ];
 
 const DRAW_STROKES = [
@@ -135,6 +156,7 @@ const DRAW_HINTS = {
   rect: "Drag from corner to corner. Shift for a square, Alt to draw it out from the middle.",
   ellipse: "Drag across it. Shift for a circle, Alt to draw it out from the middle.",
   wedge: "Drag from the point to the mouth. Shift keeps it straight; a fill closes it.",
+  text: "Click where the words begin and type; Return starts a new line. Click elsewhere to keep them, Esc to give them up. Click words to change them.",
   glasses: "Click over or under the bar where everybody has to look.",
   eraser: "Click a drawing, or hold the button down and rub over several.",
 };
@@ -169,6 +191,7 @@ function setupScoreDrawing() {
   buttons($("#draw-stroke-list"), DRAW_STROKES, "stroke");
   buttons($("#draw-taper-list"), DRAW_TAPERS, "taper");
   buttons($("#draw-fill-list"), DRAW_FILLS, "fill");
+  buttons($("#draw-words-list"), DRAW_WORDS, "words");
 
   try {
     drawView.grid = localStorage.getItem("draw:grid") === "1";
@@ -177,6 +200,13 @@ function setupScoreDrawing() {
     /* a private window may refuse; the defaults stand */
   }
 
+  // A button pressed while words are being typed leaves them being typed:
+  // bold is chosen for the words in the box, not for the next ones.
+  panel.addEventListener("mousedown", (e) => {
+    if (drawMode.words && e.target.closest && e.target.closest("button[data-words], button[data-pen]")) {
+      e.preventDefault();
+    }
+  });
   panel.addEventListener("click", (e) => {
     const b = e.target.closest ? e.target.closest("button") : null;
     if (!b || b.classList.contains("pal-head")) return;
@@ -190,6 +220,7 @@ function setupScoreDrawing() {
       // so that setting the panel up for the next shape does not change
       // the last one.
       if (drawMode.picked) pickDrawing(null);
+      void closeWords(true);
       drawMode.tool = b.dataset.tool;
       drawMode.live = null;
       if (!drawMode.on) openDrawTools();
@@ -205,9 +236,20 @@ function setupScoreDrawing() {
       void restylePicked(drawMode.fill
         ? { fill: drawMode.fill, fillColour: drawMode.fillColour }
         : { fill: "" });
+    } else if (b.dataset.words !== undefined) {
+      const w = b.dataset.words;
+      let look;
+      if (w === "bold") look = { thick: (drawMode.thick = !drawMode.thick) };
+      else if (w === "italic") look = { italic: (drawMode.italic = !drawMode.italic) };
+      else look = { align: (drawMode.align = w === "left" ? "" : w) };
+      // Words being typed take it there and then; words picked up are
+      // given it; otherwise it is how the next ones will be set.
+      if (drawMode.words) sizeWords();
+      else void restylePicked(look, true);
     } else if (b.dataset.pen === "thin" || b.dataset.pen === "thick") {
       drawMode.thick = b.dataset.pen === "thick";
-      void restylePicked({ thick: drawMode.thick });
+      if (drawMode.words) sizeWords();
+      else void restylePicked({ thick: drawMode.thick });
     } else if (b.dataset.pen === "start") {
       drawMode.arrowStart = !drawMode.arrowStart;
       void restylePicked({ arrowStart: drawMode.arrowStart });
@@ -243,6 +285,18 @@ function setupScoreDrawing() {
   });
   $("#draw-transparency").addEventListener("change", () => {
     void restylePicked({ transparency: drawMode.transparency });
+  });
+  // A list opened takes the typing box's place, which keeps what was typed
+  // in it; the choice is then given to those words, picked up as they are.
+  $("#draw-text-size").addEventListener("change", (e) => {
+    drawMode.textSize = Number(e.target.value) || 1.8;
+    if (drawMode.words) sizeWords();
+    else void restylePicked({ size: drawMode.textSize }, true);
+  });
+  $("#draw-text-face").addEventListener("change", (e) => {
+    drawMode.textFace = e.target.value;
+    if (drawMode.words) sizeWords();
+    else void restylePicked({ face: drawMode.textFace }, true);
   });
   $("#draw-snap").addEventListener("change", (e) => (drawMode.snap = e.target.checked));
   $("#draw-guides").addEventListener("change", (e) => (drawMode.guides = e.target.checked));
@@ -306,6 +360,9 @@ function setupScoreDrawing() {
   // The grid over the whole score is ruled only where the score can be
   // seen, so it is ruled again as the score moves under it.
   wrap.addEventListener("scroll", () => {
+    // The box the words are typed in stands over the page and does not
+    // move with it: what was typed is kept before it is left behind.
+    if (drawMode.words) void closeWords(true);
     if (drawView.grid || drawView.rulers) laterOverlay();
   }, { passive: true });
   window.addEventListener("resize", () => {
@@ -315,6 +372,20 @@ function setupScoreDrawing() {
   // On the window, so it is heard before the editor's own keys are: Escape
   // here puts the pencil down rather than whatever else Escape does.
   window.addEventListener("keydown", (e) => {
+    // Words being typed: every key is theirs. Escape gives them up, Cmd or
+    // Ctrl with Return keeps them, and the rest is typing — nothing else
+    // in the editor hears it.
+    if (drawMode.words && e.target === drawMode.words.box) {
+      e.stopImmediatePropagation();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        void closeWords(false);
+      } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        void closeWords(true);
+      }
+      return;
+    }
     // A drawing picked up is what Delete is about, not the note the caret
     // happens to be on.
     if (drawMode.picked && (e.key === "Delete" || e.key === "Backspace") && !typingInField(e)) {
@@ -375,6 +446,7 @@ function openDrawTools() {
 }
 
 function closeDrawTools() {
+  void closeWords(true);
   drawMode.on = false;
   drawMode.live = null;
   drawMode.hover = null;
@@ -425,7 +497,13 @@ function showDrawTools() {
   })[b.dataset.pen]);
   $("#draw-transparency-value").textContent = Math.round(drawMode.transparency * 100) + "%";
   document.body.classList.toggle("erasing", drawMode.on && drawMode.tool === "eraser");
-  const placed = !["select", "glasses", "eraser", "freehand"].includes(drawMode.tool);
+  const placed = !["select", "glasses", "eraser", "freehand", "text"].includes(drawMode.tool);
+  on("[data-words]", (b) => ({
+    bold: drawMode.thick, italic: drawMode.italic,
+    left: !drawMode.align, centre: drawMode.align === "centre", right: drawMode.align === "right",
+  })[b.dataset.words]);
+  $("#draw-text-size").value = String(drawMode.textSize);
+  $("#draw-text-face").value = drawMode.textFace;
   $("#draw-hint").textContent = drawMode.on
     ? said(DRAW_HINTS[drawMode.tool] || "") + (placed ? " " + said("Cmd or Ctrl held puts a point anywhere.") : "")
     : said("Pick a tool to draw on the score.");
@@ -692,6 +770,16 @@ async function drawDown(e) {
     await putGlasses(raw);
     return;
   }
+  if (tool === "text") {
+    // A click with words being typed keeps them, and is not also the
+    // start of the next ones.
+    if (drawMode.words) {
+      await closeWords(true);
+      return;
+    }
+    await openWords(e, raw);
+    return;
+  }
 
   const live = drawMode.live;
   // The click that settles an arc's bend, or adds a corner to joined lines.
@@ -884,6 +972,195 @@ async function commitDrawing() {
   pickDrawing(`${live.home.part}:${live.home.measure}:${index}`, false);
 }
 
+// Words: a drawing that is text, typed on the page where it is to stand.
+//
+// Typed in a box put over the page at the place clicked, in the face and at
+// the size the words will be drawn in, so what is typed is seen as it will
+// be. The box is not part of the page: it is fixed over the window, because
+// everything under the pencil is the pencil's and a click inside a box that
+// was part of the page would be taken for the start of a drawing.
+
+// isWords says the drawing so named is words, by how it is on the page.
+function isWords(id) {
+  const svg = currentSVG();
+  return !!(svg && svg.querySelector(`text[data-drawing="${CSS.escape(id)}"]`));
+}
+
+// The faces words may be set in, as a page asks a browser for them: the
+// score's serif, and the two the engraver knows the widths of besides.
+const WORD_FACES = {
+  "": '"Times New Roman", Times, "Liberation Serif", serif',
+  sans: 'Helvetica, Arial, "Liberation Sans", sans-serif',
+  mono: '"Courier New", Courier, "Liberation Mono", monospace',
+};
+
+// wordsLook sets the panel to how words already there are set.
+function wordsLook(d) {
+  drawMode.textSize = d.size || 1.8;
+  drawMode.textFace = d.face || "";
+  drawMode.italic = !!d.italic;
+  drawMode.align = d.align || "";
+}
+
+// wordsStyle is how the words are to be set, as a drawing says it.
+function wordsStyle() {
+  return {
+    size: drawMode.textSize,
+    face: drawMode.textFace,
+    italic: drawMode.italic,
+    align: drawMode.align,
+    thick: drawMode.thick,
+    colour: drawMode.colour && drawMode.colour.toLowerCase() !== "#000000" ? drawMode.colour : "",
+  };
+}
+
+// Resolved once the words last typed have been kept or given up.
+let wordsKept = Promise.resolve();
+
+// sizeWords sets the box to the size and the look the words will have.
+function sizeWords() {
+  const w = drawMode.words;
+  if (!w) return;
+  const px = drawMode.textSize * state.zoom;
+  w.box.style.fontSize = px + "px";
+  w.box.style.lineHeight = px * 1.2 + "px";
+  w.box.style.fontWeight = drawMode.thick ? "bold" : "normal";
+  w.box.style.fontStyle = drawMode.italic ? "italic" : "normal";
+  w.box.style.fontFamily = WORD_FACES[drawMode.textFace] || WORD_FACES[""];
+  w.box.style.textAlign = drawMode.align === "centre" ? "center" : drawMode.align || "left";
+  w.box.style.color = drawMode.colour;
+  // As wide and as tall as what is in it, and a little over to type into.
+  const lines = w.box.value.split("\n");
+  w.box.rows = Math.max(1, lines.length);
+  w.box.cols = Math.max(8, ...lines.map((l) => l.length + 2));
+}
+
+// openWords begins typing at the place clicked: the words already there, if
+// the click was on some, and new ones otherwise.
+async function openWords(e, raw) {
+  let at = { x: e.clientX, y: e.clientY };
+  let was = null;
+  let home = null;
+  let margin = false;
+  let point = null;
+  const id = drawingAt(e, true);
+  if (id && isWords(id)) {
+    const [part, measure, index] = id.split(":");
+    const res = await fetch("/api/drawing?" + new URLSearchParams({ op: "get", part, measure, index }));
+    if (!res.ok) return;
+    was = { id, ...(await res.json()) };
+    // Typed over where they stand: the corner of the box that is theirs.
+    const area = currentSVG().querySelector(`path.drawn-hit[data-drawing="${CSS.escape(id)}"]`);
+    if (area) {
+      const r = area.getBoundingClientRect();
+      at = { x: r.left, y: r.top };
+    }
+    pickDrawing(id, false);
+    wordsLook(was);
+    drawMode.thick = !!was.thick;
+    drawMode.colour = was.colour || "#000000";
+    $("#draw-colour").value = expandColour(drawMode.colour);
+    showDrawTools();
+  } else {
+    // Over a bar, or in the margin beside a staff: see marginBarAt.
+    const beside = drawBarAt(raw, true) ? null : marginBarAt(raw);
+    home = beside || drawBarAt(raw, true);
+    if (!home) {
+      status("Start a drawing over a bar, or beside a staff");
+      return;
+    }
+    margin = !!beside;
+    if (drawMode.picked) pickDrawing(null);
+    point = placePoint(raw, e, home);
+    showGuides([]);
+    const r = currentSVG().getBoundingClientRect();
+    at = { x: r.left + point.x * state.zoom, y: r.top + point.y * state.zoom };
+  }
+  const box = document.createElement("textarea");
+  box.className = "draw-words";
+  box.spellcheck = false;
+  box.wrap = "off";
+  box.value = was ? was.text || "" : "";
+  box.style.left = at.x + "px";
+  box.style.top = at.y + "px";
+  document.body.appendChild(box);
+  drawMode.words = { box, was, home, margin, point };
+  sizeWords();
+  box.addEventListener("input", sizeWords);
+  // Leaving the box any other way — a click on the panel, on a menu —
+  // keeps what was typed too.
+  box.addEventListener("blur", () => {
+    if (drawMode.words && drawMode.words.box === box) void closeWords(true);
+  });
+  box.focus();
+  box.select();
+}
+
+// closeWords puts the box away, and keeps the words typed in it unless
+// they are being given up.
+function closeWords(keep) {
+  const w = drawMode.words;
+  if (!w) return wordsKept;
+  drawMode.words = null;
+  wordsKept = keepWords(w, keep).catch(() => {});
+  return wordsKept;
+}
+
+async function keepWords(w, keep) {
+  const text = w.box.value.replace(/\s+$/, "");
+  w.box.remove();
+  if (!keep) return;
+  // Words that are already there, changed: emptied, they are taken away.
+  if (w.was) {
+    const [part, measure, index] = w.was.id.split(":");
+    if (!text.trim()) {
+      pickDrawing(w.was.id, false);
+      await removePicked();
+      return;
+    }
+    const now = { text, ...wordsStyle() };
+    const same = Object.entries(now).every(([k, v]) =>
+      (w.was[k] || (k === "size" ? 1.8 : typeof v === "boolean" ? false : "")) === v);
+    if (same) return;
+    const q = new URLSearchParams({ op: "style", part, measure, index });
+    const res = await fetch("/api/drawing?" + q.toString(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(now),
+    });
+    if (!res.ok) {
+      tellRefusal("Could not change the words: " + (await res.text()).trim());
+      return;
+    }
+    await refreshScore();
+    pickDrawing(w.was.id, false);
+    return;
+  }
+  if (!text.trim()) return;
+  const q0 = w.margin ? toMargin(w.home, w.point) : toBars(w.home, w.point);
+  const d = {
+    shape: "text",
+    text,
+    points: [{ x: Math.round(q0.x * 10000) / 10000, y: Math.round(q0.y * 1000) / 1000 }],
+  };
+  // Only what is not the usual, as every other drawing is kept.
+  for (const [k, v] of Object.entries(wordsStyle())) if (v) d[k] = v;
+  if (w.margin) d.margin = true;
+  const q = new URLSearchParams({ op: "add", part: String(w.home.part), measure: String(w.home.measure) });
+  const res = await fetch("/api/drawing?" + q.toString(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(d),
+  });
+  if (!res.ok) {
+    tellRefusal("Could not write that: " + (await res.text()).trim());
+    return;
+  }
+  const { index } = await res.json();
+  await refreshScore();
+  pickDrawing(`${w.home.part}:${w.home.measure}:${index}`, false);
+}
+
 // drawingAt is the drawing under the pointer, by its name, or null.
 //
 // Looked for among everything under the pointer, not only what is on top:
@@ -940,6 +1217,7 @@ async function showLookOf(id) {
   drawMode.fill = d.fill || "";
   if (d.fillColour) drawMode.fillColour = d.fillColour;
   drawMode.transparency = d.transparency || 0;
+  if (d.shape === "text") wordsLook(d);
   $("#draw-colour").value = expandColour(drawMode.colour);
   $("#draw-fill-colour").value = expandColour(drawMode.fillColour);
   $("#draw-transparency").value = String(Math.round(drawMode.transparency * 100));
@@ -954,9 +1232,14 @@ function expandColour(c) {
 
 // restylePicked gives the drawing picked up the look just chosen in the
 // panel.
-async function restylePicked(look) {
+async function restylePicked(look, wordsOnly = false) {
+  // Words just typed are picked up once they are kept, which takes a
+  // moment: a choice made straight after is for them.
+  await wordsKept;
   const id = drawMode.picked;
   if (!id) return;
+  // What only words have is not given to a line or a box picked up.
+  if (wordsOnly && !isWords(id)) return;
   const [part, measure, index] = id.split(":");
   const q = new URLSearchParams({ op: "style", part, measure, index });
   const res = await fetch("/api/drawing?" + q.toString(), {

@@ -1214,11 +1214,16 @@ func TestADrawingInTheMarginSurvivesARoundTrip(t *testing.T) {
 		Points: []model.DrawPoint{{X: -9, Y: -1}, {X: -3, Y: 3}}}
 	arrow := model.Drawing{Shape: model.DrawLine, Margin: true, ArrowEnd: true,
 		Points: []model.DrawPoint{{X: -3, Y: 1}, {X: -0.5, Y: 2}}}
-	s.Parts[0].Measures[0].Drawings = []model.Drawing{d, arrow}
+	// And the words in the box, as they are set.
+	words := model.Drawing{Shape: model.DrawText, Margin: true, Text: "For drums\nsolo only",
+		Size: 1.2, Face: model.FontSans, Italic: true, Thick: true, Align: model.DrawCentred,
+		Colour: "#c00", Points: []model.DrawPoint{{X: -8.5, Y: -0.5}}}
+	s.Parts[0].Measures[0].Drawings = []model.Drawing{d, arrow, words}
 	s.Engraving = map[string]float64{"leftRoom": 12}
 	back := roundTrip(t, s)
 	got := back.Parts[0].Measures[0].Drawings
-	if len(got) != 2 || !reflect.DeepEqual(got[0], d) || !reflect.DeepEqual(got[1], arrow) {
+	if len(got) != 3 || !reflect.DeepEqual(got[0], d) || !reflect.DeepEqual(got[1], arrow) ||
+		!reflect.DeepEqual(got[2], words) {
 		t.Errorf("came back as %+v", got)
 	}
 	if back.Engraving["leftRoom"] != 12 {

@@ -3,6 +3,8 @@ package app
 import (
 	"strings"
 	"testing"
+
+	"github.com/stricaud/gscore/internal/model"
 )
 
 // Drawing over a bar, taking a drawing away, clearing bars, and undoing:
@@ -138,5 +140,57 @@ func TestADrawingInTheMargin(t *testing.T) {
 	}
 	if svg := h.get("/score.svg"); !strings.Contains(svg, `data-drawing="0:0:0"`) {
 		t.Error("the box is not on the page")
+	}
+}
+
+// Words are a drawing: written where they are put, changed in what they
+// say and how they are set, and named on the page for the editor.
+func TestWordsAreADrawing(t *testing.T) {
+	h := newHarness(t)
+	h.bars(2)
+	h.postBody("/api/drawing?op=add&part=0&measure=0",
+		`{"shape":"text","text":"For drums\nsolo only","size":1.2,"margin":true,"points":[{"x":-12,"y":-1}]}`)
+	d := h.app.score.Parts[0].Measures[0].Drawings[0]
+	if d.Shape != model.DrawText || d.Text != "For drums\nsolo only" || d.Size != 1.2 || !d.Margin {
+		t.Fatalf("kept as %+v", d)
+	}
+	svg := h.get("/score.svg")
+	if strings.Count(svg, `data-drawing="0:0:0">`) != 2 || !strings.Contains(svg, ">solo only</text>") {
+		t.Error("the two lines are not on the page under the drawing's name")
+	}
+	if !strings.Contains(svg, `class="drawn-hit"`) {
+		t.Error("nothing to pick the words up by")
+	}
+	h.postBody("/api/drawing?op=style&part=0&measure=0&index=0",
+		`{"text":"Tacet","face":"sans","italic":true,"thick":true,"align":"centre","size":2.6,"colour":"#cc0000"}`)
+	d = h.app.score.Parts[0].Measures[0].Drawings[0]
+	if d.Text != "Tacet" || d.Face != "sans" || !d.Italic || !d.Thick || d.Align != model.DrawCentred ||
+		d.Size != 2.6 || d.Colour != "#cc0000" || !d.Margin || len(d.Points) != 1 {
+		t.Errorf("changed to %+v", d)
+	}
+	h.post("/api/undo")
+	if d := h.app.score.Parts[0].Measures[0].Drawings[0]; d.Text != "For drums\nsolo only" || d.Italic {
+		t.Errorf("undo left %+v", d)
+	}
+	for _, bad := range []string{`{"text":""}`, `{"face":"comic"}`, `{"align":"up"}`, `{"size":99}`} {
+		if msg := h.postBodyFails("/api/drawing?op=style&part=0&measure=0&index=0", bad); msg == "" {
+			t.Errorf("%s was taken", bad)
+		}
+	}
+	// What only words have is not given to a line.
+	h.postBody("/api/drawing?op=add&part=0&measure=0", `{"shape":"line","points":[{"x":0.1,"y":0},{"x":0.9,"y":0}]}`)
+	for _, bad := range []string{`{"text":"x"}`, `{"italic":true}`, `{"face":"sans"}`} {
+		if msg := h.postBodyFails("/api/drawing?op=style&part=0&measure=0&index=1", bad); msg == "" {
+			t.Errorf("a line was given %s", bad)
+		}
+	}
+	for _, bad := range []string{
+		`{"shape":"text","points":[{"x":0,"y":0}]}`,
+		`{"shape":"text","text":"   ","points":[{"x":0,"y":0}]}`,
+		`{"shape":"text","text":"x","points":[]}`,
+	} {
+		if msg := h.postBodyFails("/api/drawing?op=add&part=0&measure=0", bad); msg == "" {
+			t.Errorf("%s was accepted", bad)
+		}
 	}
 }

@@ -70,3 +70,41 @@ func TestADrawingInTheMarginIsPrinted(t *testing.T) {
 		t.Errorf("the arrow's line was drawn %d times in the PDF, want once", n)
 	}
 }
+
+// Words drawn by hand are printed, in their colour, a line at a time, and
+// the box the editor picks them up by is not.
+func TestWordsDrawnByHandArePrinted(t *testing.T) {
+	render := func(d ...model.Drawing) []byte {
+		s := buildDemo()
+		s.Parts[0].Measures[0].Drawings = d
+		s.Engraving = map[string]float64{"leftRoom": 12}
+		eopt := engrave.DefaultOptions()
+		eopt.Mode = engrave.Paginated
+		eopt.LineWidth = 76
+		eopt.ShowPartNames = true
+		var buf bytes.Buffer
+		if err := Render(&buf, engrave.Engrave(s, eopt), DefaultOptions()); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	plain := render()
+	out := render(model.Drawing{Shape: model.DrawText, Margin: true, Colour: "#ff0080",
+		Text: "For drums\nsolo only", Face: model.FontSans, Thick: true,
+		Points: []model.DrawPoint{{X: -11, Y: -1}}})
+	// The colour is set for filling, once a line of words.
+	const pink = "1.000 0.000 0.502 rg\n"
+	if n := countOp(t, out, pink) - countOp(t, plain, pink); n != 2 {
+		t.Errorf("the words' colour was set %d times, want once for each of two lines", n)
+	}
+	if !bytes.Contains(out, []byte("/Helvetica-Bold")) || bytes.Contains(plain, []byte("/Helvetica-Bold")) {
+		t.Error("the words are not in the face they were set in")
+	}
+	// Nothing is stroked or filled for the box round them: the page has
+	// as many painted paths as it had without the words.
+	for _, op := range []string{" S\n", " f\n", " B\n", "\nn\n"} {
+		if a, b := countOp(t, out, op), countOp(t, plain, op); a != b {
+			t.Errorf("%q painted %d times with the words and %d without", op, a, b)
+		}
+	}
+}
