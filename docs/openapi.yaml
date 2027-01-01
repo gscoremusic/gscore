@@ -4044,6 +4044,35 @@ paths:
                   measure: { type: integer }
         "400": { $ref: "#/components/responses/Error" }
 
+  /api/practice:
+    post:
+      tags: [analysis]
+      summary: Make a sheet of scales to practise from the score's chord symbols
+      description: >-
+        Each chord symbol of the score once, in the order they first come,
+        with its scale written under it for one instrument: up to the octave
+        in one bar and back down in the next, as that instrument reads it.
+        A symbol with a second chord in square brackets, "Gm7[Am7]", is
+        given the notes of both chords; a chord on its own is given the
+        scale it is usually taught with. The sheet is opened as a score of
+        its own, in a session of its own, and this score is not changed.
+        Name either a staff of the score or an instrument.
+      parameters:
+        - { name: part, in: query, description: "A staff of this score: the sheet is written in its clef and key.", schema: { type: integer } }
+        - { name: sound, in: query, description: "An instrument by its sound id, as /api/instruments lists them.", schema: { type: string } }
+      responses:
+        "200":
+          description: Where the sheet was opened.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  session: { type: string, description: "The session the sheet is open in." }
+                  chords: { type: integer, description: "How many chords it has a scale for." }
+                  skipped: { type: array, items: { type: string }, description: "Chord symbols no scale could be read from." }
+        "400": { $ref: "#/components/responses/Error" }
   /api/closegap:
     post:
       tags: [structure]

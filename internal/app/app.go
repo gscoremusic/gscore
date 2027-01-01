@@ -720,6 +720,8 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/symbolimport", a.handleSymbolImport)
 	mux.HandleFunc("/api/symbolpicture", a.handleSymbolPicture)
 
+	// Makes another score and leaves this one as it is: nothing to undo.
+	mux.HandleFunc("/api/practice", a.handlePractice)
 	mux.HandleFunc("/api/undo", a.handleUndo)
 	mux.HandleFunc("/api/versions/page", a.handleVersionPage)
 	mux.HandleFunc("/api/redo", a.handleRedo)

@@ -1224,6 +1224,34 @@ Eight windows that read the music back to you: **Harmonics**, **Range**,
 [tour](tour.md#analysis--the-menu-no-other-notation-editor-has) describes what
 each is for.
 
+### Scales to practise
+
+<span class="menu-path">Analysis → Scales to practise…</span> answers what a
+chart leaves to the player: which notes go with each chord. Choose who it is
+for — a staff of the score, which gives its clef and the key its instrument
+reads in, or any instrument from the list — and a sheet opens in a tab of its
+own. Every chord symbol of the piece is on it once, in the order they first
+come, with its scale under it: up to the octave in one bar and back down in
+the next, written as that instrument reads it, so an alto saxophone's sheet
+is a sixth above the piano's. The chord symbols are left as the chart has
+them. The sheet is a score like any other — play it, loop it, print it,
+change it — and the piece it came from is not touched.
+
+Which scale:
+
+- A symbol with a second chord in square brackets, **Gm7[Am7]**, is given
+  the notes of both chords together — G A B♭ C D E F — which is what that
+  way of writing means.
+- A chord on its own is given the scale it is first taught with: the major
+  scale for a major chord or a major seventh, the Dorian for a minor or a
+  minor seventh, the Mixolydian for a dominant, the Locrian for a
+  half-diminished, the melodic minor for a minor chord with a major seventh,
+  the eight-note scale for a diminished, and the altered scale for "alt".
+  Whatever the symbol alters — ♭9, ♯11, ♯5 — is altered in the scale.
+
+A symbol that cannot be read as a chord is left off, and the status line says
+which.
+
 ## Scripting
 
 <span class="menu-path">Insert → Script console…</span> — a handful of verbs

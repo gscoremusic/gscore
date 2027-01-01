@@ -306,6 +306,58 @@ function drawIntervals(d) {
 const rangeLowest = 21;
 const rangeHighest = 108;
 
+// practiceScales asks which instrument, and has a sheet of scales made for
+// it from the chord symbols of this score: each chord once, its scale under
+// it as that instrument reads it. The sheet is a score of its own, in a tab
+// of its own. See practice.go.
+async function practiceScales() {
+  const parts = state.info?.parts || [];
+  // The staves of this score first — the player's own is usually among
+  // them, already in its key — and then every instrument there is.
+  const options = parts
+    .map((p, i) => ({ p, i }))
+    .filter(({ p }) => p.clef !== "percussion" && !p.tab)
+    .map(({ p, i }) => ({
+      value: "part:" + i,
+      label: (p.name || t("Staff") + " " + (i + 1)) +
+        (p.instrument && p.instrument !== p.name && !/^program \d+$/.test(p.instrument)
+          ? " — " + p.instrument : ""),
+      group: t("Staves of this score"),
+    }));
+  const seen = new Set();
+  for (const o of await instrumentOptions()) {
+    const sound = o.value.split("/")[0];
+    if (seen.has(sound)) continue;
+    seen.add(sound);
+    options.push({ value: "sound:" + sound, label: o.label, group: o.group });
+  }
+  const mine = state.selection ? "part:" + state.selection.part : (options[0] || {}).value;
+  const answer = await ask({
+    title: t("Scales to practise"),
+    label: t("Written for"),
+    options,
+    search: true,
+    value: options.some((o) => o.value === mine) ? mine : (options[0] || {}).value,
+    note: t("One scale for each chord symbol of the score, written as this instrument reads it, on a sheet of its own."),
+  });
+  if (answer === null || !answer) return;
+  const [kind, which] = [answer.slice(0, answer.indexOf(":")), answer.slice(answer.indexOf(":") + 1)];
+  const q = new URLSearchParams(kind === "part" ? { part: which } : { sound: which });
+  const res = await fetch("/api/practice?" + q.toString(), { method: "POST" });
+  if (!res.ok) {
+    tellRefusal("Could not make the sheet: " + (await res.text()).trim());
+    return;
+  }
+  const d = await res.json();
+  const left = (d.skipped || []).length
+    ? " · " + t("no scale for") + " " + d.skipped.join(", ") : "";
+  status(`${t("Scales written for")} ${d.chords} ${d.chords === 1 ? t("chord") : t("chords")}${left}`);
+  // A tab for it, brought to the front; where there are no tabs — a
+  // window of its own — it is a score the server has open, and says so.
+  if (tabsHost && tabsHost.show) await tabsHost.show(d.session);
+  else if (d.session) window.open("?session=" + encodeURIComponent(d.session), "_blank");
+}
+
 async function openRange() {
   const dlg = $("#range");
   if (!dlg) return;

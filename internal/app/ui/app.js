@@ -1808,6 +1808,7 @@ async function action(name) {
     case "harmonics": await openHarmonics(); break;
     case "range": await openRange(); break;
     case "keymap": await openKeyMap(); break;
+    case "practice-scales": await practiceScales(); break;
     case "scoremap": await openScoreMap(); break;
     case "voices": await openVoiceLeading(); break;
     case "spacing": await openSpacing(); break;

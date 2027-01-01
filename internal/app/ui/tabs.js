@@ -641,6 +641,17 @@
       return sync();
     },
 
+    // show brings a score the server has just opened to the front: the
+    // sheet one tab had made from its own score. A tab is made for it if
+    // it has none.
+    async show(token) {
+      await sync();
+      let tab = tabs.find((t) => t.token === token);
+      if (!tab) tab = addTab(token);
+      select(tab);
+      render();
+    },
+
     // done is a tab that was opened for a score and got none — the file
     // panel cancelled — going away again, without asking anything.
     done(win) {
