@@ -167,6 +167,10 @@ type planStepDoc struct {
 	First int    `json:"first"`
 	Last  int    `json:"last"`
 	Times int    `json:"times,omitempty"`
+	// Mark is the rehearsal mark the step plays from, where it is said
+	// that way; first and last are then where its section was when the
+	// plan was made. See model.PlayStep.Mark.
+	Mark string `json:"mark,omitempty"`
 	// Repeats is whether the repeats written in those bars are followed.
 	Repeats bool  `json:"repeats,omitempty"`
 	Silent  []int `json:"silent,omitempty"`
@@ -998,7 +1002,8 @@ func encodeScore(s *model.Score) *scoreDoc {
 			}
 			d.Steps = append(d.Steps, planStepDoc{
 				Name: st.Name, First: st.First, Last: st.Last, Times: times,
-				Repeats: st.Repeats, Silent: append([]int(nil), st.Silent...),
+				Mark: st.Mark, Repeats: st.Repeats,
+				Silent: append([]int(nil), st.Silent...),
 			})
 		}
 		for _, set := range p.OneOf {
@@ -1514,7 +1519,8 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 		for _, st := range d.Steps {
 			p.Steps = append(p.Steps, model.PlayStep{
 				Name: st.Name, First: st.First, Last: st.Last, Times: st.Times,
-				Repeats: st.Repeats, Silent: append([]int(nil), st.Silent...),
+				Mark: st.Mark, Repeats: st.Repeats,
+				Silent: append([]int(nil), st.Silent...),
 			})
 		}
 		for _, set := range d.OneOf {
@@ -1689,6 +1695,9 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 			Barlines: gd.Barlines, Name: gd.Name,
 		})
 	}
+	// A step of the playing plan may say its mark and not where the mark
+	// is; the marks are on the bars, which are read by now.
+	s.Plan.FindMarks(s.MarkSections())
 	return s, nil
 }
 

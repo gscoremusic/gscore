@@ -312,6 +312,10 @@ func playbackOf(s *model.Score, planned bool) Playback {
 	if plan != nil {
 		for _, st := range plan.Steps {
 			heard := StepHeard{Name: st.Name, Silent: append([]int(nil), st.Silent...), Tacet: true}
+			// A step nobody named goes by the mark it plays from.
+			if heard.Name == "" {
+				_, _, heard.Name = s.StepBars(st)
+			}
 			for i, p := range s.Parts {
 				// The staves that would be heard at all: not one put
 				// away, nor one that only mirrors another's music.

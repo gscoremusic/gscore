@@ -10,7 +10,10 @@
 
 package model
 
-import "sort"
+import (
+	"sort"
+	"strings"
+)
 
 // How a piece is performed, where that is more than reading it through.
 //
@@ -61,6 +64,14 @@ type PlayStep struct {
 	// First and Last are the bars it plays, as indices into the score,
 	// inclusive.
 	First, Last int
+
+	// Mark is the rehearsal mark the step plays from, where it is said
+	// that way: "B" is the bars from letter B to the bar before the next
+	// mark, which is how a form is called — A, B, B, A, C. First is then
+	// the bar the mark stands on and Last where its section ended when the
+	// marks were last touched; what is played is worked out again each
+	// time from where the marks are now. See Score.StepBars.
+	Mark string
 
 	// Repeats is whether the repeat signs, endings and D.C.s written inside
 	// those bars are followed. Without it the bars are played straight
@@ -296,6 +307,143 @@ func (s *Score) PlanInForce() *PlayPlan {
 	return s.Plan
 }
 
+// MarkSection is the music a rehearsal mark heads: from the bar it stands
+// on to the bar before the next mark, or to the end of its movement.
+type MarkSection struct {
+	Name        string
+	First, Last int
+}
+
+// MarkSections is the sections the rehearsal marks divide the score into,
+// in the order they are written. The bars before the first mark belong to
+// none of them.
+func (s *Score) MarkSections() []MarkSection {
+	marks := s.RehearsalMarks(nil)
+	if len(marks) == 0 {
+		return nil
+	}
+	bars := make([]int, 0, len(marks))
+	for at := range marks {
+		bars = append(bars, at)
+	}
+	sort.Ints(bars)
+	movements := s.Sections()
+	var out []MarkSection
+	for i, at := range bars {
+		last := s.MeasureCount() - 1
+		// A mark does not reach into the next movement.
+		for _, mv := range movements {
+			if at >= mv.First && at <= mv.Last {
+				last = mv.Last
+				break
+			}
+		}
+		if i+1 < len(bars) && bars[i+1]-1 < last {
+			last = bars[i+1] - 1
+		}
+		out = append(out, MarkSection{Name: marks[at], First: at, Last: last})
+	}
+	return out
+}
+
+// StepBars is the bars a step plays, and the mark it plays from where it
+// plays from one.
+//
+// A step that names a mark follows the music and not the letter. The mark
+// standing on the bar the step is kept at is the one meant, whatever it is
+// called now: putting a new mark in earlier in the piece turns every later
+// B into a C, and the plan should go on playing what it played. Where no
+// mark stands there any more, the bars the section had when it did.
+func (s *Score) StepBars(st PlayStep) (first, last int, mark string) {
+	if st.Mark != "" {
+		return stepBarsIn(s.MarkSections(), st)
+	}
+	return st.First, st.Last, ""
+}
+
+func stepBarsIn(sections []MarkSection, st PlayStep) (first, last int, mark string) {
+	if st.Mark != "" {
+		if sec, ok := sectionAt(sections, st.First); ok {
+			return sec.First, sec.Last, sec.Name
+		}
+	}
+	return st.First, st.Last, ""
+}
+
+func sectionAt(sections []MarkSection, bar int) (MarkSection, bool) {
+	for _, sec := range sections {
+		if sec.First == bar {
+			return sec, true
+		}
+	}
+	return MarkSection{}, false
+}
+
+// followMarks keeps the steps that play from a rehearsal mark on their
+// marks, after one was put on a bar or taken off it.
+//
+// A step whose mark still stands takes its section as it is now, and its
+// name. One whose mark is gone keeps the bars it had — unless the mark
+// just put down goes by its name, which is its own mark, moved: taking a
+// mark off one bar and putting it on the next is how a mark is moved.
+func (p *PlayPlan) followMarks(sections []MarkSection, at int) {
+	if p == nil {
+		return
+	}
+	for i := range p.Steps {
+		st := &p.Steps[i]
+		if st.Mark == "" {
+			continue
+		}
+		sec, ok := sectionAt(sections, st.First)
+		if !ok {
+			sec, ok = sectionAt(sections, at)
+			if !ok || !strings.EqualFold(sec.Name, st.Mark) {
+				continue
+			}
+		}
+		st.First, st.Last, st.Mark = sec.First, sec.Last, sec.Name
+	}
+}
+
+// FindMarks puts the steps that name a rehearsal mark on the bar that mark
+// stands on, where they are not on one: a plan written by hand, or read
+// from a file, may say "B" and nothing of where B is.
+func (p *PlayPlan) FindMarks(sections []MarkSection) {
+	if p == nil {
+		return
+	}
+	for i := range p.Steps {
+		st := &p.Steps[i]
+		if st.Mark == "" {
+			continue
+		}
+		if _, ok := sectionAt(sections, st.First); ok {
+			continue
+		}
+		if sec, ok := MarkNamed(sections, st.Mark); ok {
+			st.First, st.Last, st.Mark = sec.First, sec.Last, sec.Name
+		}
+	}
+}
+
+// MarkNamed finds a section by what its mark is called: exactly, or else
+// whatever the case, since "a-b-b-a" typed in a hurry means A, B, B, A.
+func MarkNamed(sections []MarkSection, name string) (MarkSection, bool) {
+	name = strings.TrimSpace(name)
+	for _, sec := range sections {
+		if sec.Name == name {
+			return sec, true
+		}
+	}
+	for _, sec := range sections {
+		if strings.EqualFold(sec.Name, name) {
+			return sec, true
+		}
+	}
+	return MarkSection{}, false
+}
+
 // PlayedBar is one bar of a performance.
 type PlayedBar struct {
 	// Bar is the bar played, as an index into the score.
@@ -317,8 +465,9 @@ func (s *Score) Performance() []PlayedBar {
 	if plan := s.PlanInForce(); plan != nil {
 		n := s.MeasureCount()
 		d := s.directions(n)
+		sections := s.MarkSections()
 		for si, st := range plan.Steps {
-			first, last := st.First, st.Last
+			first, last, _ := stepBarsIn(sections, st)
 			if first < 0 {
 				first = 0
 			}

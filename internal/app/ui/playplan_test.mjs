@@ -41,8 +41,8 @@ test("a plan is sent with bars and staves counted from nought", () => {
   assert.deepEqual(sent, {
     on: true,
     steps: [
-      { name: "Melody", first: 0, last: 11, times: 1, repeats: false, silent: [4] },
-      { name: "Solo", first: 4, last: 7, times: 3, repeats: true, silent: [0, 2, 6] },
+      { name: "Melody", first: 0, last: 11, times: 1, mark: "", repeats: false, silent: [4] },
+      { name: "Solo", first: 4, last: 7, times: 3, mark: "", repeats: true, silent: [0, 2, 6] },
     ],
     oneOf: [[5, 6]],
   });
@@ -62,7 +62,7 @@ test("the first row of a new plan is the score as it is already played", () => {
 test("a new row is the row above it, with a name of its own to be given", () => {
   const above = { name: "Melody", first: 3, last: 9, times: 4, repeats: false, silent: new Set([1]) };
   const made = planStepFrom(above, 12, true);
-  assert.deepEqual(made, { name: "", first: 3, last: 9, times: 1, repeats: false, silent: new Set([1]) });
+  assert.deepEqual(made, { name: "", first: 3, last: 9, times: 1, repeats: false, mark: "", silent: new Set([1]) });
   // Its own ticks: unticking a staff in the new row leaves the old one be.
   made.silent.add(2);
   assert.deepEqual([...above.silent], [1]);
@@ -137,6 +137,57 @@ test("playing from a bar starts in the first step its staff is heard in", () => 
   // With no plan, the first time the bar comes round, as it always was.
   pb.steps = undefined;
   assert.equal(from(4, 1), 4);
+});
+
+// A form called out by its rehearsal marks.
+const planForm = lift("planForm");
+const planFormOf = lift("planFormOf");
+const marks = [
+  { name: "A", first: 0, last: 7 },
+  { name: "B", first: 8, last: 15 },
+  { name: "C", first: 16, last: 19 },
+  { name: "Verse 2", first: 20, last: 27 },
+];
+const named = (read) => read.marks.map((m) => m.name);
+
+test("a form is read however it is typed", () => {
+  for (const said of ["A-B-B-A-C", "a-b-b-a-c", "A B B A C", "A, B, B, A, C", "A → B → B → A → C", " a – b — b | a / c "]) {
+    const read = planForm(said, marks);
+    assert.deepEqual(named(read), ["A", "B", "B", "A", "C"], said);
+    assert.deepEqual(read.unknown, [], said);
+  }
+});
+
+test("a mark of two words is one mark", () => {
+  assert.deepEqual(named(planForm("A - Verse 2 - A", marks)), ["A", "Verse 2", "A"]);
+  assert.deepEqual(named(planForm("verse 2, b", marks)), ["Verse 2", "B"]);
+});
+
+test("a mark the score has not got is said, and nothing is guessed", () => {
+  const read = planForm("A-B-D-A-X", marks);
+  assert.deepEqual(read.unknown, ["D", "X"]);
+  assert.deepEqual(named(read), ["A", "B", "A"]);
+  assert.deepEqual(planForm("", marks), { marks: [], unknown: [] });
+});
+
+test("a form brings the bars of each mark with it", () => {
+  const read = planForm("B-A", marks);
+  assert.deepEqual(read.marks, [marks[1], marks[0]]);
+});
+
+test("the steps spell their form where every one plays from a mark", () => {
+  assert.equal(planFormOf([{ mark: "A" }, { mark: "B" }, { mark: "B" }, { mark: "A" }]), "A-B-B-A");
+  assert.equal(planFormOf([{ mark: "A" }, { mark: "" }]), "");
+  assert.equal(planFormOf([]), "");
+});
+
+test("a step is sent with the mark it plays from", () => {
+  const sent = planPayload(true,
+    [{ name: "", mark: "B", first: 9, last: 16, times: 1, silent: new Set() }], []);
+  assert.equal(sent.steps[0].mark, "B");
+  assert.equal(sent.steps[0].first, 8);
+  // And a new row under it plays from the same mark.
+  assert.equal(planStepFrom({ mark: "B", first: 9, last: 16, silent: new Set() }, 20, false).mark, "B");
 });
 
 test("the Play menu has the plan and its switch", () => {

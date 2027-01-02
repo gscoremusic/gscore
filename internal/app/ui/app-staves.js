@@ -2326,6 +2326,7 @@ function planPayload(on, steps, sets) {
       first: st.first - 1,
       last: st.last - 1,
       times: st.times,
+      mark: st.mark || "",
       repeats: !!st.repeats,
       silent: inOrder(st.silent),
     })),
@@ -2347,8 +2348,48 @@ function planStepFrom(prev, bars, repeats) {
   }
   return {
     name: "", first: prev.first, last: prev.last, times: 1, repeats: prev.repeats,
-    silent: new Set(prev.silent),
+    mark: prev.mark || "", silent: new Set(prev.silent),
   };
+}
+
+// planForm reads a form called out by its rehearsal marks — "A-B-B-A-C",
+// "a b b a c", "Verse, Chorus, Verse" — as the marks it names, in order.
+//
+// marks is the score's own, each with the bars it heads. A name is taken
+// whatever its case; one the score has not got is handed back in unknown,
+// so that the window can say which and what there is to choose from.
+// Dashes, commas, arrows and bars between the names all mean "then"; so
+// does a space, unless the words either side of it are together the name
+// of a mark, as "Verse 2" is.
+function planForm(text, marks) {
+  const find = (name) => {
+    const want = name.trim().toLowerCase();
+    return marks.find((m) => m.name === name.trim())
+      || marks.find((m) => m.name.toLowerCase() === want) || null;
+  };
+  const out = { marks: [], unknown: [] };
+  for (const piece of String(text || "").split(/[-–—,;>→|/]+/)) {
+    const said = piece.trim();
+    if (!said) continue;
+    const whole = find(said);
+    if (whole) {
+      out.marks.push(whole);
+      continue;
+    }
+    for (const word of said.split(/\s+/)) {
+      const m = find(word);
+      if (m) out.marks.push(m);
+      else out.unknown.push(word);
+    }
+  }
+  return out;
+}
+
+// planFormOf is the form a plan's steps spell, where every one of them
+// plays from a mark, and nothing where one does not: "A-B-B-A-C".
+function planFormOf(steps) {
+  if (!steps.length || steps.some((st) => !st.mark)) return "";
+  return steps.map((st) => st.mark).join("-");
 }
 
 // planLength is how long a performance lasts, in words a person counts in.
@@ -2385,8 +2426,10 @@ async function playPlanDialog() {
   // What is being edited, bars counted from one as they are read.
   let steps = (now.steps || []).map((st) => ({
     name: st.name || "", first: st.first + 1, last: st.last + 1,
-    times: st.times || 1, repeats: !!st.repeats, silent: new Set(st.silent || []),
+    times: st.times || 1, repeats: !!st.repeats, mark: st.mark || "",
+    silent: new Set(st.silent || []),
   }));
+  const marks = now.marks || [];
   let sets = (now.oneOf || []).map((set) => new Set(set));
   // A score with no plan opens on the plan it is already played by: the
   // whole piece once, everybody playing. Something to change is easier to
@@ -2511,7 +2554,32 @@ async function playPlanDialog() {
       });
       first.max = last.max = String(bars);
       const range = el("td");
+      // From a rehearsal mark, where the score has any: the step is then
+      // that mark's bars, shown and not typed.
+      const fromMark = () => {
+        const m = marks.find((x) => x.name === st.mark);
+        if (!m) st.mark = "";
+        first.disabled = last.disabled = !!m;
+        if (m) {
+          st.first = m.first + 1;
+          st.last = m.last + 1;
+          first.value = String(st.first);
+          last.value = String(st.last);
+        }
+        name.placeholder = m ? m.name : `${t("Step")} ${k + 1}`;
+      };
+      if (marks.length) {
+        const from = el("select");
+        from.className = "pp-from";
+        from.setAttribute("aria-label", t("Which bars: typed, or from a rehearsal mark"));
+        from.add(new Option(t("bars"), ""));
+        for (const m of marks) from.add(new Option(m.name, m.name));
+        from.value = marks.some((m) => m.name === st.mark) ? st.mark : "";
+        from.onchange = () => { st.mark = from.value; fromMark(); sayTotals(); };
+        range.append(from);
+      }
       range.append(first, " – ", last);
+      fromMark();
 
       const times = num(st.times, t("How many times it is played"),
         (v) => (st.times = planWithin(v, 1, 99, st.times)));
@@ -2623,6 +2691,47 @@ async function playPlanDialog() {
   $("#playplan-addset").onclick = () => {
     sets.push(new Set());
     drawSets();
+  };
+
+  // The form, called out by its rehearsal marks.
+  const formRow = $("#playplan-form-row");
+  const formText = $("#playplan-formtext");
+  const formSays = $("#playplan-marks");
+  const marksSaid = () => `${t("The score has")} ${marks.map((m) => m.name).join(", ")}`;
+  formRow.hidden = !marks.length;
+  formText.value = planFormOf(steps);
+  formSays.textContent = marks.length ? marksSaid() : "";
+  formSays.classList.remove("pp-wrong");
+  const makeForm = () => {
+    const read = planForm(formText.value, marks);
+    const wrong = read.unknown.length > 0;
+    formSays.classList.toggle("pp-wrong", wrong);
+    if (wrong) {
+      formSays.textContent = `${t("There is no rehearsal mark")} ${read.unknown.join(", ")}. ${marksSaid()}.`;
+      return;
+    }
+    formSays.textContent = marksSaid();
+    if (!read.marks.length) return;
+    // Who plays in a section already in the plan is kept: making the form
+    // again to add a chorus should not tick the horns back into the solo.
+    const was = new Map();
+    for (const st of steps) if (st.mark && !was.has(st.mark)) was.set(st.mark, st);
+    steps = read.marks.map((m) => {
+      const old = was.get(m.name);
+      return {
+        name: "", mark: m.name, first: m.first + 1, last: m.last + 1, times: 1,
+        repeats: old ? old.repeats : false,
+        silent: new Set(old ? old.silent : []),
+      };
+    });
+    drawRows();
+  };
+  $("#playplan-formgo").onclick = makeForm;
+  // Enter in a window presses OK, and here it means "make these steps".
+  formText.onkeydown = (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    makeForm();
   };
   on.onchange = sayTotals;
 

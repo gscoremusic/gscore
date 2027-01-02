@@ -16,6 +16,7 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"math"
 	"reflect"
 	"sort"
@@ -360,5 +361,66 @@ func TestThePlanFollowsTheEditing(t *testing.T) {
 	if len(got.OneOf) != 0 || len(got.Steps[0].Silent) != 0 ||
 		!reflect.DeepEqual(got.Steps[1].Silent, []int{0}) {
 		t.Errorf("after the staff went: %+v, sets %v", got.Steps, got.OneOf)
+	}
+}
+
+// A form called by its rehearsal marks: A, B, B, A, C.
+func TestAPlanIsSaidByRehearsalMarks(t *testing.T) {
+	h := newHarness(t)
+	h.app.score = planScore(2, 10)
+	for _, bar := range []int{2, 4, 8} {
+		h.post(fmt.Sprintf("/api/marker?measure=%d&auto=1", bar))
+	}
+	if got := planOf(t, h).Marks; !reflect.DeepEqual(got, []planMarkInfo{
+		{Name: "A", First: 2, Last: 3}, {Name: "B", First: 4, Last: 7}, {Name: "C", First: 8, Last: 9},
+	}) {
+		t.Fatalf("the marks are told as %+v", got)
+	}
+
+	// The marks are enough: the bars are worked out, whatever is sent,
+	// and a letter typed small is the letter.
+	h.postBody("/api/plan", `{"on": true, "steps": [
+		{"mark": "A"}, {"mark": "b", "silent": [1]}, {"mark": "B", "first": 0, "last": 9},
+		{"mark": "A"}, {"mark": "C"}]}`)
+	got := planOf(t, h)
+	want := []planStepInfo{
+		{Mark: "A", First: 2, Last: 3, Times: 1, Silent: []int{}},
+		{Mark: "B", First: 4, Last: 7, Times: 1, Silent: []int{1}},
+		{Mark: "B", First: 4, Last: 7, Times: 1, Silent: []int{}},
+		{Mark: "A", First: 2, Last: 3, Times: 1, Silent: []int{}},
+		{Mark: "C", First: 8, Last: 9, Times: 1, Silent: []int{}},
+	}
+	if !reflect.DeepEqual(got.Steps, want) {
+		t.Fatalf("the plan is told as %+v, want %+v", got.Steps, want)
+	}
+	if got.Played != 14 {
+		t.Errorf("A B B A C is %d bars, want 14", got.Played)
+	}
+	pb := buildPlayback(h.app.score)
+	var bars []int
+	for _, m := range pb.Measures {
+		bars = append(bars, m.Index)
+	}
+	if form := []int{2, 3, 4, 5, 6, 7, 4, 5, 6, 7, 2, 3, 8, 9}; !reflect.DeepEqual(bars, form) {
+		t.Errorf("played bars %v, want %v", bars, form)
+	}
+	// A step with no name of its own goes by its mark.
+	if len(pb.Steps) != 5 || pb.Steps[1].Name != "B" || pb.Steps[4].Name != "C" {
+		t.Errorf("the steps are called %+v", pb.Steps)
+	}
+
+	// The third mark goes a bar later, through the editor: B is a bar
+	// longer and C a bar shorter, with the plan untouched.
+	h.post("/api/marker?measure=8")
+	h.post("/api/marker?measure=9&auto=1")
+	if got := planOf(t, h); got.Played != 15 || got.Steps[4].First != 9 || got.Steps[4].Mark != "C" ||
+		got.Steps[1].Last != 8 {
+		t.Errorf("after the mark moved: %d bars, %+v", got.Played, got.Steps)
+	}
+
+	// A mark the score does not have is refused, with the ones it has.
+	msg := h.postBodyFails("/api/plan", `{"steps": [{"mark": "A"}, {"mark": "Z"}]}`)
+	if !strings.Contains(msg, `step 2 plays from rehearsal mark "Z"`) || !strings.Contains(msg, "A, B") {
+		t.Errorf("a mark that is not there was refused with %q", msg)
 	}
 }

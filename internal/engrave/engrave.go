@@ -1588,6 +1588,16 @@ type engraver struct {
 	lendersKnown bool
 	borrower     *model.Part
 
+	// sysFirst and sysLast are the first and last bars of the system being
+	// drawn, and sysFinal says it is the last system of the piece.
+	// headRepeat is the room at its head for an opening repeat the line
+	// above ended on, and headRepeatX where that sign stands. See
+	// repeathead.go.
+	sysFirst, sysLast int
+	sysFinal          bool
+	headRepeat        float64
+	headRepeatX       float64
+
 	// stretch is how far the system being drawn is pulled out to reach the
 	// margin. It belongs to the system rather than to any staff on it, which
 	// is exactly why the barlines are placed from it.
@@ -2744,6 +2754,11 @@ func (e *engraver) layout() {
 		// codaIndentAt. The room it is set in by is room the line has not
 		// got for music.
 		indent := e.codaIndentAt(parts, start)
+		// An opening repeat the line above ended on is drawn at the head
+		// of this one, after the meter and before anything carried in:
+		// room the line has not got for music either. See repeathead.go.
+		e.headRepeat = e.headRepeatRoom(parts, start)
+		prefix += e.headRepeat
 		n := e.breakAt(widths[start:], least[start:], prefix+carried+indent)
 		// And never past the end of a movement: whatever follows a section
 		// break begins a system of its own, in the strip as on the page.
@@ -4902,6 +4917,10 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 	// in from it — the coda's. Everything that starts at the margin starts
 	// here instead; the margin itself is still where the page ends.
 	left := sp.Margin + indent
+	// Which bars this system holds, for the barline at its end and the
+	// repeat at its head: see repeathead.go.
+	e.sysFirst, e.sysLast, e.sysFinal = start, end-1, last
+	e.headRepeatX = left + prefix - carried - e.headRepeat
 
 	ideal, floor := 0.0, 0.0
 	for mi := start; mi < end; mi++ {
@@ -5241,7 +5260,7 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 				widest = w
 			}
 		}
-		column := left + prefix - carried
+		column := left + prefix - carried - e.headRepeat
 		px := column - widest + sp.ClefBefore
 		// Each of the three is recorded as it is drawn, so that clicking one
 		// changes the thing it is: the clef, the key or the meter.
@@ -5515,7 +5534,7 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 			x = left + lead
 		} else {
 			if mi := start + i - 1; mi >= 0 && mi < len(parts[0].Measures) {
-				style = parts[0].Measures[mi].RightBarline
+				style = e.closing(parts[0].Measures[mi], mi)
 				_, right := e.barlineRoom(style)
 				x = e.barlineAt(columns[i], right)
 			}
@@ -5531,6 +5550,11 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 	// thick line's half-weight into the bar's own column on every staff.
 	if start < len(parts[0].Measures) && parts[0].Measures[start].OpenRepeat {
 		e.drawGroupBarlines(parts, columns[0]+e.opt.Defaults.ThickBarlineThickness/2,
+			staffTops, model.BarRepeatStart, false)
+	}
+	// And the one left for the head of this line by the line above.
+	if e.headRepeat > 0 {
+		e.drawGroupBarlines(parts, e.headRepeatX+e.opt.Defaults.ThickBarlineThickness/2,
 			staffTops, model.BarRepeatStart, false)
 	}
 

@@ -822,7 +822,7 @@ func (e *engraver) voltaEnd(parts []*model.Part, columns []float64, start, mi in
 	next := columns[mi-start+1]
 	for _, p := range parts {
 		if mi < len(p.Measures) {
-			_, right := e.barlineRoom(p.Measures[mi].RightBarline)
+			_, right := e.barlineRoom(e.closing(p.Measures[mi], mi))
 			return e.barlineAt(next, right)
 		}
 	}

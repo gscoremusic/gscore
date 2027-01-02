@@ -6781,6 +6781,7 @@ components:
         name: { type: string, description: "What the step is called, for the reader of the plan." }
         first: { type: integer, description: "The first bar it plays, counted from nought." }
         last: { type: integer, description: "The last bar it plays, inclusive." }
+        mark: { type: string, description: "The rehearsal mark the step plays from, where it plays from one: the bars from that mark to the bar before the next. Sent, it is enough by itself — first and last are worked out, and a mark the score does not have is refused; first is read only to tell two marks of one name apart. Answered, it is the mark as it is called now, with the bars it heads." }
         times: { type: integer, minimum: 1, maximum: 99, description: "How many times the stretch is played." }
         repeats: { type: boolean, description: "Whether the repeat signs, endings and D.C.s written in those bars are followed. Without it the bars are played straight through." }
         silent: { type: array, items: { type: integer }, description: "The staves that do not play in it." }
@@ -6797,6 +6798,15 @@ components:
         played: { type: integer, description: "How many bars the performance comes to." }
         seconds: { type: number, description: "How long the performance lasts, at the score's tempos." }
         hasRepeats: { type: boolean, description: "Whether a repeat, an ending or a D.C. is written anywhere in the score." }
+        marks:
+          type: array
+          description: "The rehearsal marks a step can play from, in the order they are written, each with the bars it heads."
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              first: { type: integer }
+              last: { type: integer }
     ChordSound:
       type: object
       properties:

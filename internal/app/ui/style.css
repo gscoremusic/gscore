@@ -1580,6 +1580,17 @@ body.player #canvas text.g[data-ref] { cursor: default; }
 #playplan { max-width: min(92vw, 1100px); min-width: min(92vw, 560px); }
 #playplan h3 { margin: 16px 0 2px; font-size: 1em; }
 #playplan-on-label { display: block; margin: 10px 0 8px; font-weight: 600; }
+#playplan-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0 0 10px;
+}
+#playplan-form-row[hidden] { display: none; }
+#playplan-formtext { width: 14em; font: inherit; }
+#playplan-marks.pp-wrong { color: #b3261e; }
+#playplan-steps select { font: inherit; max-width: 8em; margin-right: 4px; }
 #playplan-scroll {
   max-height: 46vh;
   overflow: auto;

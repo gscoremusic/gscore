@@ -1268,7 +1268,7 @@ func TestThePlayingPlanSurvivesARoundTrip(t *testing.T) {
 		Steps: []model.PlayStep{
 			{Name: "Melody", First: 0, Last: 0, Times: 1, Repeats: true, Silent: []int{2}},
 			{Name: "Drum solo", First: 0, Last: 0, Times: 4, Silent: []int{0, 1, 2}},
-			{First: 0, Last: 0, Times: 1},
+			{First: 0, Last: 0, Times: 1, Mark: "B"},
 		},
 		OneOf: [][]int{{1, 2}},
 	}

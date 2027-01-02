@@ -224,5 +224,8 @@ func (s *Score) SetMarker(at int, text string, auto bool) bool {
 		p.Measures[at].MarkerAuto = auto
 		found = true
 	}
+	if found && s.Plan != nil {
+		s.Plan.followMarks(s.MarkSections(), at)
+	}
 	return found
 }

@@ -2121,6 +2121,14 @@
      not changed.</p>
   <form method="dialog" id="playplan-form">
     <label id="playplan-on-label"><input type="checkbox" id="playplan-on"> Follow this plan when playing</label>
+    <!-- The form, the way it is called out: A, B, B, A, C. Only where the
+         score has rehearsal marks to call. See planForm. -->
+    <div id="playplan-form-row" hidden>
+      <label for="playplan-formtext">Form, by rehearsal marks</label>
+      <input type="text" id="playplan-formtext" placeholder="A-B-B-A-C" autocomplete="off" spellcheck="false">
+      <button type="button" id="playplan-formgo">Make the steps</button>
+      <span class="small" id="playplan-marks"></span>
+    </div>
     <div id="playplan-scroll">
       <table id="playplan-steps">
         <thead><tr></tr></thead>

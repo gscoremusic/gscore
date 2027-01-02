@@ -298,6 +298,10 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 	if b.m.OpenRepeat {
 		x = e.drawOpenRepeat(x)
 	}
+	// And the one the line above left for the head of this one: the bar
+	// before closes with an opening repeat, and the line ended between
+	// them. See repeathead.go.
+	e.drawHeadRepeat(part, b.index)
 
 	// Where the bar's own music begins, after any key or meter change written
 	// at its head: the first beat belongs over the first note, not over the
@@ -305,7 +309,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 	music := x
 	// Kept for the words set against the bar's edges rather than its notes.
 	// See drawTexts.
-	_, barRight := e.barlineRoom(b.m.RightBarline)
+	_, barRight := e.barlineRoom(e.closing(b.m, b.index))
 	e.barLeft, e.barRight = music, e.barlineAt(end, barRight)
 	// The columns, for the row of beat marks over the staff. Collected here
 	// because this is the only place that knows where a column ended up.
@@ -462,7 +466,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 		// silent bar is a semibreve rest in the middle of it. See
 		// placed.fullBar.
 		p.fullBar = true
-		_, right := e.barlineRoom(b.m.RightBarline)
+		_, right := e.barlineRoom(e.closing(b.m, b.index))
 		mid := (p.x + e.barlineAt(end, right)) / 2
 		if w := e.font.Advance(smufl.RestGlyph(model.Whole)); mid-w/2 > p.x {
 			p.x = mid - w/2
@@ -475,10 +479,10 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 	// the sign away, which is why they are not thrown out instead.
 	if b.m.Repeat > 0 {
 		e.drawMeasureRepeat(b, start, x)
-		_, right := e.barlineRoom(b.m.RightBarline)
+		_, right := e.barlineRoom(e.closing(b.m, b.index))
 		x = e.barlineAt(end, right)
 		e.drawBarline(e.barStyle(part, b.index, b.m), x)
-		e.drawHiddenBarline(b.m.RightBarline, x, e.anothersBarline(part, b.index))
+		e.drawHiddenBarline(e.closing(b.m, b.index), x, e.anothersBarline(part, b.index))
 		e.lay.Barlines = append(e.lay.Barlines, BarlinePos{
 			Part: e.partIndex, Measure: b.index, X: x,
 			Top: e.y, Bottom: e.y + e.staffH(),
@@ -536,7 +540,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 	}
 	e.drawStemsAndBeams(part, items, time)
 	e.barItems = items
-	_, closing := e.barlineRoom(b.m.RightBarline)
+	_, closing := e.barlineRoom(e.closing(b.m, b.index))
 	e.barLine = e.barlineAt(end, closing)
 	e.figuresCarry(b, items, music, end)
 	// Which beam each note is under, so that a group's marks go on one
@@ -620,7 +624,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 	// as it always did.
 	reach := x
 	if !barIsFull(part, b) && !b.ahead {
-		_, room := e.barlineRoom(b.m.RightBarline)
+		_, room := e.barlineRoom(e.closing(b.m, b.index))
 		if at := e.barlineAt(end, room); at > reach {
 			reach = at
 		}
@@ -756,13 +760,13 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 	// own on the side the music is. That room was budgeted into the column
 	// when its width was worked out, which is why the line can be placed
 	// from the column rather than from the music.
-	_, right := e.barlineRoom(b.m.RightBarline)
+	_, right := e.barlineRoom(e.closing(b.m, b.index))
 	x = e.barlineAt(end, right)
 	// The bar drawn past the end of the music has no barline: it is not a
 	// bar of the piece until something is written in it.
 	if !b.ahead {
 		e.drawBarline(e.barStyle(part, b.index, b.m), x)
-		e.drawHiddenBarline(b.m.RightBarline, x, e.anothersBarline(part, b.index))
+		e.drawHiddenBarline(e.closing(b.m, b.index), x, e.anothersBarline(part, b.index))
 		e.lay.Barlines = append(e.lay.Barlines, BarlinePos{
 			Part: e.partIndex, Measure: b.index, X: x,
 			Top: e.y, Bottom: e.y + e.staffH(),

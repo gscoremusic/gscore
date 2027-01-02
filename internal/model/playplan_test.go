@@ -285,3 +285,96 @@ func TestThePlanFollowsStavesPutInTakenOutAndMoved(t *testing.T) {
 		t.Errorf("sets %v after one of the two went", got)
 	}
 }
+
+// A form called by its rehearsal marks: each mark heads the bars from it to
+// the next, and a step that names one plays those.
+func TestAStepPlaysFromARehearsalMark(t *testing.T) {
+	s := planned(1, 10)
+	s.SetMarker(2, "", true) // A: bars 3 and 4
+	s.SetMarker(4, "", true) // B: bars 5 to 8
+	s.SetMarker(8, "", true) // C: bars 9 and 10
+
+	want := []MarkSection{{"A", 2, 3}, {"B", 4, 7}, {"C", 8, 9}}
+	if got := s.MarkSections(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("the marks head %+v, want %+v", got, want)
+	}
+	if _, ok := MarkNamed(s.MarkSections(), "b"); !ok {
+		t.Error("a mark typed in the wrong case is not found")
+	}
+
+	// A, B, B, A, C.
+	step := func(name string) PlayStep {
+		sec, _ := MarkNamed(s.MarkSections(), name)
+		return PlayStep{Mark: sec.Name, First: sec.First, Last: sec.Last}
+	}
+	s.Plan = &PlayPlan{On: true, Steps: []PlayStep{
+		step("A"), step("B"), step("B"), step("A"), step("C")}}
+	form := []int{2, 3, 4, 5, 6, 7, 4, 5, 6, 7, 2, 3, 8, 9}
+	if got := barsOf(s.Performance()); !reflect.DeepEqual(got, form) {
+		t.Fatalf("played %v, want %v", got, form)
+	}
+
+	// The next mark moved a bar later: B is a bar longer, and the step
+	// that plays from it is too, with nobody having touched the plan.
+	s.SetMarker(8, "", false)
+	s.SetMarker(9, "", true)
+	longer := []int{2, 3, 4, 5, 6, 7, 8, 4, 5, 6, 7, 8, 2, 3, 9}
+	if got := barsOf(s.Performance()); !reflect.DeepEqual(got, longer) {
+		t.Errorf("after the third mark moved, played %v, want %v", got, longer)
+	}
+
+	// A new mark put in at the very beginning renames every one after it:
+	// what was A is B now. The plan goes on playing the music it played.
+	s.SetMarker(0, "", true)
+	if got := s.MarkSections()[1]; got.Name != "B" || got.First != 2 {
+		t.Fatalf("the second mark is %+v, want B on the third bar", got)
+	}
+	if got := barsOf(s.Performance()); !reflect.DeepEqual(got, longer) {
+		t.Errorf("after a mark went in before them, played %v, want %v", got, longer)
+	}
+	if _, _, name := s.StepBars(s.Plan.Steps[0]); name != "B" {
+		t.Errorf("the first step's mark is now called %q, want B", name)
+	}
+
+	// Bars put in before it all: the marks move with their bars, and so
+	// does what the steps play.
+	s.InsertMeasures(-1, 2, -1)
+	if first, last, _ := s.StepBars(s.Plan.Steps[0]); first != 4 || last != 5 {
+		t.Errorf("after two bars went in at the front, the first step plays %d to %d, want 4 to 5", first, last)
+	}
+
+	// The marks taken away altogether: the bars the sections had.
+	for i := 0; i < s.MeasureCount(); i++ {
+		s.SetMarker(i, "", false)
+	}
+	if first, last, name := s.StepBars(s.Plan.Steps[1]); first != 6 || last != 10 || name != "" {
+		t.Errorf("with no marks left, the second step plays %d to %d from %q", first, last, name)
+	}
+}
+
+// A mark taken away for good leaves its steps the bars they had, and a
+// plan that only names its marks is put on them.
+func TestAStepWhoseMarkIsGoneKeepsItsBars(t *testing.T) {
+	s := planned(1, 10)
+	s.SetMarker(2, "", true) // A
+	s.SetMarker(4, "", true) // B
+	s.SetMarker(8, "", true) // C
+	s.Plan = &PlayPlan{On: true, Steps: []PlayStep{{Mark: "A"}, {Mark: "b"}, {Mark: "C"}}}
+	s.Plan.FindMarks(s.MarkSections())
+	if got, want := barsOf(s.Performance()), []int{2, 3, 4, 5, 6, 7, 8, 9}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("a plan of mark names played %v, want %v", got, want)
+	}
+
+	// A is taken off: what was B is called A now, and the step that played
+	// from the old A does not start playing that instead.
+	s.SetMarker(2, "", false)
+	if got, want := barsOf(s.Performance()), []int{2, 3, 4, 5, 6, 7, 8, 9}; !reflect.DeepEqual(got, want) {
+		t.Errorf("with the first mark gone, played %v, want %v", got, want)
+	}
+	if _, _, name := s.StepBars(s.Plan.Steps[0]); name != "" {
+		t.Errorf("the first step still says it plays from %q", name)
+	}
+	if _, _, name := s.StepBars(s.Plan.Steps[1]); name != "A" {
+		t.Errorf("the second step plays from %q, want A", name)
+	}
+}

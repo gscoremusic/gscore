@@ -37,6 +37,9 @@ type planStepInfo struct {
 	First int    `json:"first"`
 	Last  int    `json:"last"`
 	Times int    `json:"times"`
+	// Mark is the rehearsal mark the step plays from, where it plays
+	// from one: first and last are then its section, as the marks stand.
+	Mark string `json:"mark"`
 	// Repeats is whether the repeat signs and endings written in those
 	// bars are followed; without it they are played straight through.
 	Repeats bool  `json:"repeats"`
@@ -63,6 +66,16 @@ type planInfo struct {
 	// HasRepeats says a repeat, an ending or a D.C. is written somewhere
 	// in the score, so that whether a step follows them is a question.
 	HasRepeats bool `json:"hasRepeats"`
+	// Marks are the rehearsal marks and the bars each heads, for a plan
+	// said the way a form is called: A, B, B, A, C.
+	Marks []planMarkInfo `json:"marks"`
+}
+
+// planMarkInfo is a rehearsal mark and the bars from it to the next.
+type planMarkInfo struct {
+	Name  string `json:"name"`
+	First int    `json:"first"`
+	Last  int    `json:"last"`
 }
 
 func planAnswer(s *model.Score) planInfo {
@@ -70,6 +83,10 @@ func planAnswer(s *model.Score) planInfo {
 		Steps: []planStepInfo{}, OneOf: [][]int{},
 		Bars: s.MeasureCount(), Staves: len(s.Parts),
 		HasRepeats: s.HasRepeats(),
+		Marks:      []planMarkInfo{},
+	}
+	for _, sec := range s.MarkSections() {
+		out.Marks = append(out.Marks, planMarkInfo{Name: sec.Name, First: sec.First, Last: sec.Last})
 	}
 	// How long it comes to, from the bars alone: the same timeline the
 	// playback lays its notes on, without writing out the notes.
@@ -89,9 +106,12 @@ func planAnswer(s *model.Score) planInfo {
 	out.Varies = p.On && p.Varies()
 	for _, st := range p.Steps {
 		silent := append([]int{}, st.Silent...)
+		// Where the step plays from a mark, the bars its section has now
+		// and what the mark is called now.
+		first, last, mark := s.StepBars(st)
 		out.Steps = append(out.Steps, planStepInfo{
-			Name: st.Name, First: st.First, Last: st.Last, Times: st.Count(),
-			Repeats: st.Repeats, Silent: silent,
+			Name: st.Name, First: first, Last: last, Times: st.Count(),
+			Mark: mark, Repeats: st.Repeats, Silent: silent,
 		})
 	}
 	for _, set := range p.OneOf {
@@ -195,8 +215,25 @@ func readPlan(s *model.Score, on bool, steps []planStepInfo, oneOf [][]int) (*mo
 		return nil
 	}
 	plan := &model.PlayPlan{On: on}
+	sections := s.MarkSections()
 	for i, st := range steps {
 		n := i + 1
+		// A step said by its rehearsal mark is that mark's bars.
+		if mark := strings.TrimSpace(st.Mark); mark != "" {
+			// Two movements may each have a B: the one on the bar the
+			// step names is then the one meant.
+			sec, ok := model.MarkNamed(sections, mark)
+			for _, at := range sections {
+				if at.First == st.First && strings.EqualFold(at.Name, mark) {
+					sec, ok = at, true
+				}
+			}
+			if !ok {
+				return nil, fmt.Errorf("step %d plays from rehearsal mark %q, and %s",
+					n, mark, marksSaid(sections))
+			}
+			st.Mark, st.First, st.Last = sec.Name, sec.First, sec.Last
+		}
 		if st.First < 0 || st.Last >= bars {
 			return nil, fmt.Errorf("step %d plays bars %d to %d, and the score has bars 1 to %d",
 				n, st.First+1, st.Last+1, bars)
@@ -216,7 +253,7 @@ func readPlan(s *model.Score, on bool, steps []planStepInfo, oneOf [][]int) (*mo
 		}
 		plan.Steps = append(plan.Steps, model.PlayStep{
 			Name: strings.TrimSpace(st.Name), First: st.First, Last: st.Last,
-			Times: st.Times, Repeats: st.Repeats,
+			Times: st.Times, Mark: st.Mark, Repeats: st.Repeats,
 			Silent: append([]int(nil), st.Silent...),
 		})
 	}
@@ -238,6 +275,19 @@ func readPlan(s *model.Score, on bool, steps []planStepInfo, oneOf [][]int) (*mo
 	}
 	plan.Tidy(bars, staves)
 	return plan, nil
+}
+
+// marksSaid is the rehearsal marks a score has, as the end of a sentence
+// that began with one it has not.
+func marksSaid(sections []model.MarkSection) string {
+	if len(sections) == 0 {
+		return "the score has no rehearsal marks"
+	}
+	var names []string
+	for _, sec := range sections {
+		names = append(names, sec.Name)
+	}
+	return "the score has " + strings.Join(names, ", ")
 }
 
 // handlePlanTry answers what a plan would come to without keeping it: how

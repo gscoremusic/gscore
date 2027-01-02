@@ -73,7 +73,7 @@ func (e *engraver) staffBeat(p *model.Part, index int) (t model.TimeSignature, i
 // Only a plain barline becomes a dashed one. A repeat or a double bar is
 // something somebody put there, and is drawn as it was put.
 func (e *engraver) barStyle(p *model.Part, index int, m *model.Measure) model.BarlineStyle {
-	style := m.RightBarline
+	style := e.closing(m, index)
 	if style != model.BarSingle {
 		return style
 	}

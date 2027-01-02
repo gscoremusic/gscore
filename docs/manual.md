@@ -426,6 +426,9 @@ bar</span> put the signs on the barlines either side of the bar picked up. On
 the first bar the open repeat goes after the clef, key and meter, since
 there is no barline in front of it; click it to take it away. A close
 repeat with no open repeat before it goes back to the beginning either way.
+Where a line ends at an open repeat, the sign is printed at the head of the
+next line, after the clef and key, and the line above ends on a plain
+barline — or on the close repeat, where one repeat ends as the next begins.
 
 **Endings for any times through.** <span class="menu-path">Insert → Repeat →
 First time</span>, <span class="menu-path">Second time</span> and the rest put
@@ -926,7 +929,11 @@ The window is a table: a row for each **step**, played one after another,
 and a column for each staff.
 
 - **Step** is what you call it — "Melody", "Drum solo" — and is for you.
-- **Bars** is the stretch it plays, and **Times** how many times.
+- **Bars** is the stretch it plays, and **Times** how many times. Where the
+  score has rehearsal marks, the small menu in front of the bars lets a step
+  play **from a mark** instead: "B" is the bars from letter B up to the next
+  mark. The bars are then filled in for you, and they follow the mark — move
+  the next mark a bar later and the step is a bar longer.
 - **Repeats** is there when the score has repeat signs in it. Ticked, the
   repeats and endings written in those bars are followed; unticked, the bars
   are played straight through. A form written between repeat signs is asked
@@ -935,6 +942,14 @@ and a column for each staff.
   staff's name at the top ticks it, or unticks it, in every step. A step
   with no staff ticked is a silence that is still counted — room for a solo
   nobody wrote down — and the row says so.
+
+**Form, by rehearsal marks**, above the table, is the quick way in for a
+tune called by its letters. Type the form the way it is said — `A-B-B-A-C`,
+or `a b b a c`, or `Verse, Chorus, Verse` — and **Make the steps** writes
+one row for each, in that order. The line beside it says which marks the
+score has. Staves you had unticked for a mark stay unticked when the form is
+made again. The field is there when the score has rehearsal marks; they are
+put in with <span class="menu-path">Insert → Rehearsal mark</span>.
 
 **Add a step** starts a new row as a copy of the one above, since the next
 step is nearly always the same bars with different people playing. The

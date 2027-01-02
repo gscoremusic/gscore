@@ -97,6 +97,7 @@ more than reading it through. Bars and staves are counted from nought.
 |---|---|
 | `on` | Whether playback follows the plan. A plan switched off is still kept |
 | `steps` | Played in order. `first` and `last` are the bars, inclusive; `times` is how many times, absent for once |
+| `mark` | On a step: the rehearsal mark it plays from, as the mark is printed. The step is then the bars from that mark to the bar before the next one; `first` and `last` are those bars as they were when the file was written, and `first` says which mark is meant where two go by one name. A step with `mark` and no bars is put on the mark of that name when the file is read |
 | `repeats` | On a step: follow the repeat signs and endings written in its bars. Absent, they are played straight through |
 | `silent` | On a step: the staves that do not play in it. A staff not listed plays |
 | `oneOf` | Sets of staves one player moves between: where a step plays more than one of a set, one sounds at a time |
