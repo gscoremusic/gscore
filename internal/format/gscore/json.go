@@ -145,6 +145,31 @@ type scoreDoc struct {
 	// not want to do again. Omitted where there are none, which is most
 	// scores: a piano piece, a song and a lead sheet are their own part.
 	Sheets []sheetDoc `json:"sheets,omitempty"`
+
+	// Plan is how the piece is performed, where that is more than reading
+	// it through: the steps, which staves are silent in each, and which
+	// staves are one player's alternatives. Absent where nobody has made
+	// one. See model.PlayPlan.
+	Plan *planDoc `json:"plan,omitempty"`
+}
+
+// A playing plan. Bars and staves are counted from nought, as everywhere
+// else in the file.
+type planDoc struct {
+	// On is whether playback follows it; a plan switched off is kept.
+	On    bool          `json:"on,omitempty"`
+	Steps []planStepDoc `json:"steps,omitempty"`
+	OneOf [][]int       `json:"oneOf,omitempty"`
+}
+
+type planStepDoc struct {
+	Name  string `json:"name,omitempty"`
+	First int    `json:"first"`
+	Last  int    `json:"last"`
+	Times int    `json:"times,omitempty"`
+	// Repeats is whether the repeats written in those bars are followed.
+	Repeats bool  `json:"repeats,omitempty"`
+	Silent  []int `json:"silent,omitempty"`
 }
 
 // One printed part.
@@ -964,6 +989,23 @@ func encodeScore(s *model.Score) *scoreDoc {
 	if !s.Page.IsZero() {
 		doc.Page = pageToDoc(s.Page)
 	}
+	if p := s.Plan; !p.Empty() {
+		d := &planDoc{On: p.On}
+		for _, st := range p.Steps {
+			times := st.Times
+			if times <= 1 {
+				times = 0 // once is what a step is played, and is not written
+			}
+			d.Steps = append(d.Steps, planStepDoc{
+				Name: st.Name, First: st.First, Last: st.Last, Times: times,
+				Repeats: st.Repeats, Silent: append([]int(nil), st.Silent...),
+			})
+		}
+		for _, set := range p.OneOf {
+			d.OneOf = append(d.OneOf, append([]int(nil), set...))
+		}
+		doc.Plan = d
+	}
 	for _, sc := range s.Scripts {
 		doc.Scripts = append(doc.Scripts, scriptDoc{Name: sc.Name, Body: sc.Body})
 	}
@@ -1466,6 +1508,19 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 			}
 		}
 		s.View = st
+	}
+	if d := doc.Plan; d != nil && len(d.Steps) > 0 {
+		p := &model.PlayPlan{On: d.On}
+		for _, st := range d.Steps {
+			p.Steps = append(p.Steps, model.PlayStep{
+				Name: st.Name, First: st.First, Last: st.Last, Times: st.Times,
+				Repeats: st.Repeats, Silent: append([]int(nil), st.Silent...),
+			})
+		}
+		for _, set := range d.OneOf {
+			p.OneOf = append(p.OneOf, append([]int(nil), set...))
+		}
+		s.Plan = p
 	}
 	if c := doc.ChordSound; c != nil {
 		s.ChordSound = model.ChordSound{

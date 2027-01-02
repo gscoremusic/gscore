@@ -206,4 +206,5 @@ func ShiftStaffIndexes(s *Score, at, delta int) {
 		kept = append(kept, g)
 	}
 	s.Groups = kept
+	s.Plan.shiftStaves(at, delta)
 }

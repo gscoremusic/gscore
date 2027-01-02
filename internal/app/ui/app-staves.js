@@ -2277,3 +2277,438 @@ async function setMeasureRepeat(bars) {
                     : bars === 1 ? "Repeats the bar before"
                                  : `Repeats the ${bars} bars before`);
 }
+
+/* ---------- the playing plan ---------- */
+
+// The playing plan is how the piece is performed, where that is more than
+// reading it through: steps played one after another, each a stretch of
+// bars with the staves that play in it, and the sets of staves one player
+// moves freely between. What a plan is, and why it is a table and not a
+// script, is in model/playplan.go.
+//
+// The window shows all of it at once — a row a step, a column a staff —
+// because the question somebody has about a plan is "who is playing when",
+// and that is a question a grid answers and a list of settings does not.
+
+// planStaves is the staves a plan can name: the ones with music of their
+// own. A tablature that mirrors the staff above it is the same notes.
+//
+// Two staves called the same — the two hands of a piano, two staves marked
+// for one player — are numbered, so that a column can be told from its
+// neighbour.
+function planStaves() {
+  const parts = state.info?.parts || [];
+  const named = parts.map((p, i) => ({
+    i,
+    name: (p.name || p.instrument || `${t("Staff")} ${i + 1}`).trim(),
+    instrument: p.instrument || "",
+    mirror: p.mirrorOf !== undefined && p.mirrorOf !== null,
+  })).filter((s) => !s.mirror);
+  const count = {};
+  for (const s of named) count[s.name] = (count[s.name] || 0) + 1;
+  const seen = {};
+  for (const s of named) {
+    if (count[s.name] < 2) continue;
+    seen[s.name] = (seen[s.name] || 0) + 1;
+    s.name = `${s.name} ${seen[s.name]}`;
+  }
+  return named;
+}
+
+// planPayload is the plan as the server takes it: bars and staves counted
+// from nought, sets with no choice in them left out.
+function planPayload(on, steps, sets) {
+  const inOrder = (set) => [...set].sort((a, b) => a - b);
+  return {
+    on,
+    steps: steps.map((st) => ({
+      name: st.name.trim(),
+      first: st.first - 1,
+      last: st.last - 1,
+      times: st.times,
+      repeats: !!st.repeats,
+      silent: inOrder(st.silent),
+    })),
+    oneOf: sets.map(inOrder).filter((set) => set.length > 1),
+  };
+}
+
+// planStepFrom is the step a new row starts as: the row above it over
+// again, since the step after "the melody" is nearly always the same bars
+// with different people playing; or the whole piece with everybody, where
+// there is no row above.
+//
+// repeats is whether the repeat signs written in the bars are followed.
+// The first row of a new plan follows them, so that it is the score as it
+// is already played; after that a row does what the row above it does.
+function planStepFrom(prev, bars, repeats) {
+  if (!prev) {
+    return { name: "", first: 1, last: bars, times: 1, repeats: !!repeats, silent: new Set() };
+  }
+  return {
+    name: "", first: prev.first, last: prev.last, times: 1, repeats: prev.repeats,
+    silent: new Set(prev.silent),
+  };
+}
+
+// planLength is how long a performance lasts, in words a person counts in.
+function planLength(seconds) {
+  const s = Math.round(seconds);
+  if (s < 60) return `${s} s`;
+  return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}`;
+}
+
+// planWithin holds a number typed into the plan to what it can be.
+function planWithin(v, lo, hi, otherwise) {
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n)) return otherwise;
+  return Math.min(hi, Math.max(lo, n));
+}
+
+async function playPlanDialog() {
+  const res = await fetch("/api/plan").catch(() => null);
+  if (!res || !res.ok) {
+    tellRefusal("Could not read the playing plan");
+    return;
+  }
+  const now = await res.json();
+  const bars = Math.max(1, now.bars || 1);
+  const staves = planStaves();
+
+  const dlg = $("#playplan");
+  const on = $("#playplan-on");
+  const head = $("#playplan-steps thead tr");
+  const body = $("#playplan-steps tbody");
+  const setsBox = $("#playplan-sets");
+  const says = $("#playplan-says");
+
+  // What is being edited, bars counted from one as they are read.
+  let steps = (now.steps || []).map((st) => ({
+    name: st.name || "", first: st.first + 1, last: st.last + 1,
+    times: st.times || 1, repeats: !!st.repeats, silent: new Set(st.silent || []),
+  }));
+  let sets = (now.oneOf || []).map((set) => new Set(set));
+  // A score with no plan opens on the plan it is already played by: the
+  // whole piece once, everybody playing. Something to change is easier to
+  // begin from than an empty table.
+  if (!steps.length) steps = [planStepFrom(null, bars, now.hasRepeats)];
+  if (!sets.length) sets = [new Set()];
+  on.checked = now.exists ? !!now.on : true;
+  $("#playplan-remove").hidden = !now.exists;
+  const began = JSON.stringify(planPayload(on.checked, steps, sets));
+
+  const inSet = (i) => sets.some((set) => set.size > 1 && set.has(i));
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+
+  // What the plan comes to, under the table while it is being filled in:
+  // how many bars and how long. The core is asked, because only it knows
+  // what the repeats inside a step add up to; the answer to an older
+  // question is dropped when a newer one has been asked since.
+  let asked = 0;
+  const sayTotals = () => {
+    dlg.classList.toggle("pp-off", !on.checked);
+    const mine = ++asked;
+    const count = `${steps.length} ${t(steps.length === 1 ? "step" : "steps")}`;
+    says.textContent = count;
+    fetch("/api/plan/try", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(planPayload(true, steps, sets)),
+    }).then(async (res) => {
+      if (mine !== asked) return;
+      if (!res.ok) {
+        says.textContent = (await res.text()).trim();
+        return;
+      }
+      const d = await res.json();
+      says.textContent = `${count} · ${d.played} ${t(d.played === 1 ? "bar" : "bars")}`
+        + ` · ${planLength(d.seconds)}`;
+    }).catch(() => {});
+  };
+
+  // What a row says about itself, where it is worth saying: a step with
+  // nobody in it is a silence that is counted, which is a real thing to
+  // want and also what a row looks like when every tick was taken off by
+  // mistake.
+  const noteOf = (st) => {
+    if (staves.every((s) => st.silent.has(s.i))) return t("nobody plays — counted as silence");
+    return "";
+  };
+
+  const drawHead = () => {
+    head.textContent = "";
+    head.append(el("th", "pp-left", t("Step")), el("th", "", t("Bars")), el("th", "", t("Times")));
+    // Only where the score has a repeat in it: there is otherwise nothing
+    // for the column to ask.
+    if (now.hasRepeats) {
+      const th = el("th", "", t("Repeats"));
+      th.title = t("Ticked, the repeat signs and endings written in these bars are followed. Unticked, the bars are played straight through.");
+      head.append(th);
+    }
+    for (const s of staves) {
+      const th = el("th", "pp-staff" + (inSet(s.i) ? " pp-alt" : ""));
+      const name = el("span", "", s.name);
+      th.title = (s.instrument && s.instrument !== s.name ? `${s.name} — ${s.instrument}. ` : `${s.name}. `)
+        + t("Click to tick it, or untick it, in every step.");
+      name.onclick = () => {
+        // In every step at once: off everywhere if it plays anywhere.
+        const plays = steps.some((st) => !st.silent.has(s.i));
+        for (const st of steps) {
+          if (plays) st.silent.add(s.i);
+          else st.silent.delete(s.i);
+        }
+        drawRows();
+      };
+      th.append(name);
+      head.append(th);
+    }
+    head.append(el("th"), el("th"));
+  };
+
+  const drawRows = () => {
+    body.textContent = "";
+    steps.forEach((st, k) => {
+      const tr = el("tr");
+      const note = el("td", "pp-note");
+      const renote = () => {
+        note.textContent = noteOf(st);
+        tr.classList.toggle("pp-tacet", !!note.textContent);
+      };
+
+      const name = el("input");
+      name.type = "text";
+      name.value = st.name;
+      name.placeholder = `${t("Step")} ${k + 1}`;
+      name.setAttribute("aria-label", t("What this step is called"));
+      name.oninput = () => { st.name = name.value; };
+      const left = el("td", "pp-left");
+      left.append(name);
+
+      const num = (value, label, set) => {
+        const box = el("input");
+        box.type = "number";
+        box.value = String(value);
+        box.min = "1";
+        box.setAttribute("aria-label", label);
+        box.onchange = () => { box.value = String(set(box.value)); sayTotals(); };
+        return box;
+      };
+      const first = num(st.first, t("First bar"), (v) => {
+        st.first = planWithin(v, 1, bars, st.first);
+        // The end follows the beginning rather than the step being refused.
+        if (st.last < st.first) { st.last = st.first; last.value = String(st.last); }
+        return st.first;
+      });
+      const last = num(st.last, t("Last bar"), (v) => {
+        st.last = planWithin(v, 1, bars, st.last);
+        if (st.first > st.last) { st.first = st.last; first.value = String(st.first); }
+        return st.last;
+      });
+      first.max = last.max = String(bars);
+      const range = el("td");
+      range.append(first, " – ", last);
+
+      const times = num(st.times, t("How many times it is played"),
+        (v) => (st.times = planWithin(v, 1, 99, st.times)));
+      times.max = "99";
+      const count = el("td");
+      count.append(times);
+
+      tr.append(left, range, count);
+      if (now.hasRepeats) {
+        const td = el("td");
+        const box = el("input");
+        box.type = "checkbox";
+        box.className = "pp-repeats";
+        box.checked = !!st.repeats;
+        box.setAttribute("aria-label", t("Follow the repeats written in these bars"));
+        box.title = t("Ticked, the repeat signs and endings written in these bars are followed. Unticked, the bars are played straight through.");
+        box.onchange = () => { st.repeats = box.checked; sayTotals(); };
+        td.append(box);
+        tr.append(td);
+      }
+      for (const s of staves) {
+        const td = el("td", inSet(s.i) ? "pp-alt" : "");
+        const box = el("input");
+        box.type = "checkbox";
+        box.checked = !st.silent.has(s.i);
+        box.dataset.staff = String(s.i);
+        box.setAttribute("aria-label", s.name);
+        box.title = s.name;
+        box.onchange = () => {
+          if (box.checked) st.silent.delete(s.i);
+          else st.silent.add(s.i);
+          renote();
+        };
+        td.append(box);
+        tr.append(td);
+      }
+
+      const tools = el("td", "pp-tools");
+      const tool = (text, label, able, act) => {
+        const b = el("button", "", text);
+        b.type = "button";
+        b.title = label;
+        b.setAttribute("aria-label", label);
+        b.disabled = !able;
+        b.onclick = () => { act(); drawRows(); };
+        tools.append(b);
+      };
+      tool("↑", t("Play this step earlier"), k > 0, () => {
+        [steps[k - 1], steps[k]] = [steps[k], steps[k - 1]];
+      });
+      tool("↓", t("Play this step later"), k + 1 < steps.length, () => {
+        [steps[k + 1], steps[k]] = [steps[k], steps[k + 1]];
+      });
+      tool("✕", t("Take this step out"), steps.length > 1, () => { steps.splice(k, 1); });
+
+      renote();
+      tr.append(note, tools);
+      body.append(tr);
+    });
+    sayTotals();
+  };
+
+  const drawSets = () => {
+    setsBox.textContent = "";
+    sets.forEach((set, k) => {
+      const row = el("div", "pp-set");
+      row.append(el("span", "small", t("One of:")));
+      for (const s of staves) {
+        const label = el("label");
+        const box = el("input");
+        box.type = "checkbox";
+        box.checked = set.has(s.i);
+        box.dataset.staff = String(s.i);
+        box.onchange = () => {
+          // A staff belongs to one player.
+          for (const other of sets) other.delete(s.i);
+          if (box.checked) set.add(s.i);
+          drawHead();
+          drawRows();
+          drawSets();
+        };
+        label.append(box, " " + s.name);
+        row.append(label);
+      }
+      if (sets.length > 1) {
+        const gone = el("button", "", t("Remove"));
+        gone.type = "button";
+        gone.onclick = () => {
+          sets.splice(k, 1);
+          drawHead();
+          drawRows();
+          drawSets();
+        };
+        row.append(gone);
+      }
+      setsBox.append(row);
+    });
+  };
+
+  $("#playplan-add").onclick = () => {
+    steps.push(planStepFrom(steps[steps.length - 1], bars, now.hasRepeats));
+    drawRows();
+    // The new row is what is about to be filled in.
+    const rows = body.querySelectorAll("tr");
+    const made = rows[rows.length - 1];
+    made?.scrollIntoView({ block: "nearest" });
+    made?.querySelector("input[type=text]")?.focus();
+  };
+  $("#playplan-addset").onclick = () => {
+    sets.push(new Set());
+    drawSets();
+  };
+  on.onchange = sayTotals;
+
+  drawHead();
+  drawRows();
+  drawSets();
+
+  const answer = await new Promise((resolve) => {
+    const done = () => {
+      dlg.removeEventListener("close", done);
+      resolve(dlg.returnValue);
+    };
+    dlg.addEventListener("close", done);
+    dlg.returnValue = "";
+    dlg.showModal();
+  });
+
+  let sent;
+  if (answer === "remove" && now.exists) {
+    sent = { on: false, steps: [], oneOf: [] };
+  } else if (answer === "ok") {
+    sent = planPayload(on.checked, steps, sets);
+    // Nothing touched: a score that had no plan still has none, rather
+    // than one that says what the score already did.
+    if (JSON.stringify(sent) === began) sent = null;
+  }
+  if (!sent) {
+    status("Ready");
+    return;
+  }
+  const set = await fetch("/api/plan", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(sent),
+  }).catch(() => null);
+  if (!set || !set.ok) {
+    tellRefusal("Could not keep the plan: " + (set ? (await set.text()).trim() : ""));
+    return;
+  }
+  const kept = await set.json();
+  await refreshScore();
+  if (!kept.exists) {
+    status(t("The playing plan is gone — the score plays as written"));
+  } else if (!kept.on) {
+    status(t("The plan is kept, and the score plays as written until it is switched on"));
+  } else {
+    status(`${t("The score is played by its plan")}: ${kept.steps.length} `
+      + `${t(kept.steps.length === 1 ? "step" : "steps")}, ${kept.played} `
+      + `${t(kept.played === 1 ? "bar" : "bars")}`);
+  }
+}
+
+// planFollow switches the plan on or off, which is what the tick in the
+// Play menu is. A score with no plan has nothing to switch, so the entry
+// opens the window that makes one.
+async function planFollow() {
+  const plan = state.info?.plan;
+  if (!plan) {
+    await playPlanDialog();
+    return;
+  }
+  const res = await fetch(`/api/plan?on=${plan.on ? 0 : 1}`, { method: "POST" }).catch(() => null);
+  if (!res || !res.ok) {
+    tellRefusal("Could not change it: " + (res ? (await res.text()).trim() : ""));
+    return;
+  }
+  await refreshScore();
+  status(plan.on
+    ? t("The score plays as written")
+    : t("The score follows its playing plan"));
+}
+
+// markPlanTick shows in the Play menu whether the plan is being followed.
+function markPlanTick() {
+  const k = $("#plan-tick");
+  if (k) k.textContent = state.info?.plan?.on ? "✓" : "";
+}
+
+// shufflePlan asks for a new reading of the plan's free choices, where it
+// has any: which of a player's staves is heard in which bar. Asked when
+// Play is pressed, so that one playing is not the next.
+//
+// The performance in hand was the old reading, so it is let go. The sound
+// and the cursor are both worked out after this, from the same reading.
+async function shufflePlan() {
+  if (!state.info?.plan?.varies) return;
+  const res = await fetch("/api/plan/shuffle", { method: "POST" }).catch(() => null);
+  if (res && res.ok) state.playback = null;
+}

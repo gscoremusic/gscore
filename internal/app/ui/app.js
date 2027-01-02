@@ -2077,6 +2077,8 @@ async function action(name) {
     case "hide-staff": await toggleStaffShown(); break;
     case "chord-staff": await chordStaffDialog(); break;
     case "chord-sound": await chordSoundDialog(); break;
+    case "playing-plan": await playPlanDialog(); break;
+    case "plan-follow": await planFollow(); break;
     case "show-all-staves": await showAllStaves(); break;
     case "staff-up": await moveStaff(-1); break;
     case "staff-down": await moveStaff(1); break;

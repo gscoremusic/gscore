@@ -577,6 +577,24 @@ kbd {
   .transport .label { display: none; }
 }
 .transport button.active { background: var(--accent); color: #fff; }
+/* The step of the playing plan being played. It sits before the buttons,
+   so that its coming and going, and a long name, move nothing the pointer
+   might be on its way to. */
+#plan-step {
+  margin-right: 8px;
+  padding: 2px 9px;
+  max-width: 34vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: calc(11px * var(--ui-scale));
+}
+#plan-step[hidden] { display: none; }
+/* Nobody playing is the thing worth noticing. */
+#plan-step.tacet { background: var(--accent); color: #fff; font-weight: 600; }
 #clock {
   font: calc(12px * var(--ui-scale)) ui-monospace, SFMono-Regular, Menlo, monospace;
   color: var(--muted);
@@ -1554,6 +1572,78 @@ body.player #canvas text.g[data-ref] { cursor: default; }
   border-color: var(--accent);
   color: #fff;
 }
+
+/* The playing plan. A table of steps against staves, which is wider than
+   any other window in the program: as wide as it needs up to most of the
+   screen, and scrolling sideways past that, with the step's own cells kept
+   in view. */
+#playplan { max-width: min(92vw, 1100px); min-width: min(92vw, 560px); }
+#playplan h3 { margin: 16px 0 2px; font-size: 1em; }
+#playplan-on-label { display: block; margin: 10px 0 8px; font-weight: 600; }
+#playplan-scroll {
+  max-height: 46vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+/* As wide as its columns and no wider: stretched across the window, the
+   ticks drift away from the step they belong to. */
+#playplan-steps { border-collapse: collapse; }
+#playplan-steps th, #playplan-steps td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+  white-space: nowrap;
+}
+#playplan-steps tbody tr:last-child td { border-bottom: 0; }
+#playplan-steps thead th {
+  position: sticky;
+  top: 0;
+  background: var(--panel-dark);
+  font-weight: 600;
+  font-size: .85em;
+  vertical-align: bottom;
+  z-index: 1;
+}
+#playplan-steps th.pp-left, #playplan-steps td.pp-left { text-align: left; }
+/* A staff's name is read up the column, so that a column is as wide as
+   its tick and twenty staves still fit. */
+#playplan-steps th.pp-staff span {
+  display: inline-block;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  max-height: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
+  cursor: pointer;
+}
+/* The staves one player chooses between, marked in the column. */
+#playplan-steps .pp-alt { background: var(--accent-soft); }
+#playplan-steps input[type="text"] { width: 9em; font: inherit; }
+#playplan-steps input[type="number"] { width: 3.6em; font: inherit; }
+#playplan-steps input[type="checkbox"] { width: 16px; height: 16px; margin: 0; }
+/* A step that plays nothing at all is allowed — it is how a solo nobody
+   wrote down is counted — and is said so, since it is also the easiest
+   mistake to make. */
+#playplan-steps tr.pp-tacet td.pp-note { color: var(--muted); font-style: italic; }
+#playplan-steps td.pp-note { font-size: .85em; text-align: left; }
+#playplan button[type="button"] { margin-top: 0; padding: 2px 8px; }
+#playplan-steps td.pp-tools button { padding: 1px 6px; margin-left: 2px; }
+#playplan-under { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+#playplan-sets .pp-set {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+#playplan-sets .pp-set label { white-space: nowrap; }
+#playplan-sets .pp-set button { margin-left: auto; }
+#playplan.pp-off #playplan-scroll, #playplan.pp-off #playplan-sets { opacity: .6; }
 
 /* Full screen: the score gets the room the chrome was using. */
 body.fullscreen #menubar { height: 30px; }

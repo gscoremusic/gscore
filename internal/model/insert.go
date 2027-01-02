@@ -150,6 +150,13 @@ func (s *Score) shiftBarIndices(at, count, onlyPart int) {
 		}
 	}
 
+	// The playing plan counts the score's bars, so it follows bars that
+	// went into every staff. Bars pushed into one staff leave the score's
+	// own bars where they were.
+	if count > 0 && onlyPart < 0 {
+		s.Plan.insertBars(at, count)
+	}
+
 	// And where the writing cursor was left, so that typing carries on
 	// where it was rather than a few bars earlier.
 	if s.Cursor != nil && moved(s.Cursor.Part) && s.Cursor.Measure >= at {
@@ -217,6 +224,7 @@ func (s *Score) RemoveMeasures(at, count int) int {
 		p.removeMeasures(at, count)
 	}
 
+	s.Plan.removeBars(at, count)
 	s.shiftBarIndices(at+count, -count, -1)
 	// What pointed into the run that went now points at where it was.
 	s.clampBarIndices(at)

@@ -93,6 +93,11 @@ func populated() *Score {
 		Cursor:  &Cursor{},
 		Cover:   &Artwork{Data: []byte("\x89PNG"), Format: "png"},
 		Stamp:   &Artwork{Data: []byte("<svg/>"), Format: "svg", Align: "right"},
+		Plan: &PlayPlan{
+			On:    true,
+			Steps: []PlayStep{{Name: "Melody", First: 0, Last: 1, Times: 2, Silent: []int{1}}},
+			OneOf: [][]int{{0, 1}},
+		},
 	}
 }
 

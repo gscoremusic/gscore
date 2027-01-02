@@ -791,8 +791,52 @@ function startOfSelection(pb) {
   if (!sel || sel.measure === null || sel.measure === undefined) return null;
   // The first time through: a bar inside a repeat is played more than once,
   // and the one being looked at is the first of them.
-  const m = (pb.measures || []).find((x) => x.index === sel.measure);
+  //
+  // Under a playing plan, the first time the staff the cursor is on is
+  // played there. A staff that comes in at the third step has its bars
+  // played twice before anybody plays them from it, and starting at the
+  // first of those is starting in a step where the line being looked at is
+  // silent — and, where a step nobody plays in follows, in front of half a
+  // minute of nothing.
+  const bars = (pb.measures || []).filter((x) => x.index === sel.measure);
+  const m = bars.find((x) => planStepPlays(pb, x.step, sel.part)) || bars[0];
   return m ? m.start : null;
+}
+
+// planStepPlays says whether a staff is played in a step of the playing
+// plan a performance follows. Steps are counted from one; with no plan
+// every staff plays.
+function planStepPlays(pb, step, part) {
+  const st = step ? (pb.steps || [])[step - 1] : null;
+  if (!st || part === null || part === undefined) return true;
+  return !(st.silent || []).includes(part);
+}
+
+// planStepLabel is what is shown for the step being played: which of how
+// many, what it is called, and that nobody plays in it where nobody does.
+function planStepLabel(pb, step) {
+  const steps = pb.steps || [];
+  const st = step ? steps[step - 1] : null;
+  if (!st) return "";
+  const name = st.name || `${t("Step")} ${step}`;
+  return `${step}/${steps.length} · ${name}`
+    + (st.tacet ? ` — ${t("nobody plays")}` : "");
+}
+
+// showPlanStep puts the step being played beside the transport, or takes
+// it away when step is nought. Written only when the step changes: it is
+// asked on every frame.
+let planStepShown = -1;
+function showPlanStep(pb, step) {
+  const at = pb && step ? step : 0;
+  if (at === planStepShown) return;
+  planStepShown = at;
+  const el = $("#plan-step");
+  if (!el) return;
+  const text = at ? planStepLabel(pb, at) : "";
+  el.textContent = text;
+  el.hidden = !text;
+  el.classList.toggle("tacet", !!(at && pb.steps[at - 1]?.tacet));
 }
 
 // play says what it is doing while it gets ready.
@@ -835,6 +879,11 @@ async function playNow(opts) {
       await selectTune(seen);
     }
   }
+
+  // A plan that leaves a player a choice of staves is read afresh each
+  // time Play is pressed — but not on carrying on from a pause, which is
+  // the same playing.
+  if (!at && typeof shufflePlan === "function") await shufflePlan();
 
   const pb = await playbackData();
   if (!pb || !pb.events || pb.events.length === 0) {
@@ -956,8 +1005,11 @@ async function playNow(opts) {
   // wrong in a way that is easy to blame on the score. Naming the
   // soundfont also settles "which one is it using", which otherwise means
   // opening a dialog to find out.
+  // And whether it is the plan being followed: staves that stay silent
+  // and bars that come round again are otherwise a thing to wonder about.
   status(`Playing${where} with ${playingWith()} — `
-    + `${sounded} notes at ${pb.tempo} bpm`);
+    + `${sounded} notes at ${pb.tempo} bpm`
+    + (pb.steps?.length ? ` — ${t("following the playing plan")}` : ""));
 
   // The cursor goes up before a note sounds, at the start of the music, so
   // pressing play is visibly answered even when the piece opens with rests —
@@ -1282,6 +1334,9 @@ function follow(pb) {
 
     // Where the cursor is, from the clock rather than from any one staff.
     const pt = cursorAt(pb.measures, shown);
+    // And which step of the playing plan that bar is in, where there is
+    // one. cursorAt has just found the bar.
+    if (pb.steps) showPlanStep(pb, pb.measures[cursorFrom]?.step || 0);
     if (pt) {
       // Drawn, except in a player.
       //
@@ -1775,6 +1830,7 @@ function stop() {
   removeCursors();
   lastMeasure = null;
   $("#clock").textContent = "0:00";
+  showPlanStep(null, 0);
 }
 
 // pause holds the music where it is, so that playing again carries on from

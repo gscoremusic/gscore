@@ -85,6 +85,8 @@ func (s *Score) Clone() *Score {
 			out.Engraving[k] = v
 		}
 	}
+	// The playing plan, which holds lists of its own.
+	out.Plan = s.Plan.Clone()
 	out.Parts = nil
 	for _, p := range s.Parts {
 		out.Parts = append(out.Parts, p.Clone())

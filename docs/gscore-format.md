@@ -77,6 +77,30 @@ reads sensibly and does not depend on the value of a Go constant:
 }
 ```
 
+### The playing plan
+
+`plan`, where the score has one, is how the piece is performed when that is
+more than reading it through. Bars and staves are counted from nought.
+
+```json
+"plan": {
+  "on": true,
+  "steps": [
+    { "name": "Melody", "first": 0, "last": 11, "silent": [4] },
+    { "name": "Drum solo", "first": 0, "last": 11, "times": 2, "silent": [0, 1, 2, 3, 4, 5, 6] }
+  ],
+  "oneOf": [[5, 6]]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `on` | Whether playback follows the plan. A plan switched off is still kept |
+| `steps` | Played in order. `first` and `last` are the bars, inclusive; `times` is how many times, absent for once |
+| `repeats` | On a step: follow the repeat signs and endings written in its bars. Absent, they are played straight through |
+| `silent` | On a step: the staves that do not play in it. A staff not listed plays |
+| `oneOf` | Sets of staves one player moves between: where a step plays more than one of a set, one sounds at a time |
+
 ### Parts
 
 | Field | Meaning |

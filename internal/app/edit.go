@@ -6480,6 +6480,9 @@ func (a *App) handleMoveStaff(w http.ResponseWriter, r *http.Request) {
 		kept = append(kept, g)
 	}
 	a.score.Groups = kept
+	// The playing plan names staves by position too, and there what was
+	// meant is not a guess: the same staves, wherever they now are.
+	a.score.Plan.MoveStaff(from, to)
 
 	writeJSON(w, map[string]any{"status": "ok", "at": to})
 }
@@ -8645,6 +8648,8 @@ func (a *App) handleSplitMeasure(w http.ResponseWriter, r *http.Request) {
 		copy(part.Measures[measIdx+2:], part.Measures[measIdx+1:])
 		part.Measures[measIdx+1] = rest
 	}
+	// A step of the playing plan that played this bar plays both halves.
+	a.score.Plan.SplitBar(measIdx)
 	writeJSON(w, map[string]any{"status": "ok", "measure": measIdx + 1})
 }
 
@@ -8740,6 +8745,7 @@ func (a *App) handleJoinMeasure(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Measures = append(p.Measures[:measIdx+1], p.Measures[measIdx+2:]...)
 	}
+	a.score.Plan.JoinBars(measIdx)
 	writeJSON(w, map[string]any{"status": "ok", "measure": measIdx})
 }
 

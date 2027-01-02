@@ -126,6 +126,9 @@ function player({ selection = null, multi = [] } = {}) {
   const state = { selection, multi };
   const scope = { state, orderedSelection: () => multi };
   const api = new Function(...Object.keys(scope),
+    // With the question it asks of a playing plan, which a score with no
+    // plan answers the same way for every staff.
+    grab("planStepPlays") + "\n" +
     grab("startOfSelection") + "\nreturn { startOfSelection };")(...Object.values(scope));
   return api.startOfSelection;
 }

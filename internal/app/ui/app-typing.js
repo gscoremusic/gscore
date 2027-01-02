@@ -585,6 +585,20 @@ const MENU_DRAWINGS = {
     '<circle cx="16" cy="16" r="2.4"/><path d="M13.6 16v5"/>',
   "spacing": '<path d="M5 4.5v15M19 4.5v15"/><path d="M8 12h8"/>' +
     '<path d="M11 9 8 12l3 3"/><path d="M13 9l3 3-3 3"/>',
+  // The playing plan: steps down the side, and who plays in each — a
+  // filled box where a staff plays and an empty one where it is silent.
+  "playing-plan": '<rect x="3.5" y="4" width="4" height="4" rx=".8" fill="currentColor"/>' +
+    '<rect x="10" y="4" width="4" height="4" rx=".8" fill="currentColor"/>' +
+    '<rect x="16.5" y="4" width="4" height="4" rx=".8"/>' +
+    '<rect x="3.5" y="10" width="4" height="4" rx=".8"/>' +
+    '<rect x="10" y="10" width="4" height="4" rx=".8"/>' +
+    '<rect x="16.5" y="10" width="4" height="4" rx=".8" fill="currentColor"/>' +
+    '<rect x="3.5" y="16" width="4" height="4" rx=".8" fill="currentColor"/>' +
+    '<rect x="10" y="16" width="4" height="4" rx=".8"/>' +
+    '<rect x="16.5" y="16" width="4" height="4" rx=".8" fill="currentColor"/>',
+  // Following it: the same rows, and the arrow of Play running down them.
+  "plan-follow": '<path d="M4 6h9M4 12h9M4 18h9"/>' +
+    '<path d="M16.5 8.5 21 12l-4.5 3.5z" fill="currentColor"/>',
   // A scale: noteheads going up a step at a time, and coming back down.
   "practice-scales": '<circle cx="4" cy="17" r="1.6"/><circle cx="8" cy="13.5" r="1.6"/>' +
     '<circle cx="12" cy="10" r="1.6"/><circle cx="16" cy="13.5" r="1.6"/>' +

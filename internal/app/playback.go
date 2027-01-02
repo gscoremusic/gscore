@@ -195,6 +195,12 @@ type MeasureTime struct {
 	// its own: the bar's length already has that bar's speed in it, so the
 	// division is exact wherever the speed holds across the bar.
 	Beats int `json:"beats,omitempty"`
+	// Step is which step of the score's playing plan this bar is played
+	// in, counted from one, and nought where there is no plan in force.
+	// What is playing can then say which step it has reached — a step in
+	// which nobody plays is otherwise half a minute of a cursor moving in
+	// silence, and looks exactly like the sound having failed.
+	Step int `json:"step,omitempty"`
 }
 
 // beatsInBar is how many beats the metronome ticks through one bar.
@@ -241,6 +247,19 @@ type Playback struct {
 	Measures []MeasureTime `json:"measures"`
 	Duration float64       `json:"duration"`
 	Tempo    int           `json:"tempo"`
+	// Steps are the steps of the score's playing plan this follows, and
+	// absent where the score is played as written. See model.PlayPlan.
+	Steps []StepHeard `json:"steps,omitempty"`
+}
+
+// StepHeard is one step of a playing plan, as much as whatever is playing
+// it needs in order to say where it is.
+type StepHeard struct {
+	Name string `json:"name"`
+	// Silent are the staves that do not play in it.
+	Silent []int `json:"silent,omitempty"`
+	// Tacet says nobody plays in it at all: a silence that is counted.
+	Tacet bool `json:"tacet,omitempty"`
 }
 
 // buildPlayback walks the score and resolves every note to a time in seconds.
@@ -249,6 +268,18 @@ type Playback struct {
 // midi_instrument field on every staff, but never implemented either; this is
 // that feature, twenty years later and without a MIDI device in the way.
 func buildPlayback(s *model.Score) Playback {
+	return playbackOf(s, true)
+}
+
+// writtenPlayback is the score read through as it lies, whatever its
+// playing plan says. For a question about the written music — what sounds
+// against this note — which a plan that silences a staff, or leaves the
+// choice of one to chance, would answer differently each time.
+func writtenPlayback(s *model.Score) Playback {
+	return playbackOf(s, false)
+}
+
+func playbackOf(s *model.Score, planned bool) Playback {
 	bpm := s.Tempo.BPM
 	if bpm <= 0 {
 		bpm = 120
@@ -259,7 +290,50 @@ func buildPlayback(s *model.Score) Playback {
 	// first-time bar is skipped the second time through. Both the notes and
 	// the cursor walk this, so the line down the page goes round when the
 	// music does.
-	order := s.PlayOrder()
+	//
+	// Where the score has a playing plan, the order is the plan's: its
+	// steps one after another, each a stretch of bars read the same way.
+	// The plan also says which staves are heard in each, which is applied
+	// once every staff has been walked; see followPlan.
+	var plan *model.PlayPlan
+	var played []model.PlayedBar
+	if planned {
+		plan = s.PlanInForce()
+		played = s.Performance()
+	} else {
+		for _, b := range s.PlayOrder() {
+			played = append(played, model.PlayedBar{Bar: b, Step: -1})
+		}
+	}
+	order := make([]int, len(played))
+	for k, pb := range played {
+		order[k] = pb.Bar
+	}
+	if plan != nil {
+		for _, st := range plan.Steps {
+			heard := StepHeard{Name: st.Name, Silent: append([]int(nil), st.Silent...), Tacet: true}
+			for i, p := range s.Parts {
+				// The staves that would be heard at all: not one put
+				// away, nor one that only mirrors another's music.
+				if !p.Hidden && !p.Mirrors() && st.Plays(i) {
+					heard.Tacet = false
+					break
+				}
+			}
+			out.Steps = append(out.Steps, heard)
+		}
+	}
+	// Which bar of the performance each note was written out in, kept only
+	// where there is a plan to ask it of.
+	var owner []int
+	stamp := func(step int) {
+		if plan == nil {
+			return
+		}
+		for len(owner) < len(out.Events) {
+			owner = append(owner, step)
+		}
+	}
 
 	// Which number the engraver gave the first element of each bar of each
 	// staff. A bar played twice sounds the same notes both times, so the
@@ -292,6 +366,7 @@ func buildPlayback(s *model.Score) Playback {
 		out.Measures = append(out.Measures, MeasureTime{
 			Index: order[k], Start: start, Dur: d,
 			Beats: beatsInBar(s, order[k]),
+			Step:  played[k].Step + 1,
 		})
 	}
 	out.Duration = total
@@ -332,6 +407,10 @@ func buildPlayback(s *model.Score) Playback {
 		// are collected and scaled once it closes.
 		var swell *swelling
 		for step, mi := range order {
+			// Whatever the bar before wrote out belongs to that bar.
+			if step > 0 {
+				stamp(step - 1)
+			}
 			if mi >= len(p.Measures) {
 				continue // this staff is shorter than the score
 			}
@@ -638,12 +717,79 @@ func buildPlayback(s *model.Score) Playback {
 				loud = leaving
 			}
 		}
+		stamp(len(order) - 1)
+	}
+	if plan != nil {
+		out.Events = followPlan(out.Events, owner, starts, func(step, staff int) bool {
+			return played[step].Step < 0 || plan.Sounds(played[step].Step, staff, step)
+		})
 	}
 	// The chord symbols, where the score asks to hear them, over the same
 	// bars. See chordplay.go.
-	addChordSymbols(&out, s, order, starts, tempos)
+	var unheard func(step int, p *model.Part) bool
+	if plan != nil {
+		staffOf := map[*model.Part]int{}
+		for i, p := range s.Parts {
+			staffOf[p] = i
+		}
+		unheard = func(step int, p *model.Part) bool {
+			at := played[step].Step
+			return at >= 0 && at < len(plan.Steps) && !plan.Steps[at].Plays(staffOf[p])
+		}
+	}
+	addChordSymbols(&out, s, order, starts, tempos, unheard)
 	trimTimes(out.Events)
 	return out
+}
+
+// followPlan keeps the notes of the staves a playing plan has sounding, bar
+// by bar, and drops the rest.
+//
+// Every staff is walked in full first and the plan applied afterwards,
+// rather than the walk skipping the bars a staff is silent in. What a staff
+// carries from bar to bar — the dynamic in force, an octave line, a slur, a
+// tie — is carried through a bar nobody hears as well, and a walk that
+// skipped the bar would come back in at the wrong volume an octave out.
+//
+// owner says which bar of the performance each note was written out in,
+// starts when each of those bars begins, and sounds whether a staff is
+// heard in one.
+//
+// A note belongs to the bar it starts in: one held over the barline into a
+// bar where its staff is silent rings on, as a player leaving a line would
+// let it. The other way round, a note tied over from a bar that was not
+// played is struck where the playing begins — somebody coming in on a tied
+// note plays the note, they do not wait for the next one.
+func followPlan(events []Event, owner []int, starts []float64,
+	sounds func(step, staff int) bool) []Event {
+
+	// Shorter than anything written: what is left of a note has to be
+	// more than a rounding of the barline to be worth striking.
+	const sliver = 1e-6
+	kept := events[:0]
+	for i, ev := range events {
+		step := 0
+		if i < len(owner) {
+			step = owner[i]
+		}
+		if step < 0 || step >= len(starts) || sounds(step, ev.Part) {
+			kept = append(kept, ev)
+			continue
+		}
+		end := ev.Start + ev.Dur
+		for k := step + 1; k < len(starts) && starts[k] < end-sliver; k++ {
+			if starts[k] <= ev.Start+sliver || !sounds(k, ev.Part) {
+				continue
+			}
+			ev.Dur = end - starts[k]
+			ev.Start = starts[k]
+			// It is struck, so it is no longer the tail of anything
+			// the notehead it came from should light up for.
+			kept = append(kept, ev)
+			break
+		}
+	}
+	return kept
 }
 
 // trimTimes rounds every time in a performance to the microsecond.

@@ -832,6 +832,14 @@
       <button data-action="play-from-start"><span>Play from the beginning</span><kbd>⌃⇧Space</kbd></button>
       <button data-action="stop"><span>Stop</span><kbd>Esc</kbd></button>
       <hr>
+      <!-- How the piece is performed, where that is more than reading it
+           through: which bars in which order, and which staves play in
+           each. The window makes the plan; the entry under it says whether
+           playing follows it, so the piece can be heard as written without
+           throwing the plan away. See playPlanDialog. -->
+      <button data-action="playing-plan"><span>Playing plan…</span></button>
+      <button data-action="plan-follow"><span>Follow the playing plan</span><kbd id="plan-tick"></kbd></button>
+      <hr>
       <!-- A click on every beat while the music plays, at the speed the
            score is marked. Separate from the arrows the View menu draws,
            because wanting to hear the beat and wanting to see it are two
@@ -925,6 +933,12 @@
        one thing in here that is used while the music is moving, which is
        the moment the menus are not. -->
   <div class="transport">
+    <!-- Which step of the playing plan is being played, while one is: its
+         number, its name, and that nobody plays in it where nobody does.
+         A step that is a counted silence is otherwise a cursor moving
+         with no sound, which looks like the sound having failed. See
+         showPlanStep. -->
+    <span id="plan-step" role="status" aria-live="polite" hidden></span>
     <button id="fs-btn" title="Full screen (F)">⤢</button>
     <!-- Named, not only drawn. Somebody opening gscore for the first time
          has no reason to know that Shift+Space starts the music, and a
@@ -2091,6 +2105,41 @@
        chord named on two staves at once is heard once.</p>
     <div class="ask-buttons">
       <button value="ok" type="submit" class="primary">OK</button>
+      <button value="cancel" type="submit" formnovalidate>Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- The playing plan: the steps a performance goes through. One row a
+     step, one column a staff, a tick where the staff plays. Filled in by
+     playPlanDialog; see model/playplan.go for what a plan is. -->
+<dialog id="playplan">
+  <h2>Playing plan</h2>
+  <p class="small">How the piece is performed, where that is more than
+     reading it through once. The steps are played one after another: each
+     plays its bars, with the staves that are ticked. The written music is
+     not changed.</p>
+  <form method="dialog" id="playplan-form">
+    <label id="playplan-on-label"><input type="checkbox" id="playplan-on"> Follow this plan when playing</label>
+    <div id="playplan-scroll">
+      <table id="playplan-steps">
+        <thead><tr></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div id="playplan-under">
+      <button type="button" id="playplan-add">Add a step</button>
+      <span class="small" id="playplan-says"></span>
+    </div>
+    <h3>One player, several staves</h3>
+    <p class="small">Tick the staves one player moves freely between. Where
+       a step plays more than one of them, one is heard at a time, chosen
+       afresh at every bar.</p>
+    <div id="playplan-sets"></div>
+    <button type="button" id="playplan-addset">Another player</button>
+    <div class="ask-buttons">
+      <button value="ok" type="submit" class="primary">OK</button>
+      <button value="remove" type="submit" formnovalidate id="playplan-remove">Remove the plan</button>
       <button value="cancel" type="submit" formnovalidate>Cancel</button>
     </div>
   </form>

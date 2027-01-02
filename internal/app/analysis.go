@@ -46,7 +46,10 @@ func (a *App) handleHarmonics(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a.mu.RLock()
-	pb := buildPlayback(a.score)
+	// The music as it is written: which notes stand against which is a
+	// question about the page, and a playing plan that silences a staff
+	// is not a reason to leave its notes out of the answer.
+	pb := writtenPlayback(a.score)
 	names := make([]string, len(a.score.Parts))
 	for i, p := range a.score.Parts {
 		names[i] = p.Name

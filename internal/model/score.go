@@ -1678,6 +1678,12 @@ type Score struct {
 	// a score whose part is the score, which is what a piano piece, a song
 	// and a lead sheet are. Sheets are made when somebody asks for them.
 	Sheets []Sheet
+
+	// Plan is how the piece is performed, where that is more than reading
+	// it through: which bars in which order, which staves are silent when,
+	// and which are one player's alternatives. Nil where nobody has made
+	// one, and then the score is played as written. See PlayPlan.
+	Plan *PlayPlan `json:",omitempty"`
 }
 
 // Sheet is one printed document made out of the score: a part.

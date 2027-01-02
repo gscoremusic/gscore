@@ -114,6 +114,7 @@ func (a *App) handleSetup(w http.ResponseWriter, r *http.Request) {
 	a.score.Parts = parts
 	a.score.Groups = groups
 	a.score.Sheets = nil // the old parts named staves that have gone
+	a.score.Plan.ForgetStaves()
 	a.score.Normalise()
 
 	writeJSON(w, map[string]any{

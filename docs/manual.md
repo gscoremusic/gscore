@@ -913,6 +913,66 @@ and the mark beside the menu entry says something is listening.
 window: it starts the microphone one note at a time, with the octave you
 last chose, and choosing it again stops it.
 
+### The playing plan
+
+A chart is not always played as it lies. The melody is read through, the
+band drops out for a drum solo, the same bars come round again with a staff
+that was silent until then; two staves are written for one bass player, who
+moves between them as they please. On paper that is a sentence over the
+first system. <span class="menu-path">Play → Playing plan…</span> is where
+it is said so that playback can follow it.
+
+The window is a table: a row for each **step**, played one after another,
+and a column for each staff.
+
+- **Step** is what you call it — "Melody", "Drum solo" — and is for you.
+- **Bars** is the stretch it plays, and **Times** how many times.
+- **Repeats** is there when the score has repeat signs in it. Ticked, the
+  repeats and endings written in those bars are followed; unticked, the bars
+  are played straight through. A form written between repeat signs is asked
+  for once by leaving it unticked.
+- A **tick under a staff** means that staff plays in the step. Clicking a
+  staff's name at the top ticks it, or unticks it, in every step. A step
+  with no staff ticked is a silence that is still counted — room for a solo
+  nobody wrote down — and the row says so.
+
+**Add a step** starts a new row as a copy of the one above, since the next
+step is nearly always the same bars with different people playing. The
+arrows move a step earlier or later. Under the table is what the plan comes
+to: how many steps, how many bars, and how long it lasts.
+
+**One player, several staves** is for staves written as alternatives for
+one player. Tick them on one line; in the table their columns are tinted.
+Where a step plays more than one of them, only one is heard at a time,
+chosen afresh at every bar, and chosen differently each time you press Play.
+**Another player** adds a line for a second such player.
+
+For a tune with horns, piano and two bass staves for one bassist, a plan
+might read:
+
+| Step | Bars | Horns | Piano | After-solo line | Bass 1 / Bass 2 |
+|---|---|---|---|---|---|
+| Melody | 1–12 | ✓ | ✓ | | one of the two |
+| Drum solo | 1–12 | | | | |
+| After the solo | 1–12 | | | ✓ | one of the two |
+| Last melody | 1–12 | ✓ | ✓ | | one of the two |
+
+**Follow this plan when playing** at the top of the window, and
+<span class="menu-path">Play → Follow the playing plan</span>, switch it on
+and off. Off, the plan is kept and the score plays as written, so you can
+hear either without making the plan again.
+
+While a plan is followed, the step being played is shown beside the Play
+button — "2/4 · Drum solo — nobody plays" — so a step that is a counted
+silence is not taken for the sound having stopped. Playing from a bar
+starts at the first step in which the staff the cursor is on is heard.
+
+The plan changes nothing in the written music. It is saved in the `.gscore`
+file, and the cursor, the MIDI file, a recording and a video all follow it.
+Bars put in or taken out, and staves added, removed or moved, move what the
+plan points at along with them. Where chord symbols are set to sound, the
+ones written over a staff are heard in the steps that staff plays.
+
 ## How the page is laid out
 
 <span class="menu-path">File → Page setup…</span> sets the paper, and it is

@@ -46,11 +46,16 @@ func (s *Score) PlayOrder() []int {
 		}
 		out = append(out, d.play(sec.First, sec.Last+1, maxPlayedBars-len(out))...)
 	}
-	// A two-bar sign written in one bar is played as the two bars it
-	// stands for: the bar comes twice, the first time as the bar two back
-	// and the second as the bar before. See LoneTwoBarSign.
+	return s.withTwoBarSigns(out)
+}
+
+// withTwoBarSigns is a run of played bars with each two-bar sign written
+// in one bar played as the two bars it stands for: the bar comes twice,
+// the first time as the bar two back and the second as the bar before.
+// See LoneTwoBarSign.
+func (s *Score) withTwoBarSigns(bars []int) []int {
 	var twice []int
-	for _, i := range out {
+	for _, i := range bars {
 		twice = append(twice, i)
 		if s.LoneTwoBarSign(i) {
 			twice = append(twice, i)

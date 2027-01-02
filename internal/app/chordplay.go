@@ -62,8 +62,14 @@ type heardChord struct {
 
 // addChordSymbols plays the score's chord symbols, where it asks for them,
 // over the timeline the written music has already been laid on.
+//
+// unheard says whether a staff is left out of the step a bar of the
+// performance belongs to, where the score has a playing plan, and is nil
+// where it has none. A staff that is not played is not heard — neither its
+// notes nor the chords written over it — so a step that is a drum solo is
+// not accompanied by the changes of the tune.
 func addChordSymbols(out *Playback, s *model.Score, order []int,
-	starts []float64, tempos []model.Tempo) {
+	starts []float64, tempos []model.Tempo, unheard func(step int, p *model.Part) bool) {
 
 	cs := s.ChordSound
 	if !cs.Play || len(order) == 0 {
@@ -131,6 +137,11 @@ func addChordSymbols(out *Playback, s *model.Score, order []int,
 			pitches := chordVoicing(h.c)
 			if len(pitches) == 0 {
 				continue // "N.C.", or a name that says no chord to play
+			}
+			// Still the chord in force for the bars after, and not
+			// played here.
+			if unheard != nil && unheard(step, h.from) {
+				continue
 			}
 			for _, st := range strokes(h.from, mi, h.at, end) {
 				gate := chordGateSlash

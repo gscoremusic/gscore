@@ -1257,3 +1257,43 @@ func TestAChordSplitBetweenStavesSurvivesTheFile(t *testing.T) {
 		t.Errorf("the bottom note came back written %v, want on its own staff", c)
 	}
 }
+
+// The playing plan is kept with the score: its steps, which staves are
+// silent in each, whose staves are one player's, and whether it is on.
+func TestThePlayingPlanSurvivesARoundTrip(t *testing.T) {
+	s := model.NewScore()
+	s.Parts = append(s.Parts, s.Parts[0].Clone(), s.Parts[0].Clone())
+	plan := &model.PlayPlan{
+		On: true,
+		Steps: []model.PlayStep{
+			{Name: "Melody", First: 0, Last: 0, Times: 1, Repeats: true, Silent: []int{2}},
+			{Name: "Drum solo", First: 0, Last: 0, Times: 4, Silent: []int{0, 1, 2}},
+			{First: 0, Last: 0, Times: 1},
+		},
+		OneOf: [][]int{{1, 2}},
+	}
+	s.Plan = plan.Clone()
+	back := roundTrip(t, s)
+	if back.Plan == nil {
+		t.Fatal("the plan did not come back")
+	}
+	// Once is what a step is played, and is not written down.
+	for i := range plan.Steps {
+		if plan.Steps[i].Times == 1 {
+			plan.Steps[i].Times = 0
+		}
+	}
+	if !reflect.DeepEqual(back.Plan, plan) {
+		t.Errorf("came back as %+v, want %+v", back.Plan, plan)
+	}
+
+	// Switched off it is still kept; with no steps there is nothing to keep.
+	s.Plan.On = false
+	if back := roundTrip(t, s); back.Plan == nil || back.Plan.On || len(back.Plan.Steps) != 3 {
+		t.Errorf("a plan switched off came back as %+v", back.Plan)
+	}
+	s.Plan.Steps = nil
+	if back := roundTrip(t, s); back.Plan != nil {
+		t.Errorf("a plan of no steps came back as %+v", back.Plan)
+	}
+}

@@ -722,6 +722,8 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 
 	// Makes another score and leaves this one as it is: nothing to undo.
 	mux.HandleFunc("/api/practice", a.handlePractice)
+	mux.HandleFunc("/api/plan/shuffle", a.handlePlanShuffle)
+	mux.HandleFunc("/api/plan/try", a.handlePlanTry)
 	mux.HandleFunc("/api/undo", a.handleUndo)
 	mux.HandleFunc("/api/versions/page", a.handleVersionPage)
 	mux.HandleFunc("/api/redo", a.handleRedo)
@@ -778,6 +780,7 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 		"/api/retune":           a.handleRetune,
 		"/api/pagesetup":        a.handlePageSetup,
 		"/api/chordsound":       a.handleChordSound,
+		"/api/plan":             a.handlePlan,
 		"/api/pages":            a.handlePages,
 		"/api/crossstaff":       a.handleCrossStaff,
 		"/api/fretchord":        a.handleFretChord,
@@ -1192,6 +1195,10 @@ type info struct {
 	// two cases — the brace does.
 	Groups  []groupInfo `json:"groups,omitempty"`
 	Formats []string    `json:"formats"`
+	// Plan says the score has a playing plan, whether it is being followed
+	// and whether two playings of it can differ. Absent where there is
+	// none. The plan itself is at /api/plan.
+	Plan *planBrief `json:"plan,omitempty"`
 
 	// The beat the tempo counts and the words beside it. A number on its own
 	// does not say anything: 120 in 6/8 is a different speed depending on
@@ -1373,6 +1380,7 @@ func (a *App) handleInfo(w http.ResponseWriter, r *http.Request) {
 			First: sec.First, Last: sec.Last, Title: sec.Title,
 		})
 	}
+	out.Plan = planBriefOf(a.score)
 	for _, g := range a.score.Groups {
 		out.Groups = append(out.Groups, groupInfo{
 			First: g.First, Last: g.Last, Symbol: g.Symbol.String(),

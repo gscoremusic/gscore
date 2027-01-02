@@ -2621,6 +2621,114 @@ paths:
               schema: { $ref: "#/components/schemas/ChordSound" }
         "400": { $ref: "#/components/responses/Error" }
 
+  /api/plan:
+    get:
+      tags: [structure]
+      summary: The playing plan, how the piece is performed
+      description: >-
+        A playing plan says how a piece is performed where that is more than
+        reading it through once: steps played one after another, each a
+        stretch of bars, how many times it is played and which staves are
+        silent in it; and the sets of staves one player moves freely
+        between. Bars and staves are counted from nought. A score with no
+        plan answers with no steps.
+      responses:
+        "200":
+          description: The plan as it stands.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlayingPlan" }
+    post:
+      tags: [structure]
+      summary: Replace the playing plan, or switch it on or off
+      description: >-
+        With a JSON body of `on`, `steps` and `oneOf`, the plan is replaced
+        by what is sent; no steps removes it. With `on` in the query and no
+        body, the plan is switched on or off and is otherwise left as it is,
+        so the piece can be heard as written without losing the plan.
+        Playback, the cursor, the MIDI file, a recording and a video all
+        follow a plan that is on. A step plays its bars straight through,
+        or, with `repeats`, follows the repeat signs and endings written in
+        them. Where a step plays more than one
+        staff of a `oneOf` set, one of them sounds at a time, chosen afresh
+        at every bar. The written music is not changed, and the plan is
+        kept with the score.
+      parameters:
+        - { name: "on", in: query, description: "Switch the plan on or off and change nothing else.", schema: { type: string, enum: ["0", "1"] } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                "on": { type: boolean }
+                steps:
+                  type: array
+                  items: { $ref: "#/components/schemas/PlayingStep" }
+                oneOf:
+                  type: array
+                  description: "Sets of staves one player chooses between. A staff is in at most one."
+                  items: { type: array, items: { type: integer } }
+      responses:
+        "200":
+          description: The plan as it now stands.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlayingPlan" }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /api/plan/try:
+    post:
+      tags: [structure]
+      summary: What a playing plan would come to, without keeping it
+      description: >-
+        Takes the same body as POST /api/plan and answers as it would, with
+        how many bars the performance comes to and how long it lasts, and
+        refuses what it would refuse. Nothing is changed. The window that
+        edits the plan asks this as the plan is filled in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                steps:
+                  type: array
+                  items: { $ref: "#/components/schemas/PlayingStep" }
+                oneOf:
+                  type: array
+                  items: { type: array, items: { type: integer } }
+      responses:
+        "200":
+          description: The plan as it would stand.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlayingPlan" }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /api/plan/shuffle:
+    post:
+      tags: [structure]
+      summary: Take another reading of the playing plan's free choices
+      description: >-
+        Where a plan leaves a player a choice of staves, which one is heard
+        in which bar is one reading of it. This asks for another, so that
+        one playing is not the next; the editor asks when Play is pressed.
+        Everything made from the score until the next asking follows the
+        same reading. Not an edit: nothing written changes and there is
+        nothing to undo.
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+
   /api/pages:
     get:
       tags: [structure]
@@ -5286,7 +5394,13 @@ paths:
     get:
       tags: [play, render]
       summary: The performance as a list of sounds
-      description: Every note with the moment it sounds and how long it lasts, after repeats, ties and jumps have been worked out.
+      description: >-
+        Every note with the moment it sounds and how long it lasts, after
+        repeats, ties and jumps have been worked out. Where the score has a
+        playing plan that is on, the performance follows it: `steps` names
+        the plan's steps, with the staves silent in each and whether nobody
+        plays at all, and each bar in `measures` carries the `step` it is
+        played in, counted from one.
       responses:
         "200":
           description: The timeline.
@@ -6661,6 +6775,28 @@ components:
                   notation-and-tablature pair. Absent where the staff has
                   its own music.
 
+    PlayingStep:
+      type: object
+      properties:
+        name: { type: string, description: "What the step is called, for the reader of the plan." }
+        first: { type: integer, description: "The first bar it plays, counted from nought." }
+        last: { type: integer, description: "The last bar it plays, inclusive." }
+        times: { type: integer, minimum: 1, maximum: 99, description: "How many times the stretch is played." }
+        repeats: { type: boolean, description: "Whether the repeat signs, endings and D.C.s written in those bars are followed. Without it the bars are played straight through." }
+        silent: { type: array, items: { type: integer }, description: "The staves that do not play in it." }
+    PlayingPlan:
+      type: object
+      properties:
+        exists: { type: boolean, description: "Whether the score has a plan at all, on or off." }
+        "on": { type: boolean, description: "Whether playing follows it." }
+        steps: { type: array, items: { $ref: "#/components/schemas/PlayingStep" } }
+        oneOf: { type: array, items: { type: array, items: { type: integer } }, description: "Sets of staves one player moves freely between." }
+        bars: { type: integer, description: "How many bars the score has." }
+        staves: { type: integer, description: "How many staves the score has." }
+        varies: { type: boolean, description: "Whether two playings can differ." }
+        played: { type: integer, description: "How many bars the performance comes to." }
+        seconds: { type: number, description: "How long the performance lasts, at the score's tempos." }
+        hasRepeats: { type: boolean, description: "Whether a repeat, an ending or a D.C. is written anywhere in the score." }
     ChordSound:
       type: object
       properties:

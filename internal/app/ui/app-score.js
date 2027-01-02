@@ -1050,6 +1050,8 @@ async function selectTune(i) {
 async function loadInfo() {
   const res = await fetch("/api/info");
   state.info = await res.json();
+  // Whether the playing plan is being followed, for the tick in the menu.
+  if (typeof markPlanTick === "function") markPlanTick();
   // The fonts this score carries, for the words on the page to be drawn in.
   for (const f of state.info.textFonts || []) richFontWanted(f);
   // A locked file the shell was handed waits here for its password: the
