@@ -871,9 +871,17 @@ type Part struct {
 	// has one bassoon and no contrabassoon, one choir and no soprano — and
 	// it is what the range is asked of. Empty where the file did not say.
 	Sound string `json:",omitempty"`
-	Clef  Clef
-	Key   KeySignature
-	Time  TimeSignature
+	// Singer is the singing voice the staff is sung by when the score is
+	// played, by the name of its folder among the voices that have been
+	// fetched, and SingerLang the language its words are in, as that voice
+	// names it. A machine that has not got the voice plays the staff on its
+	// instrument, as does everything that is not sound: the MIDI file, the
+	// page. Empty for a staff that is played.
+	Singer     string `json:",omitempty"`
+	SingerLang string `json:",omitempty"`
+	Clef       Clef
+	Key        KeySignature
+	Time       TimeSignature
 	// Transpose is the interval between this staff's written pitches and what
 	// is heard. Everything stored in Measures is written pitch.
 	Transpose Transposition

@@ -236,6 +236,11 @@ type Options struct {
 	// ours. One number multiplies the whole recording, so every dynamic in
 	// the piece stays exactly as far from every other.
 	Normalize bool
+	// Sung is the staves that are sung and not played: their notes count
+	// towards how long the piece lasts, and none of them is sounded. What
+	// they sing is mixed in through Stream.Add, or the last argument of
+	// RenderWith.
+	Sung map[int]bool
 }
 
 // DefaultOptions is a CD-quality recording with the room left on the end.
@@ -250,6 +255,12 @@ func DefaultOptions() Options {
 // different fonts are rendered separately and mixed, which is the only way
 // to have a piano from one library and strings from another in one recording.
 func Render(song midi.Song, fonts map[int]*Font, fallback *Font, opt Options) ([]int16, error) {
+	return RenderWith(song, fonts, fallback, opt, nil)
+}
+
+// RenderWith is Render with sound from outside the soundfonts mixed in: the
+// staves in opt.Sung, sung.
+func RenderWith(song midi.Song, fonts map[int]*Font, fallback *Font, opt Options, also Also) ([]int16, error) {
 	if len(song.Notes) == 0 {
 		return nil, errors.New("synth: there is nothing to play")
 	}
@@ -257,6 +268,7 @@ func Render(song midi.Song, fonts map[int]*Font, fallback *Font, opt Options) ([
 	if err != nil {
 		return nil, err
 	}
+	st.Add(also)
 	// Rendered whole, because a recording is weighed before it is written:
 	// how loud the loudest moment turned out is not known until the last
 	// one has been played.

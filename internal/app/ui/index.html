@@ -840,6 +840,11 @@
       <button data-action="playing-plan"><span>Playing plan…</span></button>
       <button data-action="plan-follow"><span>Follow the playing plan</span><kbd id="plan-tick"></kbd></button>
       <hr>
+      <!-- A staff sung by a singing voice in place of its instrument:
+           which voices are on this machine, fetching another, and which
+           staff each sings. See singersDialog. -->
+      <button data-action="singing-voices"><span>Singing voices…</span></button>
+      <hr>
       <!-- A click on every beat while the music plays, at the speed the
            score is marked. Separate from the arrows the View menu draws,
            because wanting to hear the beat and wanting to see it are two
@@ -2150,6 +2155,38 @@
       <button value="remove" type="submit" formnovalidate id="playplan-remove">Remove the plan</button>
       <button value="cancel" type="submit" formnovalidate>Cancel</button>
     </div>
+  </form>
+</dialog>
+
+<!-- Singing voices: the staves and who sings each, and the voices — those
+     on this machine and those that can be fetched. Filled in by
+     singersDialog; see app/singers.go for what a voice is. -->
+<dialog id="singers">
+  <h2>Singing voices</h2>
+  <p class="small">A staff can be sung by a singing voice in place of its
+     instrument: it sings the notes of the staff to the words under them
+     when the score is played through a soundfont, and in a recording. The
+     written music is not changed.</p>
+  <p id="singers-why" hidden></p>
+  <div id="singers-body">
+    <h3>Who sings</h3>
+    <div id="singers-scroll">
+      <table id="singers-staves"><tbody></tbody></table>
+    </div>
+    <h3>Voices</h3>
+    <div id="singers-voices"></div>
+    <div id="singers-under">
+      <button type="button" id="singers-add">Add a voice from a file…</button>
+      <span class="small" id="singers-says" aria-live="polite"></span>
+    </div>
+    <p class="small" id="singers-terms">Each voice belongs to whoever made
+       it and comes with their terms of use, which its page gives; read
+       them before you publish anything sung with it. The vocoder the
+       voices share is licensed for non-commercial use (CC BY-NC-SA 4.0).</p>
+    <p class="small" id="singers-dir"></p>
+  </div>
+  <form method="dialog" class="ask-buttons">
+    <button value="close" type="submit" class="primary">Close</button>
   </form>
 </dialog>
 

@@ -331,7 +331,14 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 		if stretch < 1 {
 			width = s.least + (s.width-s.least)*k
 		}
-		x += s.lead * stretch
+		// What stands in front of the column — a clef, an accidental, the
+		// voice that steps aside — is ink as well, and is pressed no more
+		// than a floor is.
+		lead := s.lead * stretch
+		if stretch < 1 {
+			lead = s.lead
+		}
+		x += lead
 		if e.collectBeats {
 			anchors = append(anchors, beatAnchor{at: s.at, x: x})
 		}
@@ -947,20 +954,29 @@ func (e *engraver) recordChange(measure int, kind string, x0, x1 float64) {
 // has above its floor. Where there is not even room for the floors, every
 // column stands at its floor and the bar runs a little long, which is what
 // breakAt's own minimum is meant to prevent.
+//
+// The room in front of a column is kept whole the same way. It is there for
+// a clef, an accidental or the voice that steps aside to the left, and it
+// was pressed with the line: on a line pressed by a tenth, the second
+// voice's note at the head of a bar stood a tenth of its room to the left
+// of the bar it belongs to. The minimum a line is broken on has always
+// counted that room whole, so keeping it asks for nothing the line was not
+// already given.
 func squeezeOf(slots []slot, stretch float64) float64 {
 	if stretch >= 1 {
 		return 1
 	}
-	asked, floors := 0.0, 0.0
+	asked, floors, leads := 0.0, 0.0, 0.0
 	for _, s := range slots {
 		asked += s.width
 		floors += s.least
+		leads += s.lead
 	}
 	slack := asked - floors
 	if slack <= 0 {
 		return 0
 	}
-	k := (asked*stretch - floors) / slack
+	k := ((asked+leads)*stretch - leads - floors) / slack
 	return math.Max(0, math.Min(1, k))
 }
 

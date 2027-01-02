@@ -381,3 +381,287 @@ async function saveSetting(key, value) {
   if (state.playing) stop();
   status("Playing through " + (d.playbackFontName || "the chosen soundfont"));
 }
+
+/* ---------- singing voices ---------- */
+
+// The languages a voice files its dictionaries under, as somebody reads
+// them. A voice may name one gscore has no word for — a dictionary by its
+// maker's name — and that is shown as the voice wrote it.
+const SINGER_LANGUAGES = {
+  en: "English", ja: "Japanese", zh: "Mandarin", ko: "Korean", fr: "French",
+  es: "Spanish", it: "Italian", de: "German", pt: "Portuguese", ru: "Russian",
+};
+
+function singerLanguage(code) {
+  const name = SINGER_LANGUAGES[String(code).split("-")[0]];
+  return name ? t(name) : code;
+}
+
+// singersDialog is the window of singing voices: which staff is sung by
+// which voice, the voices on this machine, and the ones that can be
+// fetched.
+//
+// Nothing in it waits for OK. Giving a staff a voice is an edit made when
+// it is chosen, and undone like any other; fetching a voice and taking one
+// away are things done to the disk, which no Cancel could take back.
+async function singersDialog() {
+  const res = await fetch("/api/singers").catch(() => null);
+  if (!res || !res.ok) {
+    tellRefusal("Could not read the singing voices");
+    return;
+  }
+  let now = await res.json();
+  let edited = false;
+
+  const dlg = $("#singers");
+  const rows = $("#singers-staves tbody");
+  const voices = $("#singers-voices");
+  const says = $("#singers-says");
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const option = (value, label, chosen) => {
+    const o = el("option", "", label);
+    o.value = value;
+    o.selected = !!chosen;
+    return o;
+  };
+  const languagesOf = (id) =>
+    ((now.installed || []).find((v) => v.id === id) || {}).languages || [];
+
+  // One staff's choice, sent when it is made.
+  const sing = async (part, singer, lang) => {
+    const set = await fetch("/api/singer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ part, singer, lang }),
+    }).catch(() => null);
+    if (!set || !set.ok) {
+      says.textContent = t("Could not give the staff that voice") + ": "
+        + (set ? (await set.text()).trim() : "");
+      return;
+    }
+    now = await set.json();
+    edited = true;
+    says.textContent = "";
+    draw();
+  };
+
+  const drawStaves = () => {
+    rows.replaceChildren();
+    // Named as the playing plan names them, and without the staves that
+    // only mirror another: a tablature under its notation has no music of
+    // its own to sing.
+    const named = new Map(planStaves().map((s) => [s.i, s.name]));
+    (now.staves || []).forEach((st, i) => {
+      if (named.size && !named.has(i)) return;
+      const tr = el("tr");
+      tr.append(el("td", "", named.get(i) || st.name));
+
+      const who = el("select");
+      who.append(option("", t("Played by its instrument"), !st.singer));
+      const here = (now.installed || []).some((v) => v.id === st.singer);
+      for (const v of now.installed || []) {
+        who.append(option(v.id, v.id, v.id === st.singer));
+      }
+      // A voice the score names and this machine has not: still the
+      // staff's voice, and said to be missing rather than dropped.
+      if (st.singer && !here) {
+        who.append(option(st.singer, `${st.singer} (${t("not on this machine")})`, true));
+      }
+      who.onchange = () => {
+        const langs = languagesOf(who.value);
+        const keep = langs.includes(st.lang) ? st.lang : (langs[0] || "");
+        void sing(i, who.value, who.value ? keep : "");
+      };
+      const whoCell = el("td");
+      whoCell.append(who);
+      tr.append(whoCell);
+
+      const langCell = el("td");
+      const langs = languagesOf(st.singer);
+      if (st.singer && langs.length) {
+        const lang = el("select");
+        for (const code of langs) {
+          lang.append(option(code, singerLanguage(code), code === st.lang));
+        }
+        lang.title = t("The language the words are in");
+        lang.onchange = () => void sing(i, st.singer, lang.value);
+        langCell.append(lang);
+      }
+      tr.append(langCell);
+
+      let note = "";
+      if (st.singer && !here) note = t("Played by its instrument until the voice is here");
+      else if (st.singer && !st.words) note = t("No words: sung on “la”");
+      else if (!st.singer && st.words) note = t("Has words");
+      tr.append(el("td", "sg-note", note));
+      rows.append(tr);
+    });
+  };
+
+  const drawVoices = () => {
+    voices.replaceChildren();
+    const listed = new Set();
+    const row = (name, lines, needs, button) => {
+      const div = el("div", "sg-voice");
+      const about = el("div", "sg-about");
+      about.append(el("b", "", name));
+      for (const line of lines) about.append(line);
+      if (needs) about.append(el("em", "sg-needs", needs));
+      div.append(about, button);
+      voices.append(div);
+    };
+    const link = (url) => {
+      const em = el("em");
+      const a = el("a", "", t("About this voice, and its terms of use"));
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      em.append(a);
+      return em;
+    };
+    const speaks = (langs) => el("em", "",
+      langs.length ? t("Words in") + " " + langs.map(singerLanguage).join(", ")
+                   : t("Words in the one language it was made for"));
+
+    for (const v of now.installed || []) {
+      listed.add(v.id);
+      const from = (now.catalogue || []).find((c) => c.name === v.id);
+      const lines = [speaks(v.languages || [])];
+      if (from) lines.push(link(from.page));
+      // Two presses to take a voice off the disk: the first asks.
+      const remove = el("button", "", t("Remove"));
+      remove.type = "button";
+      remove.onclick = async () => {
+        if (!remove.dataset.sure) {
+          remove.dataset.sure = "1";
+          remove.textContent = t("Remove it from the disk?");
+          return;
+        }
+        const gone = await fetch("/api/singers/remove?id=" + encodeURIComponent(v.id),
+          { method: "POST" }).catch(() => null);
+        if (!gone || !gone.ok) {
+          says.textContent = t("Could not remove the voice") + ": "
+            + (gone ? (await gone.text()).trim() : "");
+          return;
+        }
+        now = await gone.json();
+        draw();
+      };
+      row(v.id, lines, v.missing ? t("It cannot sing yet: it needs") + " " + v.missing : "",
+          remove);
+    }
+    for (const c of now.catalogue || []) {
+      if (c.installed || listed.has(c.name)) continue;
+      const get = el("button", "", `${t("Download")} (${megabytes(c.size)})`);
+      get.type = "button";
+      get.onclick = async () => {
+        const got = await downloadVoice(c, now.dir);
+        if (!got) return;
+        now = got;
+        draw();
+      };
+      row(c.name, [el("em", "", c.about), link(c.page)], "", get);
+    }
+    if (!voices.children.length) {
+      voices.append(el("div", "sg-none", t("No voice on this machine yet.")));
+    }
+  };
+
+  const draw = () => {
+    $("#singers-why").hidden = !!now.available;
+    $("#singers-why").textContent = now.available ? "" : (now.why || "");
+    $("#singers-body").hidden = !now.available;
+    $("#singers-dir").textContent = now.dir
+      ? t("Voices are kept in") + " " + now.dir : "";
+    drawStaves();
+    drawVoices();
+  };
+
+  $("#singers-add").onclick = async () => {
+    says.textContent = t("Choose the voice's zip file…");
+    const job = "sv" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+    const added = await fetch("/api/singers/add?job=" + job, { method: "POST" })
+      .catch(() => null);
+    if (!added || !added.ok) {
+      says.textContent = t("Could not add the voice") + ": "
+        + (added ? (await added.text()).trim() : "");
+      return;
+    }
+    const d = await added.json();
+    says.textContent = d.note ? d.note : "";
+    if (d.cancelled || !d.singers) return;
+    now = d.singers;
+    draw();
+  };
+
+  says.textContent = "";
+  draw();
+  await new Promise((resolve) => {
+    const done = () => {
+      dlg.removeEventListener("close", done);
+      resolve();
+    };
+    dlg.addEventListener("close", done);
+    dlg.showModal();
+  });
+  if (edited) await refreshScore();
+  status("Ready");
+}
+
+// downloadVoice fetches a singing voice and whatever it needs, with the bar
+// that shows a soundfont arriving. Answers the list of voices as it then
+// stands, or nothing where the download failed — having said why.
+async function downloadVoice(voice, dir) {
+  const job = "sv" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+  const query = new URLSearchParams({ id: voice.id, job });
+
+  const dlg = $("#sfdownload");
+  $("#sfdownload-title").textContent = t("Downloading") + " " + voice.name;
+  $("#sfdownload-what").textContent =
+    t("The voice, and what it needs to sing, are kept in") + " "
+    + (dir || t("your Gscore folder")) + ".";
+  $("#sfdownload-bar").removeAttribute("value");
+  const numbers = $("#sfdownload-numbers");
+  numbers.className = "";
+  numbers.textContent = t("Starting…");
+  dlg.showModal();
+
+  const fetching = fetch("/api/singers/fetch?" + query.toString(), { method: "POST" });
+  let watching = true;
+  const watch = async () => {
+    while (watching) {
+      await new Promise((r) => setTimeout(r, 200));
+      if (!watching) break;
+      try {
+        const r = await fetch("/api/soundfont/progress?job=" + job);
+        if (!r.ok) continue;
+        const d = await r.json();
+        drawDownload(d);
+        if (d.done) break;
+      } catch (_) { /* the answer comes from the download itself */ }
+    }
+  };
+  void watch();
+
+  let res = null;
+  try {
+    res = await fetching;
+  } catch (e) {
+    watching = false;
+    if (dlg.open) dlg.close();
+    tellRefusal("Could not download: " + e);
+    return null;
+  }
+  watching = false;
+  if (dlg.open) dlg.close();
+  if (!res.ok) {
+    tellRefusal("Could not download: " + (await res.text()).trim());
+    return null;
+  }
+  return res.json();
+}

@@ -1582,8 +1582,11 @@ func MIDIFile(w io.Writer, s *model.Score) error {
 // drift apart — a recording that phrased differently from the MIDI of the
 // same score would mean one of them was wrong about the music.
 func Song(s *model.Score) midi.Song {
-	pb := buildPlayback(s)
+	return songOf(s, buildPlayback(s))
+}
 
+// songOf is a performance already worked out, as a song.
+func songOf(s *model.Score, pb Playback) midi.Song {
 	song := midi.Song{Name: s.Identity.Title}
 	for _, e := range pb.Events {
 		song.Notes = append(song.Notes, midi.Note{

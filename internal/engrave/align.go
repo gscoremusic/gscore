@@ -94,7 +94,17 @@ func (e *engraver) alignMoments(boxes [][]measureBox, mi int) {
 			span := durationOf(t - prev)
 			for _, m := range at[prev] {
 				s := boxes[m.part][mi].slots[m.slot]
-				w := math.Max(e.spanWidth(span, s.elems), e.columnInk(s)+s.flag)
+				// Its notehead and its dots, and not its flag. The flag
+				// hangs in its own staff, where only that staff's next
+				// note can meet it — and that note is kept clear of it
+				// below, by the width the column was given. Counted here
+				// it moved the next moment of every staff along: under a
+				// flute's off-beat eighths the sixteenths of the staves
+				// around it were set wide, narrow, wide, narrow, a flag's
+				// width after every note that had an eighth beside it.
+				head := s
+				head.flag = 0
+				w := math.Max(e.spanWidth(span, s.elems), e.columnInk(head))
 				want = math.Max(want, x[prev]+w)
 				floor = math.Max(floor, least[prev]+math.Min(w, s.least))
 			}

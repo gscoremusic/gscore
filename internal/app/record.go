@@ -129,7 +129,10 @@ func recordFLAC(w io.Writer, s *model.Score, rec recording) error {
 		fonts[part] = f
 	}
 
-	pcm, err := synth.Render(Song(s), fonts, fallback, rec.Options)
+	// With the staves that are sung, sung: see sung.go.
+	pb := buildPlayback(s)
+	sung := singingFor(s, pb, &rec.Options)
+	pcm, err := synth.RenderWith(songOf(s, pb), fonts, fallback, rec.Options, sung.also())
 	if err != nil {
 		return err
 	}

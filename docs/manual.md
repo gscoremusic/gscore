@@ -988,6 +988,49 @@ Bars put in or taken out, and staves added, removed or moved, move what the
 plan points at along with them. Where chord symbols are set to sound, the
 ones written over a staff are heard in the steps that staff plays.
 
+### Singing voices
+
+A staff with words under it can be **sung**. <span class="menu-path">Play →
+Singing voices…</span> is where a voice is fetched and where a staff is
+given one.
+
+The voices are DiffSinger voices, made and published by the people who
+recorded them. None comes with gscore. The window lists the ones gscore can
+fetch for you; **Download** brings one in, with the two things it needs to
+sing, and shows how far it has got. A voice is several hundred megabytes.
+**Add a voice from a file…** takes any other DiffSinger voice, from the zip
+file its maker publishes. **Remove** deletes a voice from the disk, and asks
+first.
+
+Under **Who sings**, choose a voice beside a staff, and the language its
+words are in. That staff is then sung instead of played:
+
+- It sings the staff's notes, one at a time: of the notes of a chord, the
+  top one.
+- It sings the lyrics under the notes, the first verse the first time a bar
+  is played and the second verse the second time. A note with no syllable
+  carries on the one before it.
+- A word the voice does not know is sung on "la", and so is a staff with no
+  words at all. A voice knows the words of the languages it lists and no
+  others: a voice with English and Japanese will not pronounce French.
+
+You hear it when the score is played through a soundfont, and in a
+recording, with the other staves playing as they always do. The first line
+sung after gscore is opened takes a few seconds to begin, while the voice is
+loaded; a line that has been sung once is kept, and plays at once the next
+time.
+
+Which voice sings a staff is saved in the `.gscore` file. Opened on a
+computer that does not have the voice, the staff is played by its
+instrument, and the window says the voice is not there.
+
+Voices are kept in the **Voices** folder inside your Gscore folder. A voice
+unzipped into that folder by hand is found as well.
+
+Each voice belongs to its maker and has its own terms of use, linked from
+the window; read them before publishing anything sung with it. The vocoder
+the voices share is licensed for non-commercial use (CC BY-NC-SA 4.0).
+
 ## How the page is laid out
 
 <span class="menu-path">File → Page setup…</span> sets the paper, and it is

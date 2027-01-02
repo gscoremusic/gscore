@@ -112,6 +112,7 @@ more than reading it through. Bars and staves are counted from nought.
 | `fifths`, `mode` | The key signature: −7 to 7, and `major`, `minor`, `dorian` … |
 | `beats`, `beatValue`, `timeSymbol` | The meter; `timeSymbol` is `common`, `cut` or absent |
 | `transpose` | `{diatonic, chromatic, octaveChange}` — see below |
+| `singer`, `singerLang` | The singing voice the staff is sung by in playback, by the name of its folder among the voices, and the language its words are in as that voice names it (`en`, `ja`). Absent, the staff is played by its instrument; so is a staff whose voice is not on the machine |
 | `measures` | The bars |
 
 ### Transposing instruments

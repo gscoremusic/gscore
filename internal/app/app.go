@@ -652,6 +652,10 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/soundfont/load", a.handleSoundfontLoad)
 	mux.HandleFunc("/api/soundfont/presets", a.handleSoundfontPresets)
 	mux.HandleFunc("/api/soundfont/collection", a.handleZanderjaz)
+	mux.HandleFunc("/api/singers", a.handleSingers)
+	mux.HandleFunc("/api/singers/fetch", a.handleSingerFetch)
+	mux.HandleFunc("/api/singers/add", a.handleSingerAdd)
+	mux.HandleFunc("/api/singers/remove", a.handleSingerRemove)
 	mux.HandleFunc("/api/settings", a.handleSettings)
 	a.assistantRoutes(mux)
 	mux.HandleFunc("/api/recent", a.handleRecent)
@@ -781,6 +785,7 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 		"/api/pagesetup":        a.handlePageSetup,
 		"/api/chordsound":       a.handleChordSound,
 		"/api/plan":             a.handlePlan,
+		"/api/singer":           a.handleSinger,
 		"/api/pages":            a.handlePages,
 		"/api/crossstaff":       a.handleCrossStaff,
 		"/api/fretchord":        a.handleFretChord,

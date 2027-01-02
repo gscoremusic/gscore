@@ -5801,6 +5801,158 @@ paths:
                   font: { type: string }
         "400": { $ref: "#/components/responses/Error" }
 
+  /api/singers:
+    get:
+      tags: [play]
+      summary: The singing voices, and which staff is sung by which
+      description: >-
+        A staff can be sung by a singing voice in place of its instrument:
+        a DiffSinger voice, kept in the Voices folder inside the folder of
+        scores. This lists the voices on this machine, the ones gscore
+        knows how to fetch, and every staff with the voice it names. Where
+        gscore cannot sing at all — served over a network, or running in a
+        page — `available` is false and `why` says so.
+      responses:
+        "200":
+          description: The voices and the staves.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SingingVoices" }
+
+  /api/singers/fetch:
+    post:
+      tags: [play]
+      summary: Download a singing voice, and what it needs to sing
+      description: >-
+        Fetches one of the voices in the list from where its maker
+        publishes it, and whichever of these is not on the machine yet: the
+        vocoder the voice was made for, and ONNX Runtime, the library that
+        runs its models. Each file is checked against its SHA-256 before it
+        is kept. Answers when everything has arrived, which for half a
+        gigabyte is a minute or several; give a job and ask
+        /api/soundfont/progress about it meanwhile. Only on the machine
+        gscore runs on.
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: The voice, by its id in the list.
+          schema: { type: string }
+        - name: job
+          in: query
+          description: A name of your own to ask about the progress under.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The voices as they now stand.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SingingVoices" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+
+  /api/singers/add:
+    post:
+      tags: [play]
+      summary: Add a singing voice from a zip archive on the disk
+      description: >-
+        For a voice gscore does not list: the archive its maker publishes, a
+        DiffSinger voice in the layout OpenUtau reads. With no path the
+        system's file panel is opened to choose it. The archive is unpacked
+        into the Voices folder under its own name; one that is not a voice,
+        or that would write outside the folder, is refused. The vocoder and
+        ONNX Runtime are fetched if they are missing. Only on the machine
+        gscore runs on.
+      parameters:
+        - name: path
+          in: query
+          description: The archive. Left out, it is asked for in a file panel.
+          schema: { type: string }
+        - name: job
+          in: query
+          description: A name of your own to ask about the progress under.
+          schema: { type: string }
+      responses:
+        "200":
+          description: >-
+            The voices as they now stand, in `singers`; `note` where the
+            voice needs a vocoder gscore does not know where to fetch;
+            `cancelled` where the file panel was closed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  singers: { $ref: "#/components/schemas/SingingVoices" }
+                  note: { type: string }
+                  cancelled: { type: boolean }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/singers/remove:
+    post:
+      tags: [play]
+      summary: Take a singing voice off the disk
+      description: >-
+        Deletes the voice's folder from the Voices folder. A staff that
+        names the voice still names it, and is played by its instrument
+        until the voice is there again. Only on the machine gscore runs on.
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: The voice, by the name of its folder.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The voices as they now stand.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SingingVoices" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/singer:
+    post:
+      tags: [play]
+      summary: Give a staff a singing voice, or take it away
+      description: >-
+        The staff is then sung by that voice when the score is played
+        through a soundfont and when it is recorded: its notes, one at a
+        time, to the lyrics under them — the first verse the first time a
+        bar is played, the second the second time. A word the voice's
+        dictionary does not have, and a staff with no lyrics, is sung on
+        "la". An edit: it is kept in the file and can be undone. A voice
+        that is not on this machine can be named; the staff is played by
+        its instrument until it is.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [part]
+              properties:
+                part:
+                  type: integer
+                  description: The staff, counted from nought.
+                singer:
+                  type: string
+                  description: The voice, by the name of its folder. Empty takes it away.
+                lang:
+                  type: string
+                  description: >-
+                    The language the words are in, as the voice names it
+                    ("en", "ja"). Left out, the voice's first.
+      responses:
+        "200":
+          description: The voices and the staves as they now stand.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SingingVoices" }
+        "400": { $ref: "#/components/responses/Error" }
+
   /api/soundfont/progress:
     get:
       tags: [play]
@@ -6785,6 +6937,44 @@ components:
         times: { type: integer, minimum: 1, maximum: 99, description: "How many times the stretch is played." }
         repeats: { type: boolean, description: "Whether the repeat signs, endings and D.C.s written in those bars are followed. Without it the bars are played straight through." }
         silent: { type: array, items: { type: integer }, description: "The staves that do not play in it." }
+    SingingVoices:
+      type: object
+      properties:
+        available: { type: boolean, description: "Whether this gscore can sing at all." }
+        why: { type: string, description: "Why not, where it cannot." }
+        dir: { type: string, description: "The folder the voices are kept in." }
+        installed:
+          type: array
+          description: The voices on this machine.
+          items:
+            type: object
+            properties:
+              id: { type: string, description: "The name of the voice's folder, which is what a staff names it by." }
+              languages: { type: array, items: { type: string }, description: "The languages it has a dictionary of words for, as it names them." }
+              missing: { type: string, description: "What it still needs before it can sing; absent for a voice that is ready." }
+        catalogue:
+          type: array
+          description: The voices gscore knows how to fetch.
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+              size: { type: integer, description: "The download, in bytes." }
+              about: { type: string }
+              page: { type: string, description: "Where the voice is published, with its maker's terms of use." }
+              languages: { type: array, items: { type: string } }
+              installed: { type: boolean }
+        staves:
+          type: array
+          description: Every staff of the score, in order.
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              singer: { type: string, description: "The voice the staff is sung by, or empty." }
+              lang: { type: string, description: "The language its words are in, as the voice names it." }
+              words: { type: boolean, description: "Whether the staff has lyrics." }
     PlayingPlan:
       type: object
       properties:

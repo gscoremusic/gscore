@@ -53,6 +53,8 @@ type live struct {
 	stream *synth.Stream
 	mu     sync.Mutex
 	used   time.Time
+	// sung is the staves a singing voice sings in it, where there are any.
+	sung *singingOf
 }
 
 var performances struct {
@@ -121,7 +123,11 @@ func (a *App) handleLiveStart(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a.mu.RLock()
-	song := Song(a.score)
+	pb := buildPlayback(a.score)
+	song := songOf(a.score, pb)
+	// The staves that are sung, which the soundfonts then leave alone. See
+	// sung.go.
+	sung := singingFor(a.score, pb, &rec.Options)
 	a.mu.RUnlock()
 	if len(song.Notes) == 0 {
 		http.Error(w, "there is nothing to play", http.StatusBadRequest)
@@ -133,6 +139,13 @@ func (a *App) handleLiveStart(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if sung != nil {
+		stream.Add(sung.also())
+		// Sung ahead of the listener: what is reached at once before the
+		// music starts, and the rest while it plays.
+		sung.begin(from)
+		go sung.ahead(from)
+	}
 
 	performances.Lock()
 	if performances.byID == nil {
@@ -141,12 +154,13 @@ func (a *App) handleLiveStart(w http.ResponseWriter, r *http.Request) {
 	// Whatever nobody came back for.
 	for id, p := range performances.byID {
 		if time.Since(p.used) > liveIdle {
+			p.sung.stop()
 			delete(performances.byID, id)
 		}
 	}
 	performances.next++
 	id := fmt.Sprintf("p%d-%d", performances.next, time.Now().UnixNano())
-	performances.byID[id] = &live{stream: stream, used: time.Now()}
+	performances.byID[id] = &live{stream: stream, used: time.Now(), sung: sung}
 	performances.Unlock()
 
 	writeJSON(w, map[string]any{
@@ -205,6 +219,9 @@ func (a *App) handleLiveChunk(w http.ResponseWriter, r *http.Request) {
 // handleLiveStop ends a performance.
 func (a *App) handleLiveStop(w http.ResponseWriter, r *http.Request) {
 	performances.Lock()
+	if p := performances.byID[r.URL.Query().Get("id")]; p != nil {
+		p.sung.stop()
+	}
 	delete(performances.byID, r.URL.Query().Get("id"))
 	performances.Unlock()
 	writeJSON(w, map[string]string{"status": "ok"})

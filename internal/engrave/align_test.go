@@ -95,3 +95,52 @@ func TestANoteHasRoomUntilTheNextMomentOnAnyStaff(t *testing.T) {
 		t.Errorf("the eighth before the next moment has %.2f spaces; an eighth asks for %.2f", gap, want)
 	}
 }
+
+// A flag takes its room on its own staff and on no other. A flute's
+// off-beat eighths, each with a flag, beside another flute's run of
+// sixteenths: the flag's room was asked for after the eighth's own column
+// on every staff, and the sixteenths were set wide, narrow, wide, narrow —
+// close together in the middle of each beam and spread at its edges.
+// Bars 61 and 62 of a band arrangement are where it was reported.
+func TestAFlagOnOneStaffDoesNotSpreadTheNotesOfAnother(t *testing.T) {
+	d := func(den int) model.Duration { return model.Duration{Num: 1, Den: den} }
+	var upper, lower []model.Element
+	for i := 0; i < 16; i++ {
+		upper = append(upper, &model.Note{
+			Pitch: model.Pitch{Step: model.StepC, Octave: 5}, Dur: d(16)})
+	}
+	for i := 0; i < 4; i++ {
+		lower = append(lower, &model.Rest{Dur: d(8)}, &model.Note{
+			Pitch: model.Pitch{Step: model.StepE, Octave: 3}, Dur: d(8)})
+	}
+	lay := Engrave(pianoWith(upper, lower), DefaultOptions())
+
+	flags := 0
+	for _, g := range lay.Glyphs {
+		if g.Name == "flag8thUp" || g.Name == "flag8thDown" {
+			flags++
+		}
+	}
+	if flags != 4 {
+		t.Fatalf("%d flags on the lower staff, want its four eighths flagged", flags)
+	}
+	var xs []float64
+	for _, h := range lay.Hits {
+		if h.Part != 0 {
+			continue
+		}
+		for _, el := range h.Elements {
+			xs = append(xs, el.X)
+		}
+	}
+	if len(xs) != 16 {
+		t.Fatalf("%d notes on the upper staff, want 16", len(xs))
+	}
+	first := xs[1] - xs[0]
+	for i := 2; i < len(xs); i++ {
+		if gap := xs[i] - xs[i-1]; math.Abs(gap-first) > 0.01 {
+			t.Errorf("sixteenth %d is %.2f spaces after the one before, the first gap is %.2f",
+				i+1, gap, first)
+		}
+	}
+}

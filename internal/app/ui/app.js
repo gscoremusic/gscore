@@ -2079,6 +2079,7 @@ async function action(name) {
     case "chord-sound": await chordSoundDialog(); break;
     case "playing-plan": await playPlanDialog(); break;
     case "plan-follow": await planFollow(); break;
+    case "singing-voices": await singersDialog(); break;
     case "show-all-staves": await showAllStaves(); break;
     case "staff-up": await moveStaff(-1); break;
     case "staff-down": await moveStaff(1); break;

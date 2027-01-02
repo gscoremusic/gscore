@@ -585,6 +585,11 @@ const MENU_DRAWINGS = {
     '<circle cx="16" cy="16" r="2.4"/><path d="M13.6 16v5"/>',
   "spacing": '<path d="M5 4.5v15M19 4.5v15"/><path d="M8 12h8"/>' +
     '<path d="M11 9 8 12l3 3"/><path d="M13 9l3 3-3 3"/>',
+  // A singing voice: a mouth open on a note, and the sound coming out.
+  "singing-voices": '<circle cx="9" cy="12" r="5.2"/>' +
+    '<circle cx="9" cy="13.4" r="2.2" fill="currentColor"/>' +
+    '<path d="M17 8.5c1.2 1 1.9 2.2 1.9 3.5s-.7 2.5-1.9 3.5"/>' +
+    '<path d="M19.6 6.2c1.9 1.6 2.9 3.6 2.9 5.8s-1 4.2-2.9 5.8"/>',
   // The playing plan: steps down the side, and who plays in each — a
   // filled box where a staff plays and an empty one where it is silent.
   "playing-plan": '<rect x="3.5" y="4" width="4" height="4" rx=".8" fill="currentColor"/>' +

@@ -1577,6 +1577,38 @@ body.player #canvas text.g[data-ref] { cursor: default; }
    any other window in the program: as wide as it needs up to most of the
    screen, and scrolling sideways past that, with the step's own cells kept
    in view. */
+/* Singing voices: the staves and who sings each, then the voices. */
+#singers { max-width: min(92vw, 760px); min-width: min(92vw, 520px); }
+#singers h3 { margin: 16px 0 4px; font-size: 1em; }
+#singers-why { font-weight: 600; }
+#singers-why[hidden] { display: none; }
+#singers-scroll {
+  max-height: 32vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+#singers-staves { border-collapse: collapse; width: 100%; }
+#singers-staves td { padding: 4px 8px; border-bottom: 1px solid var(--line); }
+#singers-staves tr:last-child td { border-bottom: 0; }
+#singers-staves select { font: inherit; max-width: 16em; }
+#singers-staves td.sg-note { color: var(--muted); font-size: .85em; }
+#singers-voices .sg-voice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+#singers-voices .sg-voice:last-child { border-bottom: 0; }
+#singers-voices .sg-about { flex: 1; min-width: 0; }
+#singers-voices .sg-about em { display: block; font-style: normal; font-size: .85em; color: var(--muted); }
+#singers-voices .sg-about em.sg-needs { color: #b3261e; }
+#singers-voices .sg-none { color: var(--muted); padding: 6px 0; }
+#singers button[type="button"] { margin-top: 0; padding: 2px 10px; white-space: nowrap; }
+#singers-under { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+#singers-dir { word-break: break-all; }
+
 #playplan { max-width: min(92vw, 1100px); min-width: min(92vw, 560px); }
 #playplan h3 { margin: 16px 0 2px; font-size: 1em; }
 #playplan-on-label { display: block; margin: 10px 0 8px; font-weight: 600; }

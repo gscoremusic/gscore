@@ -339,13 +339,17 @@ type partDoc struct {
 	// standard instrument sounds name it. The program says what to play it
 	// with and this says what it is, which a program number cannot: there
 	// is one bassoon in General MIDI and no contrabassoon.
-	Sound   string `json:"sound,omitempty"`
-	Clef    string `json:"clef"`
-	Fifths  int    `json:"fifths"`
-	Mode    string `json:"mode"`
-	Beats   int    `json:"beats"`
-	Beat    int    `json:"beatValue"`
-	TimeSym string `json:"timeSymbol,omitempty"`
+	Sound string `json:"sound,omitempty"`
+	// Singer is the singing voice the staff is sung by in playback, and
+	// SingerLang the language of its words as that voice names it.
+	Singer     string `json:"singer,omitempty"`
+	SingerLang string `json:"singerLang,omitempty"`
+	Clef       string `json:"clef"`
+	Fifths     int    `json:"fifths"`
+	Mode       string `json:"mode"`
+	Beats      int    `json:"beats"`
+	Beat       int    `json:"beatValue"`
+	TimeSym    string `json:"timeSymbol,omitempty"`
 	// TimeGroups is how a composite meter adds up: "3+2+2".
 	TimeGroups string `json:"timeGroups,omitempty"`
 	// TimeFraction is the part of a beat a bar has over its beats: "1/2"
@@ -1026,6 +1030,8 @@ func encodeScore(s *model.Score) *scoreDoc {
 			Instrument:   p.Instrument.String(),
 			Program:      int(p.Instrument),
 			Sound:        p.Sound,
+			Singer:       p.Singer,
+			SingerLang:   p.SingerLang,
 			Clef:         clefWord(p.Clef),
 			Fifths:       p.Key.Fifths,
 			Mode:         modeNames[p.Key.Mode],
@@ -1558,6 +1564,8 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 			ID: pd.ID, Name: pd.Name,
 			Instrument: model.Instrument(pd.Program),
 			Sound:      pd.Sound,
+			Singer:     pd.Singer,
+			SingerLang: pd.SingerLang,
 			Clef:       clefOr(pd.Clef),
 			Key:        model.KeySignature{Fifths: pd.Fifths, Mode: modeValues[pd.Mode]},
 			Time: model.TimeSignature{

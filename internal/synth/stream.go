@@ -42,7 +42,29 @@ type Stream struct {
 	frames int // how many are left to render in total
 	gain   float64
 	groups []*voiceGroup
+
+	// at is how many frames have been rendered, and first the second of
+	// the piece the first of them was.
+	at    int
+	first float64
+	// also is sound made somewhere else — a staff that is sung — added to
+	// what the soundfonts play.
+	also Also
 }
+
+// Also is sound from outside the soundfonts, mixed in with them before the
+// level is set: a staff sung by a singing voice.
+//
+// It is asked for a stretch of the piece — from a moment, counted in
+// seconds from the piece's beginning, for as many frames as left and right
+// hold, at the given rate — and adds its sound to what is already there.
+// It is asked for each stretch once, in order, and may take its time: the
+// performance waits for it.
+type Also func(left, right []float64, from float64, rate int)
+
+// Add mixes sound from outside the soundfonts into everything rendered from
+// here on.
+func (s *Stream) Add(also Also) { s.also = also }
 
 // voiceGroup is everything played through one soundfont.
 type voiceGroup struct {
@@ -85,13 +107,17 @@ func NewStream(song midi.Song, fonts map[int]*Font, fallback *Font, opt Options,
 			end = stop
 		}
 	}
-	st := &Stream{rate: opt.SampleRate, gain: opt.Gain}
+	st := &Stream{rate: opt.SampleRate, gain: opt.Gain, first: from}
 	if left := end + opt.Tail - from; left > 0 {
 		st.frames = int(left*float64(opt.SampleRate)) + 1
 	}
 
 	byFont := map[*Font][]midi.Note{}
 	for _, n := range song.Notes {
+		// A sung staff has its length counted above and no note played.
+		if opt.Sung[n.Part] {
+			continue
+		}
 		f := fallback
 		if assigned, ok := fonts[n.Part]; ok && assigned != nil {
 			f = assigned
@@ -306,6 +332,10 @@ func (s *Stream) read(left, right []float64) int {
 	for _, g := range s.groups {
 		g.render(left[:n], right[:n])
 	}
+	if s.also != nil {
+		s.also(left[:n], right[:n], s.first+float64(s.at)/float64(s.rate), s.rate)
+	}
+	s.at += n
 	s.frames -= n
 	for _, g := range s.groups {
 		g.advance(n)

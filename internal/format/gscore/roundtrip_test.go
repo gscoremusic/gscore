@@ -1297,3 +1297,18 @@ func TestThePlayingPlanSurvivesARoundTrip(t *testing.T) {
 		t.Errorf("a plan of no steps came back as %+v", back.Plan)
 	}
 }
+
+// Which singing voice sings a staff is kept with the score, and the
+// language its words are in.
+func TestAStaffsSingingVoiceSurvivesARoundTrip(t *testing.T) {
+	s := model.NewScore()
+	s.Parts = append(s.Parts, s.Parts[0].Clone())
+	s.Parts[1].Singer, s.Parts[1].SingerLang = "Some Voice", "en"
+	back := roundTrip(t, s)
+	if p := back.Parts[1]; p.Singer != "Some Voice" || p.SingerLang != "en" {
+		t.Errorf("the second staff came back sung by %q in %q", p.Singer, p.SingerLang)
+	}
+	if p := back.Parts[0]; p.Singer != "" || p.SingerLang != "" {
+		t.Errorf("the first staff came back sung by %q in %q", p.Singer, p.SingerLang)
+	}
+}
