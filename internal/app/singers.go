@@ -25,6 +25,11 @@ package app
 // runs the models. Fetching a voice fetches whichever of the other two is
 // missing, so that there is one thing to ask for and not three.
 //
+// A fourth is wanted by some languages: no voice brings a list of German or
+// French words, and those are turned into sounds by a small model that is
+// fetched the first time a staff is sung in the language. See
+// pronunciationDir.
+//
 // Nothing here is reached in a page. The models are run by a library opened
 // from the disk, and a page has neither; ort.Available says so, and every
 // way in asks it before it asks the filesystem anything — which in a page
@@ -47,6 +52,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/stricaud/gscore/internal/ort"
 	"github.com/stricaud/gscore/internal/singing"
@@ -55,11 +61,17 @@ import (
 // VoicesFolder is the folder of singing voices, inside the folder of scores.
 const VoicesFolder = "Voices"
 
-// The two folders in there that are not voices.
+// The three folders in there that are not voices.
 const (
-	vocodersFolder = "Vocoders"
-	runtimeFolder  = "Runtime"
+	vocodersFolder      = "Vocoders"
+	runtimeFolder       = "Runtime"
+	pronunciationFolder = "Pronunciation"
 )
+
+// notAVoice reports a name in the folder of voices that is one of those.
+func notAVoice(name string) bool {
+	return name == vocodersFolder || name == runtimeFolder || name == pronunciationFolder
+}
 
 // voicesDir is where singing voices are kept: in the folder somebody's
 // scores are in, where they can see it, add a voice to it by hand and take
@@ -121,9 +133,9 @@ var singerCatalogue = []singerSource{{
 	Sum:  "138baf89820fc9084fc8b2313cb80b3f6ab0974009e2b3638646d7036f73a5c7",
 	Size: 623822790,
 	About: "A voice by Gardanana, version 2.1. Sings words in English, " +
-		"Japanese, Korean and Mandarin.",
+		"French, German, Japanese, Korean and Mandarin.",
 	Page:      "https://github.com/Gardanana/Nishiren-AI-Diffsinger",
-	Languages: []string{"en", "ja", "ko", "zh"},
+	Languages: []string{"de-marzipan", "en", "fr-millefeuille", "ja", "ko", "zh"},
 }}
 
 // vocoderSource is where a shared vocoder is fetched from.
@@ -149,6 +161,31 @@ var vocoders = map[string]vocoderSource{
 			"nsf_hifigan_44.1k_hop512_128bin_2024.02.oudep",
 	},
 }
+
+// pronunciationSource is one pronunciation: the archive OpenUtau keeps it
+// in, and that archive's SHA-256.
+type pronunciationSource struct {
+	file, sum string
+}
+
+// pronunciations are the models that say a language's words, by name: see
+// internal/singing's pronounce.go, which knows which language wants which.
+// The files are OpenUtau's (MIT), fetched from its repository as they stood
+// on the day they were tried.
+var pronunciations = map[string]pronunciationSource{
+	"de": {"g2p-de.zip",
+		"632de5830101038765de92679a3fddfcc216c1ad068ff8df7220c1d44bf811ac"},
+	"de-marzipan": {"g2p-de-marzipan.zip",
+		"a991a6aefb2de24e326d186c4dfae4bb7b8c871ae58d29fc379133acc642595c"},
+	"fr-millefeuille": {"g2p-fr-millefeuille.zip",
+		"f5407ec5b57441b60a958224e668e7c44326ae34f1b233a13565be4c631bb42d"},
+	"fr": {"g2p-fr.zip",
+		"7820256e7361f9f0469e0ad9e553db67cd4f083011c0e83ecae5cb978c7e9e71"},
+}
+
+// A variable for the tests, which serve the files themselves.
+var pronunciationBase = "https://raw.githubusercontent.com/openutau/OpenUtau/" +
+	"a2643a805dc82db2a1d75efb7615029d56163cd8/OpenUtau.Core/G2p/Data/"
 
 // runtimeVersion is the ONNX Runtime gscore's binding was written against.
 const runtimeVersion = "1.32.0"
@@ -250,6 +287,7 @@ func singEngine() (*singing.Engine, error) {
 	}
 	e := singing.NewEngine(rt)
 	e.Vocoder = vocoderDir
+	e.Pronunciation = pronunciationDir
 	singers.engine = e
 	return e, nil
 }
@@ -265,6 +303,76 @@ func vocoderDir(name string) string {
 		return dir
 	}
 	return ""
+}
+
+// pronunciation is what has been tried and did not come.
+var pronunciation struct {
+	sync.Mutex
+	failed map[string]time.Time
+}
+
+// pronunciationRetry is how long one that could not be fetched is left
+// alone. A line is sung every second or two, and a machine with no
+// network is not asked at each of them.
+const pronunciationRetry = time.Minute
+
+// pronunciationClient gives up. The fetch happens while a line waits to be
+// sung, and a server that stops answering must not stop the singing.
+var pronunciationClient = &http.Client{Timeout: 30 * time.Second}
+
+// pronunciationDir is the folder of a pronunciation, by its name, fetched
+// if it is not here yet. Empty where there is none of that name or it could
+// not be fetched: the words are then sung on a plain vowel, and the reason
+// is said on the terminal.
+//
+// Fetched when it is first wanted, and not with a voice, because a voice is
+// as often put in the folder by hand as fetched from the window — and two
+// megabytes are not worth a button of their own.
+func pronunciationDir(name string) string {
+	src, ok := pronunciations[name]
+	if !ok {
+		return ""
+	}
+	dir := filepath.Join(voicesDir(), pronunciationFolder, name)
+	if singing.IsPronunciation(dir) {
+		return dir
+	}
+	pronunciation.Lock()
+	defer pronunciation.Unlock()
+	if singing.IsPronunciation(dir) {
+		return dir // fetched while this waited
+	}
+	if at, tried := pronunciation.failed[name]; tried && time.Since(at) < pronunciationRetry {
+		return ""
+	}
+	err := func() error {
+		archive, err := fetchFileWith(pronunciationClient, pronunciationBase+src.file, src.sum,
+			false, &download{started: time.Now()})
+		if err != nil {
+			return err
+		}
+		defer os.Remove(archive)
+		return unpacked(archive, func(tmp string) error {
+			if !singing.IsPronunciation(tmp) {
+				return errors.New("what arrived is not a pronunciation: a file of it is missing")
+			}
+			if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+				return err
+			}
+			os.RemoveAll(dir) // a folder of that name with less than all of it in
+			return os.Rename(tmp, dir)
+		})
+	}()
+	if err != nil {
+		if pronunciation.failed == nil {
+			pronunciation.failed = map[string]time.Time{}
+		}
+		pronunciation.failed[name] = time.Now()
+		fmt.Fprintf(os.Stderr, "gscore: the pronunciation %q could not be fetched, "+
+			"and the words it says are sung on a plain vowel: %v\n", name, err)
+		return ""
+	}
+	return dir
 }
 
 // findVoice is the voice inside a folder: the folder itself, or one a
@@ -293,8 +401,7 @@ func findVoice(dir string, depth int) string {
 
 // singerVoice opens a voice by the name of its folder.
 func singerVoice(id string) (*singing.Voice, error) {
-	if id == "" || filepath.Base(id) != id || id == vocodersFolder || id == runtimeFolder ||
-		strings.HasPrefix(id, ".") {
+	if id == "" || filepath.Base(id) != id || notAVoice(id) || strings.HasPrefix(id, ".") {
 		return nil, fmt.Errorf("there is no singing voice called %q", id)
 	}
 	dir := findVoice(filepath.Join(voicesDir(), id), 2)
@@ -639,11 +746,15 @@ func (d *download) expect(n int64) {
 // it against its sum, where it has one. The caller unpacks it and takes it
 // away. counted says its size is already in what the progress expects.
 func fetchFile(url, sum string, counted bool, prog *download) (string, error) {
+	return fetchFileWith(http.DefaultClient, url, sum, counted, prog)
+}
+
+func fetchFileWith(client *http.Client, url, sum string, counted bool, prog *download) (string, error) {
 	dir := voicesDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	resp, err := http.Get(url)
+	resp, err := client.Get(url)
 	if err != nil {
 		return "", err
 	}
@@ -757,7 +868,7 @@ func unpacked(archive string, keep func(dir string) error) error {
 func installVoice(archive, name string) (string, error) {
 	name = safeFileName(name)
 	dst := filepath.Join(voicesDir(), name)
-	if name == vocodersFolder || name == runtimeFolder {
+	if notAVoice(name) {
 		return "", fmt.Errorf("a voice cannot be called %s", name)
 	}
 	if _, err := os.Stat(dst); err == nil {

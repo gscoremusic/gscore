@@ -15,7 +15,11 @@ package app
 
 import (
 	"archive/zip"
+	"crypto/sha256"
+	"encoding/hex"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -24,6 +28,7 @@ import (
 
 	"github.com/stricaud/gscore/internal/model"
 	"github.com/stricaud/gscore/internal/ort"
+	"github.com/stricaud/gscore/internal/singing"
 	"github.com/stricaud/gscore/internal/synth"
 )
 
@@ -288,6 +293,76 @@ func TestAnArchiveThatIsNotAVoiceIsRefused(t *testing.T) {
 // Which voice sings a staff is written on the staff, like anything else
 // about it: it is told back, it is undone, and a staff can be given a
 // voice this machine does not have.
+// A pronunciation is fetched the first time it is wanted, checked to be the
+// file that was expected, and kept.
+func TestAPronunciationIsFetchedWhenItIsFirstWanted(t *testing.T) {
+	root := inVoices(t)
+	archive := zipFile(t, func(z *zip.Writer) {
+		for _, name := range []string{"dict.txt", "phones.txt", "g2p.onnx"} {
+			w, _ := z.Create(name)
+			w.Write([]byte("abend  aa b ax n t\n"))
+		}
+	})
+	data, err := os.ReadFile(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(data)
+	asked := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked++
+		if r.URL.Path != "/g2p-de.zip" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write(data)
+	}))
+	defer srv.Close()
+	base, sources := pronunciationBase, pronunciations
+	pronunciationBase = srv.URL + "/"
+	pronunciations = map[string]pronunciationSource{
+		"de":          {"g2p-de.zip", hex.EncodeToString(sum[:])},
+		"de-marzipan": {"g2p-de.zip", strings.Repeat("0", 64)}, // not the file that comes
+		"fr":          {"g2p-fr.zip", ""},                      // not there to be had
+	}
+	t.Cleanup(func() {
+		pronunciationBase, pronunciations = base, sources
+		pronunciation.failed = nil
+	})
+
+	dir := pronunciationDir("de")
+	if dir != filepath.Join(root, pronunciationFolder, "de") || !singing.IsPronunciation(dir) {
+		t.Fatalf("fetched to %q", dir)
+	}
+	if pronunciationDir("de") != dir || asked != 1 {
+		t.Errorf("asked for %d times, and it was there after the first", asked)
+	}
+	// One that is not the file expected is not kept, and one that cannot be
+	// had is not asked for again at the next line.
+	for _, name := range []string{"de-marzipan", "fr", "fr"} {
+		if got := pronunciationDir(name); got != "" {
+			t.Errorf("%s was kept, in %s", name, got)
+		}
+	}
+	if asked != 3 {
+		t.Errorf("the server was asked %d times, want once for each", asked)
+	}
+	if pronunciationDir("en") != "" || pronunciationDir("../de") != "" {
+		t.Error("a pronunciation there is none of was found")
+	}
+	left, _ := os.ReadDir(root)
+	if len(left) != 1 || left[0].Name() != pronunciationFolder {
+		t.Errorf("what is left in the folder of voices: %v", left)
+	}
+	// And the folder they are kept in is not a voice.
+	if _, err := singerVoice(pronunciationFolder); err == nil {
+		t.Error("the folder of pronunciations was opened as a voice")
+	}
+	if _, err := installVoice(archive, pronunciationFolder); err == nil {
+		t.Error("a voice was installed over the folder of pronunciations")
+	}
+}
+
 func TestAStaffIsGivenASingingVoice(t *testing.T) {
 	inVoices(t)
 	h := newHarness(t)
@@ -327,13 +402,36 @@ func TestASungStaffIsHeardAtTheNotesWritten(t *testing.T) {
 	voicesRoot = root
 	t.Cleanup(func() { voicesRoot = "" })
 
-	s := sungScore(". . . .", "twin -kle twin -kle", "lit -tle star .")
-	s.Parts[0].Singer = singer
+	// In the language GSCORE_SINGER_LANG names, where it names one: German
+	// and French are said by a model that is fetched when first wanted, so
+	// this is also that it comes, is the file expected, and says the words.
+	lang := os.Getenv("GSCORE_SINGER_LANG")
+	words := map[string][2]string{
+		"de": {"gu -ten A -bend", "gu -te Nacht ."},
+		"fr": {"frè -re Jac -ques", "dor -mez vous ."},
+	}[lang]
+	if words[0] == "" {
+		words = [2]string{"twin -kle twin -kle", "lit -tle star ."}
+	}
+	s := sungScore(". . . .", words[0], words[1])
+	s.Parts[0].Singer, s.Parts[0].SingerLang = singer, lang
 	pb := buildPlayback(s)
 	opt := synth.DefaultOptions()
 	so := singingFor(s, pb, &opt)
 	if so == nil || !opt.Sung[0] {
 		t.Fatalf("the staff is not sung: %v", listSingers())
+	}
+	if lang != "" && so.lines[0].lang != lang {
+		t.Fatalf("sung in %q, and the voice sings %v", so.lines[0].lang, so.lines[0].voice.Languages())
+	}
+	for _, l := range so.lines {
+		if got := l.sung(); got == nil || len(got.Unknown) > 0 {
+			t.Errorf("a line was not sung in its words: %+v", got)
+		}
+	}
+	if name := singing.PronunciationOf(lang); name != "" &&
+		!singing.IsPronunciation(filepath.Join(root, pronunciationFolder, name)) {
+		t.Errorf("the pronunciation %q was not fetched", name)
 	}
 	// Six seconds at the rate a browser mixes at, which is not the voice's.
 	const rate = 48000

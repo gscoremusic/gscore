@@ -64,6 +64,7 @@ const apiVersion = 16
 // The element types a voice's models use.
 const (
 	typeFloat = 1
+	typeInt32 = 6
 	typeInt64 = 7
 	typeBool  = 9
 )
@@ -321,6 +322,8 @@ func (s *Session) Run(in map[string]*Tensor) (map[string]*Tensor, error) {
 			data, size, kind = unsafe.Pointer(&t.F[0]), uintptr(len(t.F))*4, typeFloat
 		case t.I != nil:
 			data, size, kind = unsafe.Pointer(&t.I[0]), uintptr(len(t.I))*8, typeInt64
+		case t.I32 != nil:
+			data, size, kind = unsafe.Pointer(&t.I32[0]), uintptr(len(t.I32))*4, typeInt32
 		default:
 			data, size, kind = unsafe.Pointer(&t.B[0]), uintptr(len(t.B)), typeBool
 		}
@@ -407,6 +410,11 @@ func (r *Runtime) read(value uintptr) (*Tensor, error) {
 		t.I = make([]int64, count)
 		if count > 0 {
 			copy(t.I, unsafe.Slice((*int64)(data), count))
+		}
+	case typeInt32:
+		t.I32 = make([]int32, count)
+		if count > 0 {
+			copy(t.I32, unsafe.Slice((*int32)(data), count))
 		}
 	case typeBool:
 		t.B = make([]bool, count)

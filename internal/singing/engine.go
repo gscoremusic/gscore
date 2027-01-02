@@ -31,17 +31,24 @@ type Engine struct {
 	// have been fetched. A voice that brings its own is not asked.
 	Vocoder func(name string) string
 
+	// Pronunciation finds the folder of a pronunciation — how the words of
+	// a language no voice brings a list of are said, see pronounce.go — by
+	// its name. Empty where it is not to be had, and the words are then
+	// sung on a plain vowel.
+	Pronunciation func(name string) string
+
 	// Steps is how many steps the models that work by refinement take. More
 	// is a little finer and a good deal slower.
 	Steps int
 
 	mu       sync.Mutex
 	sessions map[string]*ort.Session
+	said     map[string]*pronouncer // by folder
 }
 
 // NewEngine is an engine on a library that has been opened.
 func NewEngine(rt *ort.Runtime) *Engine {
-	return &Engine{rt: rt, Steps: 10, sessions: map[string]*ort.Session{}}
+	return &Engine{rt: rt, Steps: 10, sessions: map[string]*ort.Session{}, said: map[string]*pronouncer{}}
 }
 
 // Sung is a line, sung.
@@ -72,6 +79,52 @@ func (e *Engine) session(path string) (*ort.Session, error) {
 	return s, nil
 }
 
+// pronouncer is what says how a language's words are pronounced, opened
+// once, or nothing where the language has none or it is not on the disk.
+func (e *Engine) pronouncer(lang string) *pronouncer {
+	if name := PronunciationOf(lang); name != "" {
+		return e.pronunciation(name)
+	}
+	return nil
+}
+
+// pronunciation is one pronunciation, by its name, with the one it has
+// behind it where it has one.
+func (e *Engine) pronunciation(name string) *pronouncer {
+	if e.Pronunciation == nil {
+		return nil
+	}
+	dir := e.Pronunciation(name)
+	if dir == "" {
+		return nil
+	}
+	dir = filepath.Clean(dir)
+	e.mu.Lock()
+	p, tried := e.said[dir]
+	e.mu.Unlock()
+	if tried {
+		return p
+	}
+	whole := true
+	if model, err := e.session(filepath.Join(dir, pronModel)); err == nil {
+		p, _ = openPronouncer(dir, name, model)
+	}
+	if behind := spellings[name].behind; p != nil && behind != "" {
+		// Without the one behind it, it still says the words, less well:
+		// it is used as it is, and opened again when that one has come.
+		p.behind = e.pronunciation(behind)
+		whole = p.behind != nil
+	}
+	if whole {
+		// Kept, and one that cannot be read kept as nothing: it is not
+		// tried again at every line.
+		e.mu.Lock()
+		e.said[dir] = p
+		e.mu.Unlock()
+	}
+	return p
+}
+
 // Forget closes the models opened from a folder, so that the folder can be
 // taken away.
 func (e *Engine) Forget(dir string) {
@@ -82,6 +135,11 @@ func (e *Engine) Forget(dir string) {
 		if strings.HasPrefix(path, prefix) {
 			s.Close()
 			delete(e.sessions, path)
+		}
+	}
+	for folder := range e.said {
+		if strings.HasPrefix(folder+string(filepath.Separator), prefix) {
+			delete(e.said, folder)
 		}
 	}
 }
@@ -152,6 +210,29 @@ func (v *Voice) knows(sound string) bool {
 	return true
 }
 
+// speech is how a voice says the words of a language: from its dictionary,
+// and where the language's words are read from their letters, from that.
+func (e *Engine) speech(v *Voice, lang string, dict *Dict) speech {
+	sp := speech{say: dict.Sounds}
+	p := e.pronouncer(lang)
+	if p == nil {
+		return sp
+	}
+	dict.adopt(p, langCode(lang), v.knows)
+	sp.spelled = true
+	// The voice's own list first: what is in it is said its way.
+	sp.say = func(word string) []string {
+		if s := dict.Sounds(word); len(s) > 0 {
+			return s
+		}
+		return dict.voiced(p.say(word))
+	}
+	if mute := dict.voiced([]string{p.mute}); len(mute) == 1 && v.knows(mute[0]) {
+		sp.mute = mute
+	}
+	return sp
+}
+
 // Sing sings a line: notes one after another with no silence between them,
 // in the language named — one of the voice's, or empty for a voice of one.
 func (e *Engine) Sing(v *Voice, lang string, notes []Note) (*Sung, error) {
@@ -167,7 +248,8 @@ func (e *Engine) Sing(v *Voice, lang string, notes []Note) (*Sung, error) {
 	endMs := (last.Start + last.Dur) * 1000
 
 	// ---- 1. The sounds, and how long each lasts.
-	groups, unknown := spell(notes, dict, v.knows)
+	sp := e.speech(v, lang, dict)
+	groups, unknown := spell(notes, sp, dict, v.knows)
 	var sounds []string
 	var wordDiv, midi []int64
 	for _, g := range groups {

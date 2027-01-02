@@ -185,7 +185,11 @@ func (l *sungLine) sung() *singing.Sung {
 			fmt.Fprintf(os.Stderr, "gscore: a line could not be sung: %v\n", err)
 			return
 		}
-		keepSung(key, got)
+		// A line sung before its language's pronunciation could be fetched
+		// is words on a plain vowel, and not the line to keep.
+		if name := singing.PronunciationOf(l.lang); name == "" || pronunciationDir(name) != "" {
+			keepSung(key, got)
+		}
 		l.got, l.gain = got, levelOf(got.PCM)
 	})
 	return l.got

@@ -25,7 +25,6 @@ package singing
 
 import (
 	"bufio"
-	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -57,8 +56,10 @@ type Voice struct {
 	pitch    *stage // the pitch curve; nil likewise
 	variance *stage // breathiness and the rest; nil likewise
 
-	mu    sync.Mutex
-	dicts map[string]*Dict
+	mu     sync.Mutex
+	dicts  map[string]*Dict
+	langs  []string // what Languages answers, once it has been worked out
+	listed bool
 }
 
 // IsVoice reports that a folder holds a voice: its settings are there.
@@ -183,35 +184,60 @@ func (st *stage) number(sounds []string) (tokens, langs []int64, err error) {
 	return tokens, langs, nil
 }
 
-// Languages is the languages the voice can be given words in: those it
-// brings a dictionary of words for, by the names the voice files them under
-// — "en", "ja", and sometimes a name with the dictionary's maker in it.
+// Languages is the languages the voice can be given words in, by the names
+// the voice files its dictionaries under — "en", "ja", and sometimes a name
+// with the dictionary's maker in it. They are those it brings a dictionary
+// of words for, and those it brings only the sounds of where there is a
+// program to turn words into them: see pronounce.go.
 //
-// A voice lists more languages than that. For the others it brings only the
-// sounds, and relies on a program to turn words into them; a line in such a
-// language has no words gscore could look up, and is not offered.
+// A voice lists more languages than that. For the rest it brings the sounds
+// and no words, and nothing here can say the words: a line in such a
+// language would be sung on "la", and the language is not offered.
 func (v *Voice) Languages() []string {
-	var out []string
+	v.mu.Lock()
+	known, out := v.listed, v.langs
+	v.mu.Unlock()
+	if known {
+		return out
+	}
 	for _, dir := range v.dictDirs() {
 		found, _ := filepath.Glob(filepath.Join(dir, "dsdict-*.yaml"))
+		// A language whose words a program says, by the dictionary the
+		// voice is given them through. Where it brings more than one for a
+		// language, the plainly named one: its program has the longer list
+		// of words, and reads the rest of them better.
+		said := map[string]string{}
 		for _, f := range found {
-			if hasWords(f) {
-				out = append(out, strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), "dsdict-"), ".yaml"))
+			name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), "dsdict-"), ".yaml")
+			code := langCode(name)
+			switch {
+			case hasWords(f, code):
+				out = append(out, name)
+			case PronunciationOf(name) != "":
+				if other, ok := said[code]; !ok || len(name) < len(other) {
+					said[code] = name
+				}
 			}
+		}
+		for _, name := range said {
+			out = append(out, name)
 		}
 		if len(out) > 0 {
 			break
 		}
 	}
 	sort.Strings(out)
+	v.mu.Lock()
+	v.listed, v.langs = true, out
+	v.mu.Unlock()
 	return out
 }
 
-// hasWords reports a dictionary that is one: hundreds of words or
-// syllables, and not the few dozen marks every voice's files begin with.
-func hasWords(path string) bool {
-	data, err := os.ReadFile(path)
-	return err == nil && bytes.Count(data, []byte("grapheme")) >= 200
+// hasWords reports a dictionary that is one: hundreds of words or syllables
+// of its language. See Dict.words for what the others are.
+func hasWords(path, code string) bool {
+	d, err := readDict(path)
+	return err == nil && d.words(code) >= 200
 }
 
 // VocoderName is the vocoder the voice was made for: the model that turns

@@ -25,11 +25,12 @@ package ort
 import "fmt"
 
 // Tensor is a block of numbers with a shape: what goes into a model and
-// what comes out. One of F, I and B holds the numbers, row by row.
+// what comes out. One of F, I, I32 and B holds the numbers, row by row.
 type Tensor struct {
 	Shape []int64
 	F     []float32
 	I     []int64
+	I32   []int32
 	B     []bool
 }
 
@@ -41,6 +42,13 @@ func Floats(v []float32, shape ...int64) *Tensor {
 // Ints is a tensor of whole numbers. With no shape given it is one row.
 func Ints(v []int64, shape ...int64) *Tensor {
 	return &Tensor{Shape: shapeOr(shape, len(v)), I: v}
+}
+
+// Ints32 is a tensor of whole numbers of the shorter kind, which is what
+// the models that say how a word is pronounced count in. With no shape
+// given it is one row.
+func Ints32(v []int32, shape ...int64) *Tensor {
+	return &Tensor{Shape: shapeOr(shape, len(v)), I32: v}
 }
 
 // Bools is a tensor of booleans. With no shape given it is one row.
@@ -72,7 +80,7 @@ func (t *Tensor) Len() int {
 
 // check reports a tensor whose numbers do not fill its shape.
 func (t *Tensor) check(name string) error {
-	have := len(t.F) + len(t.I) + len(t.B)
+	have := len(t.F) + len(t.I) + len(t.I32) + len(t.B)
 	if have != t.Len() || have == 0 {
 		return fmt.Errorf("ort: %s holds %d numbers and its shape %v wants %d", name, have, t.Shape, t.Len())
 	}

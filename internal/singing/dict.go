@@ -14,6 +14,7 @@ import (
 	"bufio"
 	"os"
 	"strings"
+	"sync"
 )
 
 // Dict is a voice's dictionary for one language: how each word, or each
@@ -22,11 +23,19 @@ import (
 type Dict struct {
 	kind    map[string]string   // sound → vowel, liquid, stop, …
 	entries map[string][]string // word → its sounds
+	// replace is the voice's name for a sound of the program that pronounces
+	// the language's words, where the voice leaves the words to one: see
+	// pronounce.go.
+	replace map[string]string
+
+	adopting sync.Once
+	theirs   map[string]string // that program's every sound → the voice's
 }
 
 // The dictionary of a language with a big vocabulary runs to millions of
 // lines, so it is read a line at a time and not as a document: a symbol and
-// its type, a word and its sounds, and nothing else is in it.
+// its type, a word and its sounds, a sound and the voice's name for it, and
+// nothing else is in it.
 func readDict(path string) (*Dict, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -36,10 +45,11 @@ func readDict(path string) (*Dict, error) {
 	d := &Dict{
 		kind:    map[string]string{"SP": "vowel", "AP": "vowel"},
 		entries: map[string][]string{},
+		replace: map[string]string{},
 	}
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<16), 1<<22)
-	var symbol, word string
+	var symbol, word, from string
 	inWord := false
 	for sc.Scan() {
 		line := strings.TrimRight(sc.Text(), " \t\r")
@@ -52,11 +62,18 @@ func readDict(path string) (*Dict, error) {
 				d.kind[s] = item["type"]
 			} else if g := item["grapheme"]; g != "" {
 				d.entries[g] = inlineList(item["phonemes"])
+			} else if f := item["from"]; f != "" {
+				d.replace[f] = item["to"]
 			}
-			inWord = false
+			inWord, from = false, ""
 			continue
 		}
 		switch {
+		case strings.HasPrefix(body, "- from:"):
+			from, inWord = unquote(strings.TrimSpace(body[len("- from:"):])), false
+		case strings.HasPrefix(body, "to:") && from != "":
+			d.replace[from] = unquote(strings.TrimSpace(body[len("to:"):]))
+			from = ""
 		case strings.HasPrefix(body, "- symbol:"):
 			symbol, inWord = unquote(strings.TrimSpace(body[len("- symbol:"):])), false
 		case strings.HasPrefix(body, "type:") && !inWord:
@@ -133,6 +150,27 @@ func (d *Dict) Sounds(word string) []string {
 		return s
 	}
 	return d.entries[strings.ToLower(word)]
+}
+
+// words is how many words or syllables of a language the dictionary has:
+// its entries, less those said in the sounds of another language.
+//
+// A voice of many languages files a dictionary under each, and most of them
+// hold no words: only the marks every one of its dictionaries begins with —
+// a breath, a stop, and a few hundred syllables of whichever language the
+// voice was first made in.
+func (d *Dict) words(code string) int {
+	n := 0
+entries:
+	for _, sounds := range d.entries {
+		for _, s := range sounds {
+			if lang, _, ok := strings.Cut(s, "/"); ok && lang != code {
+				continue entries
+			}
+		}
+		n++
+	}
+	return n
 }
 
 // plain is a word as a dictionary has it: without the punctuation that

@@ -11,6 +11,7 @@
 package singing
 
 import (
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -123,7 +124,7 @@ func TestAWordIsLaidOnItsNotesByItsVowels(t *testing.T) {
 		{Key: 64, Start: 1, Dur: 0.5, Text: "star,"},
 		{Key: 65, Start: 1.5, Dur: 0.5}, // carried on
 	}
-	groups, unknown := spell(notes, d, all)
+	groups, unknown := spell(notes, speech{say: d.Sounds}, d, all)
 	want := []string{"SP en/t", "en/w en/ih en/ng en/k", "en/ax en/l en/s en/t", "en/aa en/r"}
 	if got := soundsOf(groups); !reflect.DeepEqual(got, want) {
 		t.Fatalf("laid out as %q, want %q", got, want)
@@ -144,7 +145,7 @@ func TestWordsTheDictionaryLacksAreSungOnAVowelAndNamed(t *testing.T) {
 	groups, unknown := spell([]Note{
 		{Key: 60, Start: 0, Dur: 0.5, Text: "Zyx"},
 		{Key: 62, Start: 0.5, Dur: 0.5, Text: "star"},
-	}, d, all)
+	}, speech{say: d.Sounds}, d, all)
 	if got := soundsOf(groups); !reflect.DeepEqual(got, []string{"SP en/l", "en/aa en/s en/t", "en/aa en/r"}) {
 		t.Errorf("laid out as %q", got)
 	}
@@ -153,13 +154,13 @@ func TestWordsTheDictionaryLacksAreSungOnAVowelAndNamed(t *testing.T) {
 	}
 
 	// A line with no words at all is sung on "la", a syllable to a note.
-	groups, unknown = spell([]Note{{Key: 60, Dur: 0.5}, {Key: 62, Start: 0.5, Dur: 0.5}}, d, all)
+	groups, unknown = spell([]Note{{Key: 60, Dur: 0.5}, {Key: 62, Start: 0.5, Dur: 0.5}}, speech{say: d.Sounds}, d, all)
 	if got := soundsOf(groups); !reflect.DeepEqual(got, []string{"SP en/l", "en/aa en/l", "en/aa"}) || len(unknown) != 0 {
 		t.Errorf("a wordless line: %q, unknown %v", got, unknown)
 	}
 
 	// A sound the voice cannot make is left out of the word.
-	groups, _ = spell([]Note{{Key: 60, Dur: 0.5, Text: "star"}}, d, func(s string) bool { return s != "en/r" })
+	groups, _ = spell([]Note{{Key: 60, Dur: 0.5, Text: "star"}}, speech{say: d.Sounds}, d, func(s string) bool { return s != "en/r" })
 	if got := soundsOf(groups); !reflect.DeepEqual(got, []string{"SP en/s en/t", "en/aa"}) {
 		t.Errorf("without the r: %q", got)
 	}
@@ -194,7 +195,7 @@ func TestSoundsAreFittedToTheNotes(t *testing.T) {
 		{Key: 62, Start: 1.5, Dur: 0.25, Text: "kle", Joins: true},
 		{Key: 64, Start: 1.75, Dur: 1, Text: "star"},
 	}
-	groups, _ := spell(notes, d, all)
+	groups, _ := spell(notes, speech{say: d.Sounds}, d, all)
 	frameMs := 512.0 / 44100 * 1000
 	lengths := guess(groups, d, frameMs)
 	starts := align(lengths, groups, 2750, frameMs)
@@ -294,11 +295,27 @@ func TestAVoiceFolderIsOpened(t *testing.T) {
 	if v.Name != "Test Voice" || v.VocoderName() != "some_vocoder" || v.SampleRate() != 44100 {
 		t.Errorf("read as %q, vocoder %q, %d Hz", v.Name, v.VocoderName(), v.SampleRate())
 	}
-	// A dictionary of a few marks is not one to look words up in.
-	write("dsdur/dsdict-fr.yaml", "symbols:\n- {symbol: fr/a, type: vowel}\nentries:\n- {grapheme: \"SP\", phonemes: [SP]}\n")
-	write("dsdur/dsdict-ja.yaml", strings.Repeat("- {grapheme: \"a\", phonemes: [ja/a]}\n", 200))
-	if !reflect.DeepEqual(v.Languages(), []string{"ja"}) {
-		t.Errorf("sings %v", v.Languages())
+	// A dictionary of a few marks is not one to look words up in, and nor
+	// is one that is hundreds of another language's syllables, which is
+	// what a voice of many languages files under most of them.
+	syllables := func(lang string) string {
+		var b strings.Builder
+		for i := 0; i < 250; i++ {
+			fmt.Fprintf(&b, "- {grapheme: \"s%d\", phonemes: [cl, %s/a]}\n", i, lang)
+		}
+		return b.String()
+	}
+	write("dsdur/dsdict-it.yaml", "symbols:\n- {symbol: it/a, type: vowel}\nentries:\n- {grapheme: \"SP\", phonemes: [SP]}\n")
+	write("dsdur/dsdict-es.yaml", syllables("ja"))
+	write("dsdur/dsdict-ja.yaml", syllables("ja"))
+	// German and French have no list of words in any voice, and are offered
+	// all the same: their words are read from their letters. Once each,
+	// where a voice brings two dictionaries for one of them.
+	write("dsdur/dsdict-de.yaml", syllables("ja"))
+	write("dsdur/dsdict-de-marzipan.yaml", syllables("ja"))
+	write("dsdur/dsdict-fr-millefeuille.yaml", syllables("ja"))
+	if got := v.Languages(); !reflect.DeepEqual(got, []string{"de", "fr-millefeuille", "ja"}) {
+		t.Errorf("sings %v", got)
 	}
 	if v.dur == nil || v.pitch != nil || v.variance != nil {
 		t.Error("the stages it has were not told from the ones it lacks")

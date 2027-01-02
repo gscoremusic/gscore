@@ -1019,6 +1019,15 @@ words are in. That staff is then sung instead of played:
   words at all. A voice knows the words of the languages it lists and no
   others: a voice with English and Japanese will not pronounce French.
 
+German and French are sung by the voices that were trained on them; the
+window offers those languages for such a voice and for no other. No voice
+brings a list of German or French words, so gscore reads the words from
+their letters, with a small pronunciation model for each language (about
+2 MB, from the OpenUtau project) that it fetches the first time a staff is
+sung in it. In French, the e that speech drops is sung where it has a note
+of its own: *lu-ne* under two notes is sung in two syllables. A name or a
+rare word is sometimes read wrongly, as by a reader who has never met it.
+
 You hear it when the score is played through a soundfont, and in a
 recording, with the other staves playing as they always do. The first line
 sung after gscore is opened takes a few seconds to begin, while the voice is

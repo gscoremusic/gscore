@@ -50,13 +50,26 @@ type group struct {
 	sounds []string
 }
 
+// speech is how the words of a line are said.
+type speech struct {
+	// say is the sounds of a word, or nothing where it is not known: a
+	// dictionary's Sounds, or that with a pronouncer behind it.
+	say func(word string) []string
+	// spelled says the words are read from their letters, and so that a
+	// part of one can be read as well as the whole.
+	spelled bool
+	// mute is the sound of an e that is written and not said, in a language
+	// that has one, as the voice's sounds.
+	mute []string
+}
+
 // spell turns a line of notes into the sounds to sing and when each group
 // of them begins. The first group is the silence before the line, with the
 // consonants that lead into its first note.
 //
-// has reports a sound the voice can make. Words the dictionary does not
-// have are sung on a plain vowel, and named in the second answer.
-func spell(notes []Note, d *Dict, has func(string) bool) ([]group, []string) {
+// has reports a sound the voice can make. Words nothing knows how to say
+// are sung on a plain vowel, and named in the second answer.
+func spell(notes []Note, sp speech, d *Dict, has func(string) bool) ([]group, []string) {
 	// The syllables, each with the note it begins on.
 	type syllable struct {
 		text  string
@@ -88,14 +101,14 @@ func spell(notes []Note, d *Dict, has func(string) bool) ([]group, []string) {
 
 	sounds := func(text string) []string {
 		var out []string
-		for _, s := range d.Sounds(text) {
+		for _, s := range sp.say(text) {
 			if has(s) {
 				out = append(out, s)
 			}
 		}
 		return out
 	}
-	vowel := plainVowel(d, has)
+	vowel := plainVowel(sp.say, d, has)
 
 	groups := []group{{posMs: notes[0].Start*1000 - 500, tone: notes[0].Key, sounds: []string{"SP"}}}
 	var unknown []string
@@ -142,7 +155,11 @@ func spell(notes []Note, d *Dict, has func(string) bool) ([]group, []string) {
 			text += s.text
 			on = append(on, s.note)
 		}
-		if said := sounds(text); len(said) > 0 {
+		said := sounds(text)
+		if sp.spelled && len(said) > 0 {
+			said = sungOut(said, word[len(word)-1].text, len(word), sp.mute, d)
+		}
+		if len(said) > 0 {
 			place(said, on)
 		} else {
 			// Not a word the dictionary has. Its syllables may be: a name,
@@ -164,12 +181,54 @@ func spell(notes []Note, d *Dict, has func(string) bool) ([]group, []string) {
 	return groups, unknown
 }
 
+// sungOut is a word read from its letters, made to fill the notes it is
+// written under: said is its sounds, last its last syllable as written, and
+// notes how many syllables it is written in.
+//
+// Speech has fewer syllables than song. "Lune" is said in one and sung in
+// two, lu-ne, the e that speech drops being given a note of its own; so a
+// word in a language with such an e, a vowel short of its notes and ending
+// in a syllable that is nothing but one, is given it back. A word still
+// short of its notes is answered with nothing, and is then read a syllable
+// at a time, each as it is written under its note: the sa-me-di that is
+// said "sam-di".
+func sungOut(said []string, last string, notes int, mute []string, d *Dict) []string {
+	vowels := 0
+	for _, s := range said {
+		if d.Vowel(s) {
+			vowels++
+		}
+	}
+	if vowels >= notes {
+		return said
+	}
+	if vowels == notes-1 && len(mute) > 0 && isMute(last) {
+		return append(append([]string(nil), said...), mute...)
+	}
+	return nil
+}
+
+// isMute reports a syllable with no vowel but an e speech leaves out: the
+// ne of lune, and as silent the ses of roses and the tent of chantent. The
+// u of que and gue is no vowel, only how the consonant is written.
+func isMute(syllable string) bool {
+	s := strings.ToLower(syllable)
+	for _, end := range []string{"ent", "es", "e"} {
+		if !strings.HasSuffix(s, end) {
+			continue
+		}
+		before := strings.NewReplacer("qu", "q", "gu", "g").Replace(strings.TrimSuffix(s, end))
+		return !strings.ContainsAny(before, "aeiouyàâäæéèêëîïôöœùûüÿ")
+	}
+	return false
+}
+
 // plainVowel is what a word the dictionary does not have is sung on: "la"
 // where the voice can say it, and else an open vowel.
-func plainVowel(d *Dict, has func(string) bool) []string {
+func plainVowel(say func(string) []string, d *Dict, has func(string) bool) []string {
 	for _, word := range []string{Syllable, "a", "ah"} {
 		var out []string
-		for _, s := range d.Sounds(word) {
+		for _, s := range say(word) {
 			if has(s) {
 				out = append(out, s)
 			}

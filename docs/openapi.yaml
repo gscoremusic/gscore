@@ -6950,7 +6950,7 @@ components:
             type: object
             properties:
               id: { type: string, description: "The name of the voice's folder, which is what a staff names it by." }
-              languages: { type: array, items: { type: string }, description: "The languages it has a dictionary of words for, as it names them." }
+              languages: { type: array, items: { type: string }, description: "The languages it can be given words in, as it names them: those it has a dictionary of words for, and German and French where it has their sounds." }
               missing: { type: string, description: "What it still needs before it can sing; absent for a voice that is ready." }
         catalogue:
           type: array
