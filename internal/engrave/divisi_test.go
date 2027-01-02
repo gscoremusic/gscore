@@ -111,7 +111,7 @@ func TestTheBraceOfADivisionIsOnlyWhereItIsDivided(t *testing.T) {
 		}
 		named := 0
 		for _, tx := range lay.Texts {
-			if tx.S == "Vio." && tx.Y > sys.Top && tx.Y < sys.Bottom {
+			if tx.S == "Vio. I" && tx.Y > sys.Top && tx.Y < sys.Bottom {
 				named++
 			}
 		}

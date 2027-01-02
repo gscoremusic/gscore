@@ -11,6 +11,8 @@
 package engrave
 
 import (
+	"strings"
+
 	"github.com/stricaud/gscore/internal/model"
 	"github.com/stricaud/gscore/internal/smufl"
 	"github.com/stricaud/gscore/internal/textmetric"
@@ -96,11 +98,19 @@ func staffLabel(parts []*model.Part, p *model.Part, first bool) string {
 }
 
 // abbreviate shortens a name the way a score does: the first few letters of
-// each word, with a full stop.
+// its first word, with a full stop.
+//
+// The number a name ends in is kept. "Flute 1" and "Flute 2" were both
+// "Flu." from the second system on, and the two staves a reader most needs
+// told apart were the two that read alike; they are "Flu. 1" and "Flu. 2".
 func abbreviate(name string) string {
+	number := ""
+	if i := strings.LastIndexByte(name, ' '); i >= 0 && isDesk(name[i+1:]) {
+		name, number = strings.TrimSpace(name[:i]), " "+name[i+1:]
+	}
 	runes := []rune(name)
 	if len(runes) <= 4 {
-		return name
+		return name + number
 	}
 	// Two words become their initials — "Alto Sax" is "A. Sx." in nobody's
 	// score, so only the first word is shortened and the rest dropped.
@@ -114,7 +124,25 @@ func abbreviate(name string) string {
 	if cut > 3 {
 		cut = 3
 	}
-	return string(runes[:cut]) + "."
+	return string(runes[:cut]) + "." + number
+}
+
+// isDesk reports the word that tells one of several alike from the others:
+// a number in figures, or in the Roman numerals a score counts its violins
+// in. Not a letter that could be one — the F of "Horn in F" is a key.
+func isDesk(word string) bool {
+	switch word {
+	case "":
+		return false
+	case "I", "II", "III", "IV":
+		return true
+	}
+	for _, r := range word {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // labelWidth is how much room the names need, so the music starts in the same
