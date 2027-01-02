@@ -204,7 +204,12 @@ func runtimeLib() (string, bool) {
 // cannot.
 func (a *App) canSing() (bool, string) {
 	if !ort.Available() {
-		return false, "Singing voices need gscore running on a computer, not in a page."
+		if runtime.GOOS == "js" {
+			return false, "Singing voices need gscore running on a computer, not in a page."
+		}
+		// Built with the nosing tag: see ort_other.go.
+		return false, "This is the static build of gscore, which runs on any Linux " +
+			"and cannot sing. The ordinary Linux download can."
 	}
 	if !a.local {
 		return false, "Singing voices are fetched and sung on the machine gscore runs on."

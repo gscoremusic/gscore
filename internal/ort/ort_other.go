@@ -1,4 +1,4 @@
-//go:build !((darwin || linux || windows) && (amd64 || arm64))
+//go:build !((darwin || linux || windows) && (amd64 || arm64)) || nosing
 
 /*
  * ort_other.go
@@ -14,8 +14,16 @@ package ort
 
 import "errors"
 
-// Where the library cannot be opened — the browser, above all — there is
-// no singing, and everything that asks is told so.
+// Where the library cannot be opened there is no singing, and everything
+// that asks is told so: the browser, above all, and a gscore built with the
+// nosing tag.
+//
+// The tag is for the static Linux build. Opening a library takes the
+// system's loader, so a gscore that can sing is linked against the C
+// library, and does not start on a distribution built on another one —
+// Alpine, on musl. Built with nosing, none of that is linked: the program
+// is one static file that runs on any Linux, and does not sing. See
+// linux-static in the Makefile.
 
 var errNone = errors.New("ort: ONNX Runtime cannot be used in this build of gscore")
 

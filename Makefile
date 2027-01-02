@@ -4,6 +4,8 @@
 #   make dmg          a macOS disk image
 #   make app          a macOS application bundle, unpackaged
 #   make windows      a Windows .exe, cross-compiled from here
+#   make linux        a Linux tarball, cross-compiled from here
+#   make linux-static the same as one static binary, without singing
 #   make debian       a .deb, cross-compiled from here
 #   make soundfonts   fetch the instruments the packages ship with
 #   make slides       the talk in docs/, as a PDF
@@ -88,7 +90,7 @@ endif
 # waiting on a two-architecture Swift build you did not ask for.
 .DEFAULT_GOAL := help
 .PHONY: default package all build run test vet clean web app dmg windows \
-	linux debian help soundfonts slides
+	linux linux-static debian help soundfonts slides
 
 ## package: build the package this machine is for
 package default:
@@ -371,14 +373,22 @@ windows: soundfonts
 
 # A .deb is for Debian and Ubuntu. This is for every other Linux: one folder
 # holding the program, the instruments and a script that copies them into
-# place. The binary is static and the soundfont is beside it, so the folder
-# runs as it is, from anywhere, installed or not.
+# place. The binary needs nothing but the C library and the soundfont is
+# beside it, so the folder runs as it is, from anywhere, installed or not.
 #
-# Without cgo, so it depends on nothing at all - no glibc version, no
-# WebKitGTK. The cost is that the interface opens in the default browser
+# Without cgo, so it depends on no glibc version and no WebKitGTK. It is
+# linked against the C library all the same, to open the library the singing
+# voices are run by, and so does not run on a distribution built on musl.
+# The cost of no cgo is that the interface opens in the default browser
 # rather than in a window of its own; a distribution that wants the window
 # builds the .deb on a machine with libwebkit2gtk-4.0-dev.
-LINUX_NAME := $(BINARY)-$(VERSION)-linux-amd64$(PKG_SUFFIX)
+#
+# STATIC=1 makes the other tarball, for those distributions: the same folder
+# with a binary that is one static file and cannot sing. See the nosing tag
+# in internal/ort.
+STATIC     ?=
+LINUX_TAGS := $(if $(STATIC),-tags nosing,)
+LINUX_NAME := $(BINARY)-$(VERSION)-linux-amd64$(if $(STATIC),-static,)$(PKG_SUFFIX)
 LINUX_DIR  := $(BUILD)/$(LINUX_NAME)
 TARBALL    := $(BUILD)/$(LINUX_NAME).tar.gz
 
@@ -387,7 +397,7 @@ linux: soundfonts
 	@rm -rf $(LINUX_DIR)
 	@mkdir -p $(LINUX_DIR)/soundfonts
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-		go build -trimpath -ldflags "$(LDFLAGS)" -o $(LINUX_DIR)/$(BINARY) .
+		go build -trimpath $(LINUX_TAGS) -ldflags "$(LDFLAGS)" -o $(LINUX_DIR)/$(BINARY) .
 	@for name in $(BUNDLE_FONTS); do \
 		cp "$$(make --no-print-directory print-$${name}_SF2)" $(LINUX_DIR)/soundfonts/; \
 	done
@@ -406,6 +416,10 @@ linux: soundfonts
 	@rm -rf $(LINUX_DIR)
 	@echo "built $(TARBALL) ($$(du -h $(TARBALL) | cut -f1))"
 
+## linux-static: the Linux tarball as one static binary, without singing, for musl
+linux-static:
+	@$(MAKE) --no-print-directory linux STATIC=1
+
 # ── Debian ──────────────────────────────────────────────────────────────────
 
 DEB_ROOT := $(BUILD)/deb
@@ -423,7 +437,7 @@ debian: soundfonts
 		$(DEB_ROOT)/usr/share/soundfonts \
 		$(DEB_ROOT)/usr/share/doc/$(BINARY)
 	@# Without cgo, since WebKitGTK's headers are not on this machine. The
-	@# result is static and depends on nothing; it opens the interface in the
+	@# result depends on nothing but the C library; it opens the interface in the
 	@# default browser rather than in a window of its own.
 	@echo "  cross-compiling without cgo: this build opens a browser, not a window"
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \

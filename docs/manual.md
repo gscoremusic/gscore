@@ -994,6 +994,11 @@ A staff with words under it can be **sung**. <span class="menu-path">Play →
 Singing voices…</span> is where a voice is fetched and where a staff is
 given one.
 
+Singing works on a Mac with Apple silicon, on Windows and on Linux. It does
+not on a Mac with an Intel processor, in the browser, or in the static Linux
+download made for Alpine; there the window says so, and a staff given a
+voice is played by its instrument.
+
 The voices are DiffSinger voices, made and published by the people who
 recorded them. None comes with gscore. The window lists the ones gscore can
 fetch for you; **Download** brings one in, with the two things it needs to

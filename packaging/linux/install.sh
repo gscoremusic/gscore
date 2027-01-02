@@ -1,7 +1,7 @@
 #!/bin/sh
 # install.sh — put gscore on this machine.
 #
-# gscore is one static binary and a soundfont; there is nothing to compile
+# gscore is one binary and a soundfont; there is nothing to compile
 # and nothing to fetch. This script only copies them somewhere on your PATH
 # and registers the desktop entry so the program appears in the menus.
 #

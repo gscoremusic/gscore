@@ -13,7 +13,8 @@
 #
 #   macOS     Gscore-<v>.dmg                      drag to Applications
 #   Windows   gscore-<v>-windows-setup.exe        Program Files, Start menu
-#   Linux     gscore-<v>-linux-amd64.tar.gz       any distribution
+#   Linux     gscore-<v>-linux-amd64.tar.gz       any distribution with glibc
+#             gscore-<v>-linux-amd64-static.tar.gz  any Linux; does not sing
 #             gscore_<v>_amd64.deb                Debian, Ubuntu
 #
 # The macOS and Windows builds are not signed with a paid certificate, and
@@ -247,9 +248,10 @@ jobs:
           path: build/soundfonts
           key: soundfonts-generaluser-gs-v1
 
-      - name: Build the tarball and the .deb
+      - name: Build the tarballs and the .deb
         run: |
           make linux
+          make linux-static
           make debian
 
       - name: Check what was built
@@ -273,10 +275,33 @@ jobs:
           sh -n "$dir/install.sh"
           got=$("$dir/gscore" --version)
           [ "$got" = "gscore $v" ] || { echo "it says '$got'" >&2; exit 1; }
-          # Static, so it runs on a distribution older or newer than this
-          # one. A dynamic link here would be a dependency nobody declared.
-          file "$dir/gscore" | grep -q "statically linked" \
-            || { echo "the binary is not static" >&2; exit 1; }
+          # Linked against the C library and nothing else. It opens one
+          # library when it runs — the one the singing voices are run by —
+          # and a program that can do that cannot be static; the C library
+          # is on every distribution but the few built on musl. Anything
+          # more here would be a dependency nobody declared.
+          for lib in $(readelf -d "$dir/gscore" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+            case "$lib" in
+              libc.so.* | libdl.so.* | libpthread.so.*) ;;
+              *) echo "the binary needs $lib" >&2; exit 1 ;;
+            esac
+          done
+
+          # The other tarball is for the distributions that have another C
+          # library — Alpine, on musl. It is the same folder with a binary
+          # that is one static file, and gives up singing to be one.
+          static="build/gscore-$v-linux-amd64-static.tar.gz"
+          test -s "$static" || { echo "missing: $static" >&2; exit 1; }
+          tar -xzf "$static" -C /tmp/tgz
+          sdir=/tmp/tgz/gscore-$v-linux-amd64-static
+          for f in gscore install.sh LICENSE gscore.desktop gscore.png; do
+            test -e "$sdir/$f" || { echo "the static tarball has no $f" >&2; exit 1; }
+          done
+          ls "$sdir/soundfonts/"*.sf2 >/dev/null
+          sgot=$("$sdir/gscore" --version)
+          [ "$sgot" = "gscore $v" ] || { echo "the static one says '$sgot'" >&2; exit 1; }
+          file "$sdir/gscore" | grep -q "statically linked" \
+            || { echo "the static binary is not static" >&2; exit 1; }
 
           # And the package has to depend on nothing, since it carries the
           # soundfont itself: a Depends line that crept back in would make
@@ -287,13 +312,14 @@ jobs:
           fi
           dpkg-deb -c "$deb" | grep -q 'usr/share/soundfonts/.*\.sf2' \
             || { echo "the .deb carries no soundfont" >&2; exit 1; }
-          echo "$got, static, $(du -h "$tgz" | cut -f1) + $(du -h "$deb" | cut -f1)"
+          echo "$got, $(du -h "$tgz" | cut -f1) + $(du -h "$deb" | cut -f1)"
 
       - uses: actions/upload-artifact@v4
         with:
           name: linux
           path: |
             build/*-linux-amd64.tar.gz
+            build/*-linux-amd64-static.tar.gz
             build/*.deb
           if-no-files-found: error
 
@@ -328,6 +354,7 @@ jobs:
             "gscore-$VERSION-windows-setup.exe" \
             "gscore-$VERSION-windows.zip" \
             "gscore-$VERSION-linux-amd64.tar.gz" \
+            "gscore-$VERSION-linux-amd64-static.tar.gz" \
             "gscore_${VERSION}_amd64.deb" > SHA256SUMS
           cd ..
 
@@ -338,7 +365,8 @@ jobs:
             echo "|---|---|---|"
             echo "| **macOS** | \`Gscore-$VERSION.dmg\` | Open it and drag Gscore to Applications. |"
             echo "| **Windows** | \`gscore-$VERSION-windows-setup.exe\` | Run it. Or unpack \`-windows.zip\` and run \`gscore.exe\` from the folder. |"
-            echo "| **Linux** | \`gscore-$VERSION-linux-amd64.tar.gz\` | Unpack and run \`./gscore\`, or \`sudo ./install.sh\`. Any distribution. |"
+            echo "| **Linux** | \`gscore-$VERSION-linux-amd64.tar.gz\` | Unpack and run \`./gscore\`, or \`sudo ./install.sh\`. Any distribution with glibc, which is nearly all of them. |"
+            echo "| **Linux, static** | \`gscore-$VERSION-linux-amd64-static.tar.gz\` | The same, as one static binary: for Alpine and other distributions without glibc. It has no singing voices. |"
             echo "| **Debian, Ubuntu** | \`gscore_${VERSION}_amd64.deb\` | \`sudo apt install ./gscore_${VERSION}_amd64.deb\` |"
             echo
             # One line per paragraph: GitHub renders a single newline as a

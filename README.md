@@ -82,6 +82,7 @@ From [the latest release](https://github.com/gscoremusic/gscore/releases/latest)
 | macOS | `Gscore-<version>.dmg` | Open it, drag Gscore to Applications |
 | Windows | `gscore-<version>-windows-setup.exe` | Run it |
 | Linux | `gscore-<version>-linux-amd64.tar.gz` | Unpack, run `./gscore`, or `sudo ./install.sh` |
+| Linux, static | `gscore-<version>-linux-amd64-static.tar.gz` | The same, for Alpine and other distributions without glibc; no singing voices |
 | Debian, Ubuntu | `gscore_<version>_amd64.deb` | `sudo apt install ./gscore_<version>_amd64.deb` |
 
 Each one carries a soundfont, so it plays real instruments the first time it
